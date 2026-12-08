@@ -15,6 +15,7 @@ import (
 	"github.com/noixdev/hortix/internal/dbcreds"
 	"github.com/noixdev/hortix/internal/discovery"
 	"github.com/noixdev/hortix/internal/dump"
+	"github.com/noixdev/hortix/internal/exclude"
 )
 
 // prepared is everything preflight resolved before anything is changed.
@@ -31,6 +32,9 @@ func (r *Restorer) preflight(ctx context.Context, p Plan, job discovery.Job, arc
 		return prepared{}, err
 	}
 	if err := r.checkHelperImage(ctx, p); err != nil {
+		return prepared{}, err
+	}
+	if err := checkExcludes(p); err != nil {
 		return prepared{}, err
 	}
 	current, err := r.eng.ListContainers(ctx)
@@ -119,6 +123,20 @@ func (r *Restorer) checkHelperImage(ctx context.Context, p Plan) error {
 	}
 	if !ok {
 		return fmt.Errorf("helper image %s not found locally; pull it or set HORTIX_HELPER_IMAGE", r.helperImage)
+	}
+	return nil
+}
+
+// checkExcludes validates the hortix.exclude patterns the helper gets as
+// --keep; the helper would only reject them after containers are stopped.
+func checkExcludes(p Plan) error {
+	for _, s := range p.Steps {
+		if isDBKind(s.Entry.Kind) {
+			continue
+		}
+		if err := exclude.Validate(s.Member.Spec.Exclude); err != nil {
+			return fmt.Errorf("hortix.exclude of %s: %w", containerName(s.Member), err)
+		}
 	}
 	return nil
 }

@@ -55,3 +55,17 @@ func fixturePlanWithoutExcludes(t *testing.T) restore.Plan {
 	}
 	return p
 }
+
+func TestExecuteInvalidExcludeFailsPreflight(t *testing.T) {
+	app := appContainer()
+	app.Labels["hortix.exclude"] = "ok/**,[broken"
+	fx := newFixture(t, filesItems(), app)
+	err := fx.execute(context.Background(), fx.plan(restore.Selection{All: true}))
+	want := `hortix.exclude of shop-app: invalid exclude pattern "[broken"`
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+	if got := fx.calls(); len(got) != 0 {
+		t.Errorf("calls = %v, want none", got)
+	}
+}
