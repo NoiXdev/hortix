@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"strings"
 
 	"filippo.io/age"
 
@@ -81,6 +82,9 @@ func (r *Restorer) preflight(ctx context.Context, p Plan, job discovery.Job, arc
 		}
 		pre.dumpers[mem.ServiceKey] = d
 	}
+	if err := precheckDatabases(ctx, p, pre.dumpers); err != nil {
+		return prepared{}, err
+	}
 	for _, name := range p.Stop {
 		var found bool
 		for _, mem := range job.Members {
@@ -96,6 +100,33 @@ func (r *Restorer) preflight(ctx context.Context, p Plan, job discovery.Job, arc
 		}
 	}
 	return pre, nil
+}
+
+// precheckDatabases asks every database member that gets a dump restored
+// whether the restore can complete (see dump.Dumper.RestorePrecheck), so a
+// database is never dropped by a restore that cannot recreate it.
+func precheckDatabases(ctx context.Context, p Plan, dumpers map[string]dump.Dumper) error {
+	dbs := map[string][]string{} // database names by member ServiceKey
+	var order []Step
+	for _, s := range p.Steps {
+		if s.Entry.Kind != archive.KindDB {
+			continue
+		}
+		if _, seen := dbs[s.Member.ServiceKey]; !seen {
+			order = append(order, s)
+		}
+		dbs[s.Member.ServiceKey] = append(dbs[s.Member.ServiceKey], s.Entry.Name)
+	}
+	for _, s := range order {
+		err := dumpers[s.Member.ServiceKey].RestorePrecheck(ctx)
+		switch {
+		case errors.Is(err, dump.ErrCannotCreateDatabase):
+			return fmt.Errorf("%w; the restore would drop %s and fail", err, strings.Join(dbs[s.Member.ServiceKey], ", "))
+		case err != nil:
+			return fmt.Errorf("check database restore for %s: %w", containerName(s.Member), err)
+		}
+	}
+	return nil
 }
 
 func verifyArchive(path string, ids []age.Identity, m archive.Manifest) error {

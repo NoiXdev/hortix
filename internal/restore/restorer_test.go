@@ -197,7 +197,8 @@ func TestExecuteGlobalsBeforeDatabases(t *testing.T) {
 		t.Fatal("fixture must store the dump before the globals")
 	}
 	var order []string
-	fx.f.ExecFunc = func(_ string, cmd, _ []string, stdin io.Reader, _ io.Writer) (dockerx.ExecResult, error) {
+	fx.f.ExecFunc = func(_ string, cmd, _ []string, stdin io.Reader, stdout io.Writer) (dockerx.ExecResult, error) {
+		answerPrecheck(cmd, stdout, "t")
 		if stdin != nil {
 			b, _ := io.ReadAll(stdin)
 			switch cmd[0] {

@@ -28,9 +28,7 @@ func orderItems() []item {
 func recordOrder(fx *fixture, helperResult dockerx.ExecResult) *[]string {
 	var order []string
 	fx.f.ExecFunc = func(_ string, cmd, _ []string, stdin io.Reader, stdout io.Writer) (dockerx.ExecResult, error) {
-		if slices.Contains(cmd, "-c") && strings.Contains(strings.Join(cmd, " "), "rolcreatedb") {
-			_, _ = io.WriteString(stdout, "t\n")
-		}
+		answerPrecheck(cmd, stdout, "t")
 		if stdin != nil {
 			b, _ := io.ReadAll(stdin)
 			switch cmd[0] {
