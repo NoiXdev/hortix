@@ -132,7 +132,7 @@ func TestIntoCleanReplacesContents(t *testing.T) {
 		t.Fatal(err)
 	}
 	tr := buildTar(t, dir("data/", 0o755), file("data/a.txt", "hello", 0o644))
-	if err := Into(dest, tr, true); err != nil {
+	if err := Into(dest, tr, Options{Clean: true}); err != nil {
 		t.Fatalf("Into: %v", err)
 	}
 	if got := names(t, dest); len(got) != 1 || got[0] != "data" {
@@ -149,7 +149,7 @@ func TestIntoWithoutCleanKeepsExisting(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dest, "keep"), []byte("k"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Into(dest, buildTar(t, file("new", "n", 0o644)), false); err != nil {
+	if err := Into(dest, buildTar(t, file("new", "n", 0o644)), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(t, dest); len(got) != 2 {
@@ -170,7 +170,7 @@ func TestIntoCleanKeepsDestItself(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dest, "x"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Into(dest, buildTar(t), true); err != nil {
+	if err := Into(dest, buildTar(t), Options{Clean: true}); err != nil {
 		t.Fatal(err)
 	}
 	after, err := os.Stat(dest)
@@ -185,18 +185,18 @@ func TestIntoCleanKeepsDestItself(t *testing.T) {
 	}
 }
 
-func TestIntoDestMustExistAsDir(t *testing.T) {
+func TestIntoDestMustExist(t *testing.T) {
 	base := t.TempDir()
 	notDir := filepath.Join(base, "file")
 	if err := os.WriteFile(notDir, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for name, dest := range map[string]string{
-		"missing":   filepath.Join(base, "missing"),
-		"not-a-dir": notDir,
+		"missing":                 filepath.Join(base, "missing"),
+		"file with a tree stream": notDir,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := Into(dest, buildTar(t, file("a", "a", 0o644)), false); err == nil {
+			if err := Into(dest, buildTar(t, file("a", "a", 0o644)), Options{}); err == nil {
 				t.Fatal("expected error")
 			}
 		})
@@ -226,7 +226,7 @@ func TestIntoRejectsUnsafeNames(t *testing.T) {
 			if err := os.Mkdir(dest, 0o750); err != nil {
 				t.Fatal(err)
 			}
-			err := Into(dest, buildTar(t, tt.entry, file("after", "x", 0o644)), false)
+			err := Into(dest, buildTar(t, tt.entry, file("after", "x", 0o644)), Options{})
 			if err == nil || !strings.Contains(err.Error(), "unsafe path in archive") {
 				t.Fatalf("err = %v, want unsafe path in archive", err)
 			}
@@ -260,7 +260,7 @@ func TestIntoSymlinkEscapeNotFollowed(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tr := buildTar(t, symlink("link", tt.target), file("link/pwned", "x", 0o644))
-			err := Into(dest, tr, true)
+			err := Into(dest, tr, Options{Clean: true})
 			if err == nil || !strings.Contains(err.Error(), "unsafe path in archive") {
 				t.Fatalf("err = %v, want unsafe path in archive", err)
 			}
@@ -284,7 +284,7 @@ func TestIntoEntryBelowExistingSymlinkRejected(t *testing.T) {
 	if err := os.Symlink("real", filepath.Join(dest, "alias")); err != nil {
 		t.Fatal(err)
 	}
-	err := Into(dest, buildTar(t, file("alias/f", "x", 0o644)), false)
+	err := Into(dest, buildTar(t, file("alias/f", "x", 0o644)), Options{})
 	if err == nil || !strings.Contains(err.Error(), "unsafe path in archive") {
 		t.Fatalf("err = %v, want unsafe path in archive", err)
 	}
@@ -297,7 +297,7 @@ func TestIntoHardlinks(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
 		dest := t.TempDir()
 		tr := buildTar(t, file("a", "same", 0o644), hardlink("b", "a"))
-		if err := Into(dest, tr, false); err != nil {
+		if err := Into(dest, tr, Options{}); err != nil {
 			t.Fatal(err)
 		}
 		ai, _ := os.Stat(filepath.Join(dest, "a"))
@@ -311,7 +311,7 @@ func TestIntoHardlinks(t *testing.T) {
 	})
 	t.Run("target missing", func(t *testing.T) {
 		dest := t.TempDir()
-		err := Into(dest, buildTar(t, hardlink("b", "nope")), false)
+		err := Into(dest, buildTar(t, hardlink("b", "nope")), Options{})
 		if err == nil || !strings.Contains(err.Error(), "unsafe path in archive") {
 			t.Fatalf("err = %v", err)
 		}
@@ -319,7 +319,7 @@ func TestIntoHardlinks(t *testing.T) {
 	t.Run("target is symlink", func(t *testing.T) {
 		dest := t.TempDir()
 		tr := buildTar(t, symlink("s", "/etc/passwd"), hardlink("b", "s"))
-		err := Into(dest, tr, false)
+		err := Into(dest, tr, Options{})
 		if err == nil || !strings.Contains(err.Error(), "unsafe path in archive") {
 			t.Fatalf("err = %v", err)
 		}
@@ -327,7 +327,7 @@ func TestIntoHardlinks(t *testing.T) {
 	t.Run("linkname below symlink", func(t *testing.T) {
 		dest := t.TempDir()
 		tr := buildTar(t, symlink("s", "/etc"), hardlink("b", "s/passwd"))
-		err := Into(dest, tr, false)
+		err := Into(dest, tr, Options{})
 		if err == nil || !strings.Contains(err.Error(), "unsafe path in archive") {
 			t.Fatalf("err = %v", err)
 		}
@@ -342,7 +342,7 @@ func TestIntoSkipsSpecialFiles(t *testing.T) {
 		entry{hdr: tar.Header{Name: "blk", Typeflag: tar.TypeBlock, Mode: 0o644}},
 		file("regular", "r", 0o644),
 	)
-	if err := Into(dest, tr, false); err != nil {
+	if err := Into(dest, tr, Options{}); err != nil {
 		t.Fatalf("Into: %v", err)
 	}
 	if got := names(t, dest); len(got) != 1 || got[0] != "regular" {
@@ -358,7 +358,7 @@ func TestIntoPreservesModeAndMtime(t *testing.T) {
 	f.hdr.ModTime = fileTime
 	d := dir("d/", 0o750)
 	d.hdr.ModTime = dirTime
-	if err := Into(dest, buildTar(t, d, f), false); err != nil {
+	if err := Into(dest, buildTar(t, d, f), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(filepath.Join(dest, "d", "f"))
@@ -385,7 +385,7 @@ func TestIntoPreservesModeAndMtime(t *testing.T) {
 
 func TestIntoMasksNoUmask(t *testing.T) {
 	dest := t.TempDir()
-	if err := Into(dest, buildTar(t, file("f", "x", 0o666)), false); err != nil {
+	if err := Into(dest, buildTar(t, file("f", "x", 0o666)), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(filepath.Join(dest, "f"))
@@ -411,7 +411,7 @@ func TestIntoReplacesExistingAndKeepsExistingDir(t *testing.T) {
 	}
 	tr := buildTar(t, dir("./", 0o755), dir("d/", 0o755), dir("d/", 0o755),
 		file("f", "new", 0o644), file("l", "now a file", 0o644))
-	if err := Into(dest, tr, false); err != nil {
+	if err := Into(dest, tr, Options{}); err != nil {
 		t.Fatalf("Into: %v", err)
 	}
 	if got := readFile(t, filepath.Join(dest, "f")); got != "new" {
@@ -502,7 +502,7 @@ func TestIntoDirReplacedLaterKeepsMetadataInside(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dest := t.TempDir()
 			o := newOutside(t)
-			if err := Into(dest, buildTar(t, tt.entries(o)...), false); err != nil {
+			if err := Into(dest, buildTar(t, tt.entries(o)...), Options{}); err != nil {
 				t.Fatalf("Into: %v", err)
 			}
 			o.assertIntact(t)
@@ -523,13 +523,13 @@ func TestIntoChownErrorsOnlyFatalWhenPrivileged(t *testing.T) {
 	devOf := func(fs.FileInfo) uint64 { return 0 }
 
 	t.Run("privileged propagates", func(t *testing.T) {
-		err := into(t.TempDir(), buildTar(t, f), false, options{devOf: devOf, chownErrors: true})
+		err := into(t.TempDir(), buildTar(t, f), Options{}, options{devOf: devOf, chownErrors: true})
 		if err == nil || !errors.Is(err, fs.ErrPermission) {
 			t.Fatalf("err = %v, want permission error", err)
 		}
 	})
 	t.Run("unprivileged ignores", func(t *testing.T) {
-		if err := into(t.TempDir(), buildTar(t, f), false, options{devOf: devOf}); err != nil {
+		if err := into(t.TempDir(), buildTar(t, f), Options{}, options{devOf: devOf}); err != nil {
 			t.Fatalf("err = %v, want nil", err)
 		}
 	})
@@ -560,7 +560,7 @@ func TestIntoCleanKeepsNestedMounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	opt := options{devOf: fakeMount}
-	if err := into(dest, buildTar(t), true, opt); err != nil {
+	if err := into(dest, buildTar(t), Options{Clean: true}, opt); err != nil {
 		t.Fatal(err)
 	}
 	var left []string
@@ -593,7 +593,7 @@ func TestIntoSkipsEntriesBelowNestedMounts(t *testing.T) {
 		file("a/ok", "kept", 0o644),
 		file("plain/f", "kept", 0o644),
 	)
-	if err := into(dest, tr, false, options{devOf: fakeMount}); err != nil {
+	if err := into(dest, tr, Options{}, options{devOf: fakeMount}); err != nil {
 		t.Fatalf("Into: %v", err)
 	}
 	if got := names(t, filepath.Join(dest, "a", "mnt")); len(got) != 0 {
@@ -616,7 +616,7 @@ func TestIntoSameDeviceDirsBehaveAsBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	tr := buildTar(t, file("new/f", "n", 0o644))
-	if err := into(dest, tr, true, options{devOf: fakeMount}); err != nil {
+	if err := into(dest, tr, Options{Clean: true}, options{devOf: fakeMount}); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(t, dest); len(got) != 1 || got[0] != "new" {

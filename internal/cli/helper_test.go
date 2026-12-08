@@ -47,6 +47,33 @@ func TestHelperExtract(t *testing.T) {
 	}
 }
 
+func TestHelperExtractKeep(t *testing.T) {
+	dest := t.TempDir()
+	for _, f := range []string{"stale", "tmp/live", "x.log"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dest, f)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dest, f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := newRegistry()
+	r.register("helper", helperCommand(helperTar(t)))
+	var out, errOut bytes.Buffer
+	args := []string{"helper", "extract", "--dest", dest, "--clean", "--keep", "tmp", "--keep", "*.log"}
+	if code := r.run(context.Background(), args, &out, &errOut); code != 0 {
+		t.Fatalf("exit = %d, stderr %q", code, errOut.String())
+	}
+	for _, kept := range []string{"tmp/live", "x.log", "a.txt"} {
+		if _, err := os.Lstat(filepath.Join(dest, kept)); err != nil {
+			t.Errorf("%s missing: %v", kept, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(dest, "stale")); err == nil {
+		t.Error("--clean did not remove stale")
+	}
+}
+
 func TestHelperErrors(t *testing.T) {
 	tests := []struct {
 		name string

@@ -10,7 +10,7 @@ import (
 	"github.com/noixdev/hortix/internal/extract"
 )
 
-const helperUsage = "usage: hortix helper extract --dest <dir> [--clean]"
+const helperUsage = "usage: hortix helper extract --dest <dir|file> [--clean] [--keep <glob> (repeatable)]"
 
 // helperCommand returns the hidden "helper" command run inside restore helper
 // containers. stdin supplies the tar stream for "helper extract".
@@ -35,8 +35,10 @@ func helperCommand(stdin io.Reader) Command {
 func helperExtract(args []string, stdin io.Reader, errOut io.Writer) error {
 	fs := flag.NewFlagSet("helper extract", flag.ContinueOnError)
 	fs.SetOutput(errOut)
-	dest := fs.String("dest", "", "directory to extract into (must exist)")
+	dest := fs.String("dest", "", "directory (or single file) to extract into (must exist)")
 	clean := fs.Bool("clean", false, "remove everything inside --dest before extracting")
+	var keep stringList
+	fs.Var(&keep, "keep", "exclude pattern of paths below --dest to leave alone (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -46,5 +48,5 @@ func helperExtract(args []string, stdin io.Reader, errOut io.Writer) error {
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q\n%s", fs.Arg(0), helperUsage)
 	}
-	return extract.Into(*dest, stdin, *clean)
+	return extract.Into(*dest, stdin, extract.Options{Clean: *clean, Keep: keep})
 }

@@ -75,7 +75,7 @@ func TestIntoCleanKeepsMountinfoMountsOnSameDevice(t *testing.T) {
 		[]string{"cache", "with space", "deep/a/mnt", "plain/sub"},
 		[]string{"cache/precious", "with space/f", "deep/a/mnt/x", "deep/a/other", "plain/sub/f", "bound.conf", "top"})
 	opt := options{devOf: sameDevice, mountinfo: mountinfoFor(t, dest, "cache", `with\040space`, "deep/a/mnt", "bound.conf")}
-	if err := into(dest, buildTar(t), true, opt); err != nil {
+	if err := into(dest, buildTar(t), Options{Clean: true}, opt); err != nil {
 		t.Fatalf("into: %v", err)
 	}
 	want := []string{"bound.conf", "cache", "cache/precious", "deep", "deep/a", "deep/a/mnt", "deep/a/mnt/x", "with space", "with space/f"}
@@ -99,7 +99,7 @@ func TestIntoSkipsEntriesAtOrBelowMountinfoMounts(t *testing.T) {
 		file("ok", "kept", 0o644),
 	)
 	opt := options{devOf: sameDevice, mountinfo: mountinfoFor(t, dest, "cache", "bound.conf")}
-	if err := into(dest, tr, false, opt); err != nil {
+	if err := into(dest, tr, Options{}, opt); err != nil {
 		t.Fatalf("into: %v", err)
 	}
 	if got := names(t, filepath.Join(dest, "cache")); len(got) != 0 {
@@ -118,7 +118,7 @@ func TestIntoMountinfoErrors(t *testing.T) {
 		dest := t.TempDir()
 		populate(t, dest, []string{"cache"}, []string{"cache/f"})
 		missing := func() ([]byte, error) { return nil, fs.ErrNotExist }
-		if err := into(dest, buildTar(t), true, options{devOf: sameDevice, mountinfo: missing}); err != nil {
+		if err := into(dest, buildTar(t), Options{Clean: true}, options{devOf: sameDevice, mountinfo: missing}); err != nil {
 			t.Fatalf("into: %v", err)
 		}
 		if got := walk(t, dest); len(got) != 0 {
@@ -129,7 +129,7 @@ func TestIntoMountinfoErrors(t *testing.T) {
 		dest := t.TempDir()
 		populate(t, dest, nil, []string{"f"})
 		boom := errors.New("permission denied")
-		err := into(dest, buildTar(t), true, options{devOf: sameDevice, mountinfo: func() ([]byte, error) { return nil, boom }})
+		err := into(dest, buildTar(t), Options{Clean: true}, options{devOf: sameDevice, mountinfo: func() ([]byte, error) { return nil, boom }})
 		if !errors.Is(err, boom) {
 			t.Fatalf("err = %v, want %v", err, boom)
 		}
