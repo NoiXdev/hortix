@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,6 +80,9 @@ type env struct {
 	enr *enroll.Service
 	rec *recorder
 	lis *bufconn.Listener
+	// offset shifts the CA clock so certs issued back to back get distinct,
+	// ordered not_after values (certificate times have one-second resolution).
+	offset *atomic.Int64
 }
 
 func newEnv(t *testing.T) *env {
@@ -91,12 +95,13 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(func() { _ = st.Close() })
 	var key [32]byte
 	key[0] = 7
-	c := ca.New(st, secretbox.New(key), time.Now)
+	offset := &atomic.Int64{}
+	c := ca.New(st, secretbox.New(key), func() time.Time { return time.Now().Add(time.Duration(offset.Load())) })
 	if err := c.Ensure(ctx); err != nil {
 		t.Fatal(err)
 	}
 	logs := &syncBuf{}
-	e := &env{st: st, log: logs, ca: c, enr: enroll.New(st.DB(), time.Now), rec: &recorder{}, lis: bufconn.Listen(1 << 20)}
+	e := &env{st: st, log: logs, ca: c, enr: enroll.New(st.DB(), time.Now), rec: &recorder{}, lis: bufconn.Listen(1 << 20), offset: offset}
 	srv := NewServer(Deps{CA: c, Enroll: e.enr, Stream: e.rec, ServerNames: []string{serverName}, Now: time.Now,
 		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
 	go func() { _ = srv.Serve(e.lis) }()
@@ -294,6 +299,7 @@ func TestRenewSwapsSerial(t *testing.T) {
 	e := newEnv(t)
 	_, resp, oldCert := e.enrolled(t, "web-1")
 	newKey, csr := newCSR(t)
+	e.offset.Add(int64(2 * time.Second))
 	renewed, err := e.dial(t, oldCert).Renew(context.Background(), &agentpb.RenewRequest{CsrPem: csr})
 	if err != nil {
 		t.Fatal(err)
@@ -318,6 +324,28 @@ func TestRenewSwapsSerial(t *testing.T) {
 	}
 	if got := e.rec.served(); len(got) != 1 {
 		t.Fatalf("old cert reached the handler: %+v", got)
+	}
+}
+
+func TestOldCertUseAfterRenewKeepsNewCert(t *testing.T) {
+	e := newEnv(t)
+	_, _, certA := e.enrolled(t, "web-1")
+	newKey, csr := newCSR(t)
+	e.offset.Add(int64(2 * time.Second)) // B is issued later than A
+	renewed, err := e.dial(t, certA).Renew(context.Background(), &agentpb.RenewRequest{CsrPem: csr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	certB := tlsCert(t, newKey, renewed.GetCertPem())
+	// Stragglers still authenticating with A must not revoke B.
+	if err := streamErr(t, e.dial(t, certA)); !errors.Is(err, io.EOF) {
+		t.Fatalf("old cert after renew: %v", err)
+	}
+	if err := streamErr(t, e.dial(t, certB)); !errors.Is(err, io.EOF) {
+		t.Fatalf("new cert after the old one was used: %v", err)
+	}
+	if code := status.Code(streamErr(t, e.dial(t, certA))); code != codes.Unauthenticated {
+		t.Fatalf("old cert after the new one was used: code = %v", code)
 	}
 }
 

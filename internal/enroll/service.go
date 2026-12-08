@@ -153,13 +153,18 @@ func (s *Service) Renew(ctx context.Context, agentID uuid.UUID, oldSerial, newSe
 	return nil
 }
 
-// Confirm records that the agent authenticated with serial and revokes every
-// other unrevoked certificate of that agent. It is a no-op when there are none.
+// Confirm records that the agent authenticated with serial and revokes the
+// agent's unrevoked certificates that were issued before it. Issuance order is
+// not_after order (every agent certificate has the same validity), so using an
+// older certificate, for example on a connection opened before a renewal,
+// never revokes a newer one. It is a no-op when there is nothing older, and
+// when serial does not belong to the agent.
 func (s *Service) Confirm(ctx context.Context, agentID uuid.UUID, serial string) error {
 	if _, err := s.db.ExecContext(ctx,
 		`UPDATE agent_certs SET revoked_at = ?
-		 WHERE agent_id = ? AND serial <> ? AND revoked_at IS NULL`,
-		s.now().UnixMilli(), agentID.String(), serial); err != nil {
+		 WHERE agent_id = ? AND revoked_at IS NULL
+		   AND not_after < (SELECT not_after FROM agent_certs WHERE serial = ? AND agent_id = ?)`,
+		s.now().UnixMilli(), agentID.String(), serial, agentID.String()); err != nil {
 		return fmt.Errorf("revoke superseded certificates: %w", err)
 	}
 	return nil
