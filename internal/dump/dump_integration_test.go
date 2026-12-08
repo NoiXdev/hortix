@@ -110,6 +110,9 @@ func roundTrip(t *testing.T, tc dbCase) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := d.RestorePrecheck(ctx); err != nil {
+		t.Fatalf("RestorePrecheck as %s: %v", tc.user, err)
+	}
 	dbs, err := d.ListDatabases(ctx)
 	if err != nil || !slices.Equal(dbs, []string{"blog", "shop"}) {
 		t.Fatalf("ListDatabases = %v, %v", dbs, err)
@@ -190,5 +193,9 @@ func roundTrip(t *testing.T, tc dbCase) {
 	}
 	if strings.Contains(err.Error(), "wrong-password-xyz") || strings.Contains(err.Error(), itPassword) {
 		t.Errorf("password leaked: %v", err)
+	}
+
+	if tc.kind == labels.DBPostgres {
+		checkRestorePrecheck(ctx, t, eng, id)
 	}
 }
