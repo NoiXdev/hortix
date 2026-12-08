@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"sort"
 	"strings"
 
@@ -13,9 +12,9 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
-// partSize is the multipart chunk size; it bounds memory use for streamed
-// uploads of unknown size.
-const partSize = 64 << 20
+// defaultPartSize is the multipart chunk size; it bounds memory use for
+// streamed uploads of unknown size.
+const defaultPartSize = 64 << 20
 
 // S3Config configures an S3-compatible target. Insecure means plain HTTP;
 // TLS verification is never disabled.
@@ -29,6 +28,8 @@ type s3Target struct {
 	bucket string
 	prefix string // normalised, no leading/trailing slash
 	client *minio.Client
+
+	partSize uint64
 }
 
 // NewS3 creates an S3 target. No network access happens until first use.
@@ -55,6 +56,8 @@ func NewS3(cfg S3Config) (Target, error) {
 		bucket: cfg.Bucket,
 		prefix: strings.Trim(cfg.Prefix, "/"),
 		client: client,
+
+		partSize: defaultPartSize,
 	}, nil
 }
 
@@ -70,7 +73,7 @@ func (t *s3Target) full(key string) string {
 
 func (t *s3Target) Put(ctx context.Context, key string, r io.Reader, size int64) error {
 	_, err := t.client.PutObject(ctx, t.bucket, t.full(key), r, size, minio.PutObjectOptions{
-		PartSize:    partSize,
+		PartSize:    t.partSize,
 		ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -83,6 +86,9 @@ func (t *s3Target) List(ctx context.Context, prefix string) ([]ObjectInfo, error
 	strip := ""
 	if t.prefix != "" {
 		strip = t.prefix + "/"
+	}
+	if prefix != "" && !strings.HasSuffix(prefix, "/") {
+		prefix += "/"
 	}
 	out := []ObjectInfo{}
 	for obj := range t.client.ListObjects(ctx, t.bucket, minio.ListObjectsOptions{
@@ -127,6 +133,6 @@ func (t *s3Target) Delete(ctx context.Context, key string) error {
 }
 
 func isNotFound(err error) bool {
-	resp := minio.ToErrorResponse(err)
-	return resp.StatusCode == http.StatusNotFound || resp.Code == "NoSuchKey"
+	// Only a missing key counts; NoSuchBucket (also a 404) is a real error.
+	return minio.ToErrorResponse(err).Code == "NoSuchKey"
 }

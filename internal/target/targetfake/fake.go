@@ -108,12 +108,16 @@ func (f *Target) Put(_ context.Context, key string, r io.Reader, _ int64) error 
 	return nil
 }
 
-// List returns stored objects whose key starts with prefix, sorted by key.
+// List returns stored objects below the directory prefix ("/" is appended to a
+// non-empty prefix lacking it), sorted by key.
 func (f *Target) List(_ context.Context, prefix string) ([]target.ObjectInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.begin("list", prefix); err != nil {
 		return nil, err
+	}
+	if prefix != "" && !strings.HasSuffix(prefix, "/") {
+		prefix += "/"
 	}
 	out := []target.ObjectInfo{}
 	for k, o := range f.objects {

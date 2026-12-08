@@ -24,7 +24,9 @@ type Target interface {
 	Name() string
 	// Put uploads r under key; size -1 means unknown (streamed).
 	Put(ctx context.Context, key string, r io.Reader, size int64) error
-	// List returns all objects below prefix, recursive, sorted by key.
+	// List returns all objects below the directory prefix, recursive, sorted by
+	// key. A non-empty prefix not ending in "/" gets "/" appended, so
+	// "a1/shop" does not match "a1/shopping/...".
 	List(ctx context.Context, prefix string) ([]ObjectInfo, error)
 	// Get opens key; a missing key satisfies errors.Is(err, ErrNotFound).
 	Get(ctx context.Context, key string) (io.ReadCloser, error)

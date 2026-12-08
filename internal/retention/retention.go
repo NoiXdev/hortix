@@ -26,7 +26,8 @@ func (p Policy) isZero() bool {
 }
 
 // Select splits items into those to keep and those to drop, both newest first.
-// The newest item is always kept. The input slice is not modified.
+// The newest item is always kept. Callers must pass only items with a parsed
+// time: a zero Time sorts oldest and would be dropped. The input slice is not modified.
 func Select(items []Item, p Policy) (keep, drop []Item) {
 	sorted := append([]Item(nil), items...)
 	sort.SliceStable(sorted, func(i, j int) bool {

@@ -44,3 +44,20 @@ func TestFake(t *testing.T) {
 		t.Errorf("calls = %v", f.Calls())
 	}
 }
+
+func TestFakeListDirectorySemantics(t *testing.T) {
+	ctx := context.Background()
+	f := targetfake.New("fake")
+	for _, k := range []string{"a1/shop/x", "a1/shopping/x"} {
+		_ = f.Put(ctx, k, strings.NewReader("x"), 1)
+	}
+	for _, prefix := range []string{"a1/shop", "a1/shop/"} {
+		objs, _ := f.List(ctx, prefix)
+		if len(objs) != 1 || objs[0].Key != "a1/shop/x" {
+			t.Errorf("List(%q) = %+v", prefix, objs)
+		}
+	}
+	if objs, _ := f.List(ctx, ""); len(objs) != 2 {
+		t.Errorf("List(\"\") = %+v", objs)
+	}
+}
