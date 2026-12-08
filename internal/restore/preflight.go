@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"filippo.io/age"
@@ -23,9 +24,13 @@ type prepared struct {
 }
 
 // preflight verifies the archive, checks that it matches the manifest the
-// plan was built from, and resolves everything the writes need.
+// plan was built from, that the helper image is present and that database
+// restores can complete, and resolves everything the writes need.
 func (r *Restorer) preflight(ctx context.Context, p Plan, job discovery.Job, archivePath string, ids []age.Identity, m archive.Manifest) (prepared, error) {
 	if err := verifyArchive(archivePath, ids, m); err != nil {
+		return prepared{}, err
+	}
+	if err := r.checkHelperImage(ctx, p); err != nil {
 		return prepared{}, err
 	}
 	current, err := r.eng.ListContainers(ctx)
@@ -100,6 +105,22 @@ func (r *Restorer) preflight(ctx context.Context, p Plan, job discovery.Job, arc
 		}
 	}
 	return pre, nil
+}
+
+// checkHelperImage makes sure the helper image is present before a plan
+// that writes volumes or paths changes anything.
+func (r *Restorer) checkHelperImage(ctx context.Context, p Plan) error {
+	if !slices.ContainsFunc(p.Steps, func(s Step) bool { return !isDBKind(s.Entry.Kind) }) {
+		return nil
+	}
+	ok, err := r.eng.ImageExists(ctx, r.helperImage)
+	if err != nil {
+		return fmt.Errorf("check helper image: %w", err)
+	}
+	if !ok {
+		return fmt.Errorf("helper image %s not found locally; pull it or set HORTIX_HELPER_IMAGE", r.helperImage)
+	}
+	return nil
 }
 
 // precheckDatabases asks every database member that gets a dump restored

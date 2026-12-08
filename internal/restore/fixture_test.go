@@ -174,11 +174,12 @@ func (fx *fixture) execute(ctx context.Context, p restore.Plan) error {
 	return r.Execute(ctx, p, fx.job, fx.path, fx.ids(), fx.m)
 }
 
-// calls returns the call log without the preflight container listing.
+// calls returns the call log without the preflight container listing and
+// helper image check.
 func (fx *fixture) calls() []string {
 	var out []string
 	for _, c := range fx.f.CallLog() {
-		if c != "list" {
+		if c != "list" && !strings.HasPrefix(c, "image ") {
 			out = append(out, c)
 		}
 	}
