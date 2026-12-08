@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,7 +44,7 @@ func NewRestorer(eng dockerx.Engine, helperImage string, lookup dbcreds.Lookup, 
 
 // Execute restores p from the archive at archivePath. Order: preflight
 // (archive verification, running database containers, credentials), safety
-// backup, stop, globals, then the remaining entries, then start.
+// backup, stop, globals, volumes and paths, database dumps, then start.
 //
 // A failure before the first write starts the stopped containers again. A
 // failure from the first write on leaves them stopped: a half-restored
@@ -142,28 +143,28 @@ func (x *execution) leftStopped(cause error) error {
 		at, cause, restored, left, tail)
 }
 
-// apply writes the entries: globals first (roles must exist before the
-// databases are imported, but the archive stores them after the dumps), then
-// everything else in one pass.
+// apply writes the entries in three passes over the archive (spec §7):
+// globals first (roles must exist before databases are imported, but the
+// archive stores them after the dumps), then volumes and paths, then the
+// database dumps. A failing file restore therefore stops the run before any
+// database is dropped.
 func (x *execution) apply(ctx context.Context) error {
 	steps := map[string]Step{}
-	var globals, rest int
 	for _, s := range x.plan.Steps {
 		steps[s.Entry.Path] = s
-		if s.Entry.Kind == archive.KindDBGlobals {
-			globals++
-		} else {
-			rest++
-		}
 	}
-	if globals > 0 {
-		isGlobals := func(e archive.Entry) bool { return e.Kind == archive.KindDBGlobals }
-		if err := x.extract(ctx, steps, isGlobals); err != nil {
+	passes := []func(archive.Entry) bool{
+		func(e archive.Entry) bool { return e.Kind == archive.KindDBGlobals },
+		func(e archive.Entry) bool { return !isDBKind(e.Kind) },
+		func(e archive.Entry) bool { return e.Kind == archive.KindDB },
+	}
+	for _, want := range passes {
+		if !slices.ContainsFunc(x.plan.Steps, func(s Step) bool { return want(s.Entry) }) {
+			continue
+		}
+		if err := x.extract(ctx, steps, want); err != nil {
 			return err
 		}
-	}
-	if rest > 0 {
-		return x.extract(ctx, steps, func(e archive.Entry) bool { return e.Kind != archive.KindDBGlobals })
 	}
 	return nil
 }
