@@ -19,6 +19,13 @@ import (
 
 // Inventory stores agent heartbeats and job inventories. Instants are unix
 // milliseconds UTC.
+//
+// A job is "present" when jobs.last_seen equals its agent's orphans.updated_at:
+// every inventory writes both with the same instant inside one transaction, so
+// the present jobs are exactly those of the agent's latest inventory. Jobs that
+// dropped out keep an older last_seen and are absent; they are never deleted.
+// An agent without an orphans row has no present jobs. Readers that need the
+// agent's current job set must apply this rule.
 type Inventory struct {
 	DB  *sql.DB
 	Now func() time.Time
@@ -59,7 +66,7 @@ func (i *Inventory) store(ctx context.Context, agentID uuid.UUID, inv *agentpb.I
 	defer func() { _ = tx.Rollback() }()
 	id, now := agentID.String(), i.Now().UTC().UnixMilli()
 
-	old, err := liveSignature(ctx, tx, id)
+	old, err := presentSignature(ctx, tx, id)
 	if err != nil {
 		return false, err
 	}
@@ -95,15 +102,14 @@ func (i *Inventory) store(ctx context.Context, agentID uuid.UUID, inv *agentpb.I
 	return old != signature(inv.GetJobs()), nil
 }
 
-// liveSignature is the signature of the agent's current job set: the rows
-// refreshed by the latest inventory, i.e. those whose last_seen is the
-// agent's newest. Rows of jobs that disappeared earlier are older and stay
-// out, so they never make an identical inventory look changed.
-func liveSignature(ctx context.Context, tx *sql.Tx, agentID string) (string, error) {
+// presentSignature is the signature of the agent's present jobs (see
+// Inventory).
+func presentSignature(ctx context.Context, tx *sql.Tx, agentID string) (string, error) {
 	rs, err := tx.QueryContext(ctx,
-		`SELECT inventory_json FROM jobs
-		 WHERE agent_id = ? AND last_seen = (SELECT max(last_seen) FROM jobs WHERE agent_id = ?)`,
-		agentID, agentID)
+		`SELECT j.inventory_json FROM jobs j
+		 JOIN orphans o ON o.agent_id = j.agent_id AND o.updated_at = j.last_seen
+		 WHERE j.agent_id = ?`,
+		agentID)
 	if err != nil {
 		return "", fmt.Errorf("read jobs: %w", err)
 	}

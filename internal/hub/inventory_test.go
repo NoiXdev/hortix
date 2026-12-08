@@ -189,6 +189,8 @@ func TestInventoryOnChange(t *testing.T) {
 		}}, false},
 		{"job disappears", &agentpb.Inventory{Jobs: []*agentpb.InventoryJob{job("blog", member("db", "c1", "other"))}}, true},
 		{"same set after disappearance", &agentpb.Inventory{Jobs: []*agentpb.InventoryJob{job("blog", member("db", "c1", "other"))}}, false},
+		{"all jobs disappear", &agentpb.Inventory{}, true},
+		{"job reappears after an empty inventory", &agentpb.Inventory{Jobs: []*agentpb.InventoryJob{job("blog", member("db", "c1", "other"))}}, true},
 	}
 	db := newDB(t)
 	id := addAgent(t, db)
