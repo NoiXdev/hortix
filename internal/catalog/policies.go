@@ -136,32 +136,54 @@ func (c *Catalog) DuplicatePolicy(ctx context.Context, id, newName string) (Poli
 	return c.GetPolicy(ctx, newID)
 }
 
-// SetDefaultPolicy makes the UI-owned policy id the default. It returns
-// ErrManaged when id is managed or the current default is managed.
+// SetDefaultPolicy makes the policy, managed or not, the default. It returns
+// ErrManaged while the last reconciled config file claims a default (setting
+// fileDefaultKey); once the file claims none, the UI chooses.
 func (c *Catalog) SetDefaultPolicy(ctx context.Context, id string) error {
 	err := c.tx(ctx, func(tx *sql.Tx) error {
 		p, err := getPolicy(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		if p.Managed {
+		claimed, err := fileDefault(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if claimed != "" {
 			return c.managed()
 		}
 		if p.Default {
 			return nil
 		}
-		var managedDefault bool
-		err = tx.QueryRowContext(ctx, `SELECT managed FROM policies WHERE is_default = 1`).Scan(&managedDefault)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("read current default: %w", err)
-		}
-		if managedDefault {
-			return c.managed()
-		}
 		return setDefault(ctx, tx, id)
 	})
 	if err != nil {
 		return fmt.Errorf("set default policy: %w", err)
+	}
+	return nil
+}
+
+// fileDefaultKey is the settings key holding the default policy id claimed by
+// the last reconciled config file, "" when it claims none.
+const fileDefaultKey = "catalog.file_default"
+
+func fileDefault(ctx context.Context, tx *sql.Tx) (string, error) {
+	var v []byte
+	err := tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, fileDefaultKey).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read file default: %w", err)
+	}
+	return string(v), nil
+}
+
+func setFileDefault(ctx context.Context, tx *sql.Tx, id string) error {
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO settings (key, value) VALUES (?, ?)
+		 ON CONFLICT (key) DO UPDATE SET value = excluded.value`, fileDefaultKey, []byte(id)); err != nil {
+		return fmt.Errorf("store file default: %w", err)
 	}
 	return nil
 }

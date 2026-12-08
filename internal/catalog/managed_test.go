@@ -71,4 +71,70 @@ func TestManagedIsReadOnly(t *testing.T) {
 			t.Fatalf("err = %v, want ErrManaged with the fallback path", err)
 		}
 	})
+
+	t.Run("the claim survives a restart", func(t *testing.T) {
+		restarted := New(f.db, f.box, f.clk.now)
+		var m ErrManaged
+		if err := restarted.SetDefaultPolicy(ctx, ui.ID); !errors.As(err, &m) {
+			t.Fatalf("err = %v, want ErrManaged while the file claims the default", err)
+		}
+	})
+}
+
+// The UI may choose the default once the last reconciled file stops
+// claiming one; being the default still counts as a reference.
+func TestDefaultFreeWhenFileStopsClaiming(t *testing.T) {
+	ctx := context.Background()
+	noDefault := fileWith(func(f *config.File) { f.Policies[0].Default = false })
+	noPolicies := fileWith(func(f *config.File) { f.Policies = nil })
+	tests := []struct {
+		name  string
+		then  config.File
+		warns []string
+		// after the UI moved the default to its own policy
+		check func(t *testing.T, f *fixture)
+	}{
+		{"file drops the default flag", noDefault, nil, func(t *testing.T, f *fixture) {
+			if err := f.cat.SetDefaultPolicy(ctx, "nightly"); err != nil {
+				t.Fatalf("set managed policy default: %v", err)
+			}
+			if !f.policy(t, "nightly").Default {
+				t.Fatal("nightly is not the default")
+			}
+		}},
+		{"file drops the default policy", noPolicies,
+			[]string{"policy nightly removed from config but still used by default"},
+			func(t *testing.T, f *fixture) {
+				var m ErrManaged
+				if err := f.cat.DeletePolicy(ctx, "nightly"); !errors.As(err, &m) {
+					t.Fatalf("delete removed managed policy: err = %v, want ErrManaged", err)
+				}
+				if w := f.reconcile(t, noPolicies); w != nil {
+					t.Fatalf("warnings = %q, want none", w)
+				}
+				if _, err := f.cat.GetPolicy(ctx, "nightly"); !errors.Is(err, ErrNotFound) {
+					t.Fatalf("nightly: err = %v, want deleted once unreferenced", err)
+				}
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.reconcile(t, baseFile())
+			ui := f.createPolicy(t, "ui")
+			if w := f.reconcile(t, tt.then); !reflect.DeepEqual(w, tt.warns) {
+				t.Fatalf("warnings = %q, want %q", w, tt.warns)
+			}
+			if !f.policy(t, "nightly").Default {
+				t.Fatal("the current default must stay when the file claims none")
+			}
+			if err := f.cat.SetDefaultPolicy(ctx, ui.ID); err != nil {
+				t.Fatalf("set ui default: %v", err)
+			}
+			if !f.policy(t, ui.ID).Default {
+				t.Fatal("ui is not the default")
+			}
+			tt.check(t, f)
+		})
+	}
 }

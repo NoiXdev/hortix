@@ -22,8 +22,9 @@ import (
 //     file now uses is renamed "<name> (<id>)" with a warning
 //   - a row whose values (secrets included) equal the file is not touched, so
 //     its updated_at stays stable; only a differing secret is resealed
-//   - the file's default policy becomes the default; without one the current
-//     default stays
+//   - the file's default policy becomes the default and the claim is stored
+//     (SetDefaultPolicy is blocked while it stands); without one the current
+//     default stays and the UI may change it
 //   - a managed item missing from the file is deleted when unreferenced,
 //     otherwise flagged config_removed with a warning
 //
@@ -82,12 +83,17 @@ func (r *reconciler) run(ctx context.Context, f config.File) error {
 			return err
 		}
 	}
+	claimed := ""
 	for _, p := range f.Policies {
 		if p.Default {
+			claimed = p.ID
 			if err := setDefault(ctx, r.tx, p.ID); err != nil {
 				return err
 			}
 		}
+	}
+	if err := setFileDefault(ctx, r.tx, claimed); err != nil {
+		return err
 	}
 	for _, cr := range f.Credentials {
 		if err := r.credential(ctx, cr); err != nil {

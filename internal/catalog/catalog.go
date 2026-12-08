@@ -32,8 +32,9 @@ var (
 	ErrInvalid = errors.New("invalid")
 )
 
-// ErrManaged rejects a change to an item that the config file manages. Path
-// is the config file of the most recent Reconcile.
+// ErrManaged rejects a change to an item that the config file manages, or a
+// default change while the file claims the default. Path is the config file
+// of the most recent Reconcile.
 type ErrManaged struct{ Path string }
 
 func (e ErrManaged) Error() string { return "managed by " + e.Path + "; change it there" }
