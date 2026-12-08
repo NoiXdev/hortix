@@ -83,7 +83,7 @@ func Parse(l map[string]string) (*Spec, []Problem) {
 
 	for _, pth := range splitList(l[labelPaths]) {
 		if !path.IsAbs(pth) {
-			p.add(labelPaths, "path must be absolute")
+			p.add(labelPaths, fmt.Sprintf("path %q must be absolute", pth))
 			continue
 		}
 		spec.Paths = append(spec.Paths, pth)

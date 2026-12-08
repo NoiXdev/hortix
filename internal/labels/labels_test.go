@@ -105,7 +105,7 @@ func TestParse(t *testing.T) {
 					t.Errorf("Paths = %v, want %v", s.Paths, want)
 				}
 			},
-			wantProblems: []Problem{{"hortix.paths", "path must be absolute"}},
+			wantProblems: []Problem{{"hortix.paths", `path "relative/dir" must be absolute`}},
 		},
 		{
 			name:   "exclude pre post",
