@@ -4,14 +4,34 @@
 # with the hub's own CA and mutual TLS: publish it directly (no TLS
 # termination in front of it) at the address in hub.grpc_public_addr.
 #
-#   HORTIX_SECRET_KEY=$(openssl rand -hex 32)   # keep it safe: it seals every stored secret
-#   docker compose -f hub.yml up -d
+# Setup, in this directory:
+#
+#   1. Generate the key that seals every stored secret, and keep a copy safe
+#      (without it the stored secrets are lost):
+#        echo "HORTIX_SECRET_KEY=$(openssl rand -hex 32)" >> .env
+#   2. Create the secret files hortix.example.yml references:
+#        mkdir -p secrets
+#        printf '%s' 'your S3 secret key' > secrets/s3_secret_key
+#        printf '%s' 'first admin password' > secrets/hortix_admin_password  # 10+ characters
+#   3. Edit hortix.example.yml: hub addresses, targets (endpoint, bucket),
+#      policies, users and credentials.
+#   4. Put the remaining variables into .env:
+#        HORTIX_GRPC_PUBLIC_ADDR=hortix.example.com:8443  # what agents dial
+#        HORTIX_PUBLIC_URL=https://hortix.example.com
+#        S3_ACCESS_KEY=...       # target "offsite"
+#        SHOP_DB_PASSWORD=...    # credential "shop-db"
+#      and check the file:
+#        docker compose -f hub.yml run --rm hub config validate /etc/hortix/hortix.yml
+#   5. docker compose -f hub.yml up -d
 #
 # On first start without users the hub logs a setup token: open
 # <public_url>/setup to create the first admin, or declare users in the
 # config file. Create an enrollment token for each agent:
 #
 #   docker compose -f hub.yml exec hub hortix token create
+#
+# The hub itself never stops application containers, so it needs no long
+# stop grace period; agents do (see agent.yml).
 
 services:
   hub:

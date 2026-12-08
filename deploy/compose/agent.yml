@@ -1,9 +1,15 @@
 # Hortix agent for an additional host, connected to a hub.
 #
-# Create a token on the hub (`hortix token create`, or Agents > Enroll in the
-# UI) and start the agent with it once:
+# Setup, in this directory:
 #
-#   HORTIX_ENROLL_TOKEN=hxa1.... docker compose -f agent.yml up -d
+#   1. Create an enrollment token on the hub (`hortix token create`, or
+#      Agents > Enroll in the UI).
+#   2. Put the variables into .env:
+#        HORTIX_HUB_URL=hortix.example.com:8443   # the hub's hub.grpc_public_addr
+#        HORTIX_AGENT_NAME=web-1                  # required: how the hub lists this host
+#        HORTIX_AGENT_TIMEZONE=Europe/Berlin      # optional, default UTC
+#   3. Start the agent once with the token:
+#        HORTIX_ENROLL_TOKEN=hxa1.... docker compose -f agent.yml up -d
 #
 # The agent stores its identity in the data volume; later starts need no
 # token. It keeps the last policy cached, so scheduled backups keep running
@@ -11,6 +17,10 @@
 #
 # Backup data goes from the agent straight to the targets, never through the
 # hub. The docker socket is effectively root on this host.
+#
+# stop_grace_period is long on purpose: a running backup may have stopped an
+# application container (hortix.stop) and must be allowed to restart it
+# before the agent is killed.
 #
 # Containers are picked up through labels, e.g. on your application:
 #
@@ -23,10 +33,14 @@ services:
     image: noixdev/hortix:latest
     command: agent
     restart: unless-stopped
+    # Let a running backup restart the containers it stopped (hortix.stop).
+    stop_grace_period: 2m
     environment:
       HORTIX_HUB_URL: ${HORTIX_HUB_URL:-hortix.example.com:8443}
       HORTIX_ENROLL_TOKEN: ${HORTIX_ENROLL_TOKEN:-}
-      HORTIX_AGENT_NAME: ${HORTIX_AGENT_NAME:-}   # empty: the container hostname
+      # Required: otherwise the agent would be named after the random
+      # container id.
+      HORTIX_AGENT_NAME: ${HORTIX_AGENT_NAME:?set HORTIX_AGENT_NAME to this host's name}
       HORTIX_AGENT_TIMEZONE: ${HORTIX_AGENT_TIMEZONE:-UTC}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock

@@ -28,10 +28,12 @@ agent:
   discovery_interval: 1m
 
 encryption:
-  # Extra age recipients every archive is encrypted to, next to the hub's own
-  # key. Keep the matching identities offline.
-  recipients:
-    - age1replace-with-your-recipient
+  # Optional: extra age recipients every archive is also encrypted to. The hub
+  # has its own key, so none are needed; add your own (from `hortix keygen`)
+  # to be able to restore without the hub. Keep the identities offline. A
+  # standalone agent (no hub) needs at least one.
+  # recipients:
+  #   - age1...
   # false: the hub forgets its private key once it was shown in the UI;
   # restores then need your saved copy.
   keep_private_key: true

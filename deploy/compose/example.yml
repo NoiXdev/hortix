@@ -1,9 +1,8 @@
-# Interim CLI-mode deployment of Hortix.
+# CLI-mode deployment of Hortix: one-shot backups without a hub.
 #
-# Until the agent scheduler of Plan 2 exists, backups are plain CLI runs: this
-# container starts, backs up every labeled job, uploads the archives and exits.
-# Trigger it from the host's cron (or any scheduler that can run a compose
-# service), for example:
+# This container starts, backs up every labeled job, uploads the archives and
+# exits. Trigger it from the host's cron (or any scheduler that can run a
+# compose service), for example:
 #
 #   0 3 * * *  docker compose -f example.yml run --rm hortix
 #
@@ -20,6 +19,9 @@
 #     hortix.job: shop
 #     hortix.volumes: uploads
 #     hortix.stop: "true"
+#
+# For scheduled backups with a web UI use hub.yml with agent.yml, or
+# all-in-one.yml on a single server.
 
 services:
   hortix:

@@ -1,7 +1,23 @@
 # Hortix on a single server: the hub plus an embedded agent for this host.
 #
-#   HORTIX_SECRET_KEY=$(openssl rand -hex 32)   # keep it safe: it seals every stored secret
-#   docker compose -f all-in-one.yml up -d
+# Setup, in this directory:
+#
+#   1. Generate the key that seals every stored secret, and keep a copy safe
+#      (without it the stored secrets are lost):
+#        echo "HORTIX_SECRET_KEY=$(openssl rand -hex 32)" >> .env
+#   2. Create the secret files hortix.example.yml references:
+#        mkdir -p secrets
+#        printf '%s' 'your S3 secret key' > secrets/s3_secret_key
+#        printf '%s' 'first admin password' > secrets/hortix_admin_password  # 10+ characters
+#   3. Edit hortix.example.yml: hub addresses, targets (endpoint, bucket),
+#      policies, users and credentials.
+#   4. Put the remaining variables into .env:
+#        HORTIX_PUBLIC_URL=https://hortix.example.com
+#        S3_ACCESS_KEY=...       # target "offsite"
+#        SHOP_DB_PASSWORD=...    # credential "shop-db"
+#      and check the file:
+#        docker compose -f all-in-one.yml run --rm hortix config validate /etc/hortix/hortix.yml
+#   5. docker compose -f all-in-one.yml up -d
 #
 # Only the web UI is published: the embedded agent talks to the hub over
 # loopback inside the container. Publish 8443 as well (and set
@@ -9,12 +25,18 @@
 #
 # Put the web UI behind your reverse proxy for TLS. The docker socket is
 # effectively root on this host: restrict who can reach the UI.
+#
+# stop_grace_period is long on purpose: a running backup may have stopped an
+# application container (hortix.stop) and must be allowed to restart it
+# before the container is killed.
 
 services:
   hortix:
     image: noixdev/hortix:latest
     command: all-in-one
     restart: unless-stopped
+    # Let a running backup restart the containers it stopped (hortix.stop).
+    stop_grace_period: 2m
     ports:
       - "8080:8080"
     environment:
