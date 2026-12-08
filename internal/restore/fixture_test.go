@@ -106,6 +106,7 @@ type fixture struct {
 	m       archive.Manifest
 	safety  func(ctx context.Context, job discovery.Job) error
 	helpers []helperRun // recorded by RunHelperFunc
+	items   []item
 }
 
 type helperRun struct {
@@ -139,24 +140,8 @@ func newFixture(t *testing.T, items []item, cs ...dockerx.Container) *fixture {
 	}
 
 	fx.path = filepath.Join(t.TempDir(), "shop.tar.zst.age")
-	out, err := os.Create(fx.path) //nolint:gosec // test path
-	must(t, err)
-	w, err := archive.NewWriter(out, []age.Recipient{key.Recipient()})
-	must(t, err)
-	w.SpoolDir = t.TempDir()
-	m := archive.Manifest{Job: "shop", AgentID: "agent-1", AgentName: "host-1", HortixVersion: "1.2.3", CreatedAt: testTime()}
-	for _, it := range items {
-		var e archive.Entry
-		if it.tree != nil {
-			e, err = w.AddTree(it.entry, bytes.NewReader(dockerTar(t, "root", it.tree)), nil)
-		} else {
-			e, err = w.AddFile(it.entry, strings.NewReader(it.file))
-		}
-		must(t, err)
-		m.Entries = append(m.Entries, e)
-	}
-	must(t, w.Close(m))
-	must(t, out.Close())
+	fx.items = items
+	writeArchive(t, fx.path, key, items, nil)
 
 	f, err := os.Open(fx.path) //nolint:gosec // test path
 	must(t, err)
@@ -218,3 +203,31 @@ func dbItem(content string) item {
 }
 
 func testTime() time.Time { return time.Date(2026, 12, 8, 10, 11, 12, 0, time.UTC) }
+
+// writeArchive writes items as an archive at path. A non-nil entries replaces
+// the manifest's entries (checksums), so the archive can claim content it
+// does not hold.
+func writeArchive(t *testing.T, path string, key *age.HybridIdentity, items []item, entries []archive.Entry) {
+	t.Helper()
+	out, err := os.Create(path) //nolint:gosec // test path
+	must(t, err)
+	w, err := archive.NewWriter(out, []age.Recipient{key.Recipient()})
+	must(t, err)
+	w.SpoolDir = t.TempDir()
+	m := archive.Manifest{Job: "shop", AgentID: "agent-1", AgentName: "host-1", HortixVersion: "1.2.3", CreatedAt: testTime()}
+	for _, it := range items {
+		var e archive.Entry
+		if it.tree != nil {
+			e, err = w.AddTree(it.entry, bytes.NewReader(dockerTar(t, "root", it.tree)), nil)
+		} else {
+			e, err = w.AddFile(it.entry, strings.NewReader(it.file))
+		}
+		must(t, err)
+		m.Entries = append(m.Entries, e)
+	}
+	if entries != nil {
+		m.Entries = entries
+	}
+	must(t, w.Close(m))
+	must(t, out.Close())
+}

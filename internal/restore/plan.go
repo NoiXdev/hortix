@@ -44,6 +44,9 @@ func BuildPlan(m archive.Manifest, job discovery.Job, sel Selection) (Plan, erro
 	var p Plan
 	for _, e := range selected {
 		if mem, ok := mapEntry(e, job); ok {
+			if isDBKind(e.Kind) && e.DBKind != "" && e.DBKind != string(mem.Spec.DB.Kind) {
+				return Plan{}, fmt.Errorf("archive entry %q is a %s dump but %s runs %s", e.Path, e.DBKind, containerName(mem), mem.Spec.DB.Kind)
+			}
 			p.Steps = append(p.Steps, Step{Entry: e, Member: mem})
 		} else {
 			p.Unmapped = append(p.Unmapped, e)

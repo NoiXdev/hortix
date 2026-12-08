@@ -36,6 +36,29 @@ func (r *Restorer) preflight(ctx context.Context, p Plan, job discovery.Job, arc
 		running[c.ID] = c.Running
 	}
 
+	// containers recreated since the plan was built have new IDs: refuse
+	// before anything is changed
+	check := func(mem discovery.Member) error {
+		if _, ok := running[mem.Container.ID]; !ok {
+			return fmt.Errorf("container %s changed since the plan was built; plan again", containerName(mem))
+		}
+		return nil
+	}
+	for _, s := range p.Steps {
+		if err := check(s.Member); err != nil {
+			return prepared{}, err
+		}
+	}
+	for _, name := range p.Stop {
+		for _, mem := range job.Members {
+			if containerName(mem) == name {
+				if err := check(mem); err != nil {
+					return prepared{}, err
+				}
+			}
+		}
+	}
+
 	pre := prepared{dumpers: map[string]dump.Dumper{}}
 	for _, s := range p.Steps {
 		if !isDBKind(s.Entry.Kind) {

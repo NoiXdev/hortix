@@ -60,15 +60,15 @@ func (r *Restorer) Execute(ctx context.Context, p Plan, job discovery.Job, archi
 
 	run := &execution{Restorer: r, plan: p, pre: pre, path: archivePath, ids: ids, manifest: m}
 	if err := run.stopContainers(ctx); err != nil {
-		return errors.Join(err, run.startStopped())
+		return errors.Join(err, run.startStopped(ctx))
 	}
 	if err := run.apply(ctx); err != nil {
 		if !run.wrote {
-			return errors.Join(err, run.startStopped())
+			return errors.Join(err, run.startStopped(ctx))
 		}
 		return run.leftStopped(err)
 	}
-	if err := run.startStopped(); err != nil {
+	if err := run.startStopped(ctx); err != nil {
 		return fmt.Errorf("restore completed but %w", err)
 	}
 	return nil
@@ -107,10 +107,10 @@ func (x *execution) stopContainers(ctx context.Context) error {
 
 // startStopped starts every container this run stopped, on a context that
 // survives cancellation.
-func (x *execution) startStopped() error {
+func (x *execution) startStopped(ctx context.Context) error {
 	var errs []error
 	for _, mem := range x.stopped {
-		sctx, cancel := context.WithTimeout(context.Background(), restartTimeout)
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), restartTimeout)
 		if err := x.eng.Start(sctx, mem.Container.ID); err != nil {
 			errs = append(errs, fmt.Errorf("starting %s failed: %w", containerName(mem), err))
 		}
@@ -128,16 +128,18 @@ func (x *execution) leftStopped(cause error) error {
 	if len(x.restored) > 0 {
 		restored = strings.Join(x.restored, ", ")
 	}
-	left := ""
+	left := "; no containers were stopped by this restore; restore the pre-restore archive or fix the data manually"
+	tail := ""
 	if len(x.stopped) > 0 {
 		names := make([]string, len(x.stopped))
 		for i, mem := range x.stopped {
 			names[i] = containerName(mem)
 		}
 		left = "; containers left stopped: " + strings.Join(names, ", ")
+		tail = "; restore the pre-restore archive or fix and start them manually"
 	}
-	return fmt.Errorf("restore failed%s: %w; restored: %s%s; restore the pre-restore archive or fix and start them manually",
-		at, cause, restored, left)
+	return fmt.Errorf("restore failed%s: %w; restored: %s%s%s",
+		at, cause, restored, left, tail)
 }
 
 // apply writes the entries: globals first (roles must exist before the
@@ -172,7 +174,8 @@ func (x *execution) extract(ctx context.Context, steps map[string]Step, want fun
 		return fmt.Errorf("open archive: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	return archive.Extract(f, x.ids, func(e archive.Entry) bool {
+	start := len(x.restored)
+	err = archive.Extract(f, x.ids, func(e archive.Entry) bool {
 		_, ok := steps[e.Path]
 		return ok && want(e)
 	}, x.manifest, func(e archive.Entry, content io.Reader) error {
@@ -187,6 +190,12 @@ func (x *execution) extract(ctx context.Context, steps map[string]Step, want fun
 		x.restored = append(x.restored, e.Path)
 		return nil
 	})
+	if err != nil && x.failed == "" && len(x.restored) > start {
+		// e.g. a checksum mismatch found after the entry was consumed
+		x.failed = x.restored[len(x.restored)-1]
+		x.restored = x.restored[:len(x.restored)-1]
+	}
+	return err
 }
 
 func (x *execution) write(ctx context.Context, s Step, content io.Reader) error {

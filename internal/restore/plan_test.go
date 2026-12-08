@@ -246,3 +246,40 @@ func TestDescribe(t *testing.T) {
 		t.Errorf("secret leaked into Describe:\n%s", text)
 	}
 }
+
+func TestBuildPlanDBKindMismatch(t *testing.T) {
+	m := planManifest() // job db member is postgres
+	m.Entries[0].DBKind = "mysql"
+	m.Entries[1].DBKind = "mysql"
+	tests := []struct {
+		name    string
+		sel     restore.Selection
+		wantErr string
+	}{
+		{"all", restore.Selection{All: true}, `archive entry "db/db/shop.dump" is a mysql dump but shop-db runs postgres`},
+		{"named dump", restore.Selection{Paths: []string{"db/db/shop.dump"}}, `archive entry "db/db/shop.dump" is a mysql dump but shop-db runs postgres`},
+		{"globals", restore.Selection{Paths: []string{"db/db/_globals.sql"}, IncludeGlobals: true}, `archive entry "db/db/_globals.sql" is a mysql dump but shop-db runs postgres`},
+		{"mismatching entry not selected", restore.Selection{Paths: []string{"volumes/app/uploads"}}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := restore.BuildPlan(m, planJob(), tc.sel)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("err = %v", err)
+				}
+				return
+			}
+			if err == nil || err.Error() != tc.wantErr {
+				t.Fatalf("err = %v (unmapped %v), want %q", err, p.Unmapped, tc.wantErr)
+			}
+		})
+	}
+	t.Run("matching or unknown kind passes", func(t *testing.T) {
+		m := planManifest()
+		m.Entries[0].DBKind = "postgres"
+		if _, err := restore.BuildPlan(m, planJob(), restore.Selection{All: true}); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
