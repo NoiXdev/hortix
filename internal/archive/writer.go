@@ -41,6 +41,9 @@ func (t *teeWriter) Write(p []byte) (int, error) {
 
 // Writer writes one archive: tar -> zstd -> age.
 type Writer struct {
+	// SpoolDir is where AddFile spools database dumps; os.TempDir() when empty.
+	SpoolDir string
+
 	enc    io.WriteCloser
 	zw     *zstd.Encoder
 	tee    *teeWriter
@@ -87,13 +90,15 @@ func (w *Writer) fail(err error) error {
 }
 
 // AddFile stores r as the single member e.Path (database dumps). The content
-// is spooled to a temporary file first because tar needs the size up front.
+// is spooled to a temporary file in SpoolDir first because tar needs the size
+// up front. A dump therefore needs its size twice (spool + archive) on the
+// filesystem of SpoolDir if that is the same volume the archive is written to.
 // It returns e with SHA256 and Size filled in.
 func (w *Writer) AddFile(e Entry, r io.Reader) (Entry, error) {
 	if err := w.usable(e, true); err != nil {
 		return e, err
 	}
-	tmp, err := os.CreateTemp("", "hortix-spool-*")
+	tmp, err := os.CreateTemp(w.SpoolDir, "hortix-spool-*")
 	if err != nil {
 		return e, fmt.Errorf("create spool file: %w", err)
 	}

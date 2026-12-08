@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -512,5 +513,68 @@ func TestPaths(t *testing.T) {
 	}
 	if DBPath("db", "shop", ".sql") != "db/db/shop.sql" || GlobalsPath("db") != "db/db/_globals.sql" || VolumePath("app", "data") != "volumes/app/data" {
 		t.Fatal("path helpers")
+	}
+}
+
+func TestClassicX25519RoundTrip(t *testing.T) {
+	id, err := age.ParseX25519Identity("AGE-SECRET-KEY-1FRT9JE8YVNFQLXKVG64WAG5G3A37PFQ79EXDZ7UPTQ2TWWV6YYPSHVGLRJ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rcpt, err := age.ParseX25519Recipient("age1hwz5ggp5g5z0tzvyc9wexh3ane5gdchjykfgz5z49dtgl8f8pe5sewg7sr") //nolint:staticcheck // production keys are classic X25519; covered on purpose
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	w, err := NewWriter(&out, []age.Recipient{rcpt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := w.AddFile(Entry{Kind: KindDB, Path: DBPath("db", "x", ".sql")}, strings.NewReader("dump"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(Manifest{Entries: []Entry{e}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Verify(bytes.NewReader(out.Bytes()), []age.Identity{id}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// spyReader lists the spool directory while AddFile is reading from it.
+type spyReader struct {
+	dir   string
+	seen  []string
+	read  bool
+	inner io.Reader
+}
+
+func (s *spyReader) Read(p []byte) (int, error) {
+	if !s.read {
+		s.read = true
+		entries, _ := os.ReadDir(s.dir)
+		for _, e := range entries {
+			s.seen = append(s.seen, e.Name())
+		}
+	}
+	return s.inner.Read(p)
+}
+
+func TestAddFileSpoolDir(t *testing.T) {
+	id := newKey(t)
+	dir := t.TempDir()
+	var out bytes.Buffer
+	w, _ := NewWriter(&out, []age.Recipient{id.Recipient()})
+	w.SpoolDir = dir
+	spy := &spyReader{dir: dir, inner: strings.NewReader("dump")}
+	if _, err := w.AddFile(Entry{Kind: KindDB, Path: DBPath("db", "x", ".sql")}, spy); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.seen) != 1 || !strings.HasPrefix(spy.seen[0], "hortix-spool-") {
+		t.Fatalf("spool file not created in SpoolDir while reading: %v", spy.seen)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Fatalf("spool file not removed: %v", left)
 	}
 }
