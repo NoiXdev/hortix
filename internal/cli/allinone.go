@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"os"
 	"strconv"
 
 	"github.com/noixdev/hortix/internal/agent"
@@ -46,12 +47,14 @@ func runAllInOne(ctx context.Context, d Deps, f config.File, log *slog.Logger, r
 	hd := hubDeps(d, log, sighup)
 	hd.Ready = ready
 	hd.Local = func(ctx context.Context, l hubserver.Local) error {
-		return runLocalAgent(ctx, d, f, l, log)
+		return runLocalAgent(ctx, d, f, l, log, nil) // SIGHUP reloads the hub
 	}
 	return hubserver.Run(ctx, f, hd)
 }
 
-func runLocalAgent(ctx context.Context, d Deps, f config.File, l hubserver.Local, log *slog.Logger) error {
+// runLocalAgent runs the embedded agent; signals are its SIGHUPs (nil when
+// the hub handles them).
+func runLocalAgent(ctx context.Context, d Deps, f config.File, l hubserver.Local, log *slog.Logger, signals <-chan os.Signal) error {
 	dir := f.Hub.DataDir
 	id, err := agent.LoadIdentity(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -73,5 +76,5 @@ func runLocalAgent(ctx context.Context, d Deps, f config.File, l hubserver.Local
 	}
 	// The server certificate always covers 127.0.0.1.
 	hubAddr := net.JoinHostPort("127.0.0.1", strconv.Itoa(tcp.Port))
-	return runConnected(ctx, d, f, connection{id: id, hubAddr: hubAddr, dataDir: dir}, log)
+	return runConnected(ctx, d, f, connection{id: id, hubAddr: hubAddr, dataDir: dir}, log, signals)
 }

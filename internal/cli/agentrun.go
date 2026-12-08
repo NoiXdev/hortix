@@ -41,8 +41,10 @@ func (c connection) dial(ctx context.Context) (*grpc.ClientConn, error) {
 }
 
 // runConnected runs the scheduler on the cached policy and the hub stream
-// side by side until ctx ends, renewing the certificate when it is due.
-func runConnected(ctx context.Context, d Deps, f config.File, c connection, log *slog.Logger) error {
+// side by side until ctx ends, renewing the certificate when it is due. A
+// signal on signals (SIGHUP) is logged and ignored: the policy comes from
+// the hub.
+func runConnected(ctx context.Context, d Deps, f config.File, c connection, log *slog.Logger, signals <-chan os.Signal) error {
 	exec, eng, err := newExecutor(ctx, d, f, c.dataDir, c.id.AgentID().String(), c.id.Name(), log)
 	if err != nil {
 		return err
@@ -82,12 +84,17 @@ func runConnected(ctx context.Context, d Deps, f config.File, c connection, log 
 		}, log)
 		return nil
 	})
+	g.Go(func() error {
+		onSignal(gctx, signals, func() { log.InfoContext(gctx, "SIGHUP ignored: policy comes from the hub") })
+		return nil
+	})
 	return ignoreCancel(ctx, g.Wait())
 }
 
 // runStandalone runs the config file's policies without a hub; results go
-// to out as one JSON line each.
-func runStandalone(ctx context.Context, d Deps, f config.File, out io.Writer, log *slog.Logger) error {
+// to out as one JSON line each. A signal on signals (SIGHUP) reloads the
+// policy from the config file.
+func runStandalone(ctx context.Context, d Deps, f config.File, out io.Writer, log *slog.Logger, signals <-chan os.Signal) error {
 	if len(f.Policies) == 0 {
 		path := f.Path
 		if path == "" {
@@ -113,9 +120,11 @@ func runStandalone(ctx context.Context, d Deps, f config.File, out io.Writer, lo
 	if err != nil {
 		return err
 	}
+	current := &atomic.Pointer[agentpb.EffectivePolicy]{}
+	current.Store(p)
 	var outMu sync.Mutex
 	sched := newScheduler(f, eng, log)
-	sched.Policy = func() *agentpb.EffectivePolicy { return p }
+	sched.Policy = current.Load
 	sched.Exec = func(ctx context.Context, job discovery.Job, pol *agentpb.PolicySpec, p *agentpb.EffectivePolicy, trigger agentpb.Trigger) {
 		r := exec.Run(ctx, job, pol, p, trigger)
 		outMu.Lock()
@@ -125,7 +134,13 @@ func runStandalone(ctx context.Context, d Deps, f config.File, out io.Writer, lo
 		}
 	}
 	log.InfoContext(ctx, "standalone agent starting", "agent_id", agentID, "name", name)
-	return ignoreCancel(ctx, sched.Run(ctx))
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error { return sched.Run(gctx) })
+	g.Go(func() error {
+		onSignal(gctx, signals, func() { reloadStandalone(gctx, d, current, log) })
+		return nil
+	})
+	return ignoreCancel(ctx, g.Wait())
 }
 
 // newExecutor connects to Docker and builds the job executor; archives are

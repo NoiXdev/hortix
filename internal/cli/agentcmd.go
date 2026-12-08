@@ -22,7 +22,9 @@ const defaultHubPort = "8443"
 
 // agentCommand is `hortix agent`. With agent.hub_url it connects to the hub
 // (enrolling first with agent.enroll_token if needed); without it, it runs
-// standalone on the policies of the config file.
+// standalone on the policies of the config file. SIGHUP never stops it: a
+// standalone agent reloads its policy from the file, a connected one logs
+// and ignores it.
 func agentCommand(d Deps) Command {
 	return Command{
 		Summary: "run the agent (with a hub, or standalone without agent.hub_url)",
@@ -35,8 +37,10 @@ func agentCommand(d Deps) Command {
 				return err
 			}
 			log := newLogger(errOut)
+			sighup, stop := notifyReload()
+			defer stop()
 			if f.Agent.HubURL == "" {
-				return runStandalone(ctx, d, f, out, log)
+				return runStandalone(ctx, d, f, out, log, sighup)
 			}
 			hubAddr, err := hubAddress(f.Agent.HubURL)
 			if err != nil {
@@ -46,7 +50,7 @@ func agentCommand(d Deps) Command {
 			if err != nil {
 				return err
 			}
-			return runConnected(ctx, d, f, connection{id: id, hubAddr: hubAddr, dataDir: f.Agent.DataDir}, log)
+			return runConnected(ctx, d, f, connection{id: id, hubAddr: hubAddr, dataDir: f.Agent.DataDir}, log, sighup)
 		},
 	}
 }
