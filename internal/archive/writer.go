@@ -10,13 +10,13 @@ import (
 	"hash"
 	"io"
 	"os"
-	"path"
 	"strings"
 	"time"
 
 	"filippo.io/age"
-	"github.com/bmatcuk/doublestar/v4"
 	"github.com/klauspost/compress/zstd"
+
+	excludepkg "github.com/noixdev/hortix/internal/exclude"
 )
 
 var (
@@ -143,10 +143,8 @@ func (w *Writer) AddTree(e Entry, tarStream io.Reader, exclude []string) (Entry,
 	if err := w.usable(e, false); err != nil {
 		return e, err
 	}
-	for _, p := range exclude {
-		if !doublestar.ValidatePattern(p) {
-			return e, fmt.Errorf("invalid exclude pattern %q", p)
-		}
+	if err := excludepkg.Validate(exclude); err != nil {
+		return e, err
 	}
 	sum := sha256.New()
 	w.tee.sink = sum
@@ -170,7 +168,7 @@ func (w *Writer) AddTree(e Entry, tarStream io.Reader, exclude []string) (Entry,
 		if err != nil {
 			return e, w.fail(fmt.Errorf("add %s: %w", e.Path, err))
 		}
-		if name == "" || excluded(rel, exclude) {
+		if name == "" || excludepkg.Match(rel, exclude) {
 			continue
 		}
 		if err := w.tw.WriteHeader(portable(hdr, name, link)); err != nil {
@@ -246,22 +244,6 @@ func reroot(prefix string, hdr *tar.Header) (name, link, rel string, err error) 
 		link = hdr.Linkname
 	}
 	return name, link, rel, nil
-}
-
-// excluded reports whether rel or any of its parent directories matches a
-// pattern.
-func excluded(rel string, patterns []string) bool {
-	if rel == "" || len(patterns) == 0 {
-		return false
-	}
-	for p := rel; p != "." && p != "/"; p = path.Dir(p) {
-		for _, pat := range patterns {
-			if ok, _ := doublestar.Match(pat, p); ok {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // Close writes m as manifest.json (the last member), then finishes tar, zstd
