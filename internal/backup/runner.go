@@ -30,6 +30,10 @@ type Options struct {
 	MinFreeBytes                                  uint64         // default 1 GiB
 	StopTimeout                                   time.Duration  // default 30s
 	Now                                           func() time.Time
+	// HeldLock, when set, is the caller's lock of the job (see LockJob):
+	// Run uses it instead of taking the lock itself and leaves it held. Run
+	// fails when it belongs to another job or scratch directory.
+	HeldLock *Lock
 }
 
 // StepResult is the outcome of one step of a run. Message never contains
@@ -110,7 +114,7 @@ func NewRunner(eng dockerx.Engine, opts Options) *Runner {
 // Run backs up job into <ScratchDir>/<archive.Name(job, Now())>.
 //
 // Order: job lock (ErrJobBusy if the job runs elsewhere in this process or in
-// another process sharing ScratchDir) → removal of stale partial archives of
+// another process sharing ScratchDir; Options.HeldLock instead) → removal of stale partial archives of
 // this job and stale spool files → free-space check → entry-path
 // collision check, database containers running and credentials resolved
 // (fail fast, before anything is executed or stopped) → pre hooks → database
