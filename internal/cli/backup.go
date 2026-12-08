@@ -63,7 +63,7 @@ func backupCommand(d Deps) Command {
 			if len(jobs) == 0 {
 				return errors.New("no jobs found")
 			}
-			runner, err := s.runner(rcpts)
+			runner, err := s.runner(rcpts, nil)
 			if err != nil {
 				return err
 			}

@@ -45,13 +45,14 @@ func openSession(ctx context.Context, d Deps, needEngine, createAgentID bool) (*
 	return s, nil
 }
 
-func (s *session) runner(recipients []age.Recipient) (*backup.Runner, error) {
+// runner returns a backup runner; held is the caller's job lock, if any.
+func (s *session) runner(recipients []age.Recipient, held *backup.Lock) (*backup.Runner, error) {
 	if err := os.MkdirAll(s.cfg.ScratchDir(), 0o700); err != nil {
 		return nil, fmt.Errorf("create scratch dir: %w", err)
 	}
 	return backup.NewRunner(s.eng, backup.Options{
 		AgentID: s.cfg.AgentID, AgentName: s.cfg.AgentName, HortixVersion: buildinfo.Version,
-		ScratchDir: s.cfg.ScratchDir(), Recipients: recipients, Now: s.d.Now,
+		ScratchDir: s.cfg.ScratchDir(), Recipients: recipients, Now: s.d.Now, HeldLock: held,
 	}), nil
 }
 

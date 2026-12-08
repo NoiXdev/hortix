@@ -13,6 +13,7 @@ import (
 	"filippo.io/age"
 
 	archivepkg "github.com/noixdev/hortix/internal/archive"
+	"github.com/noixdev/hortix/internal/backup"
 	"github.com/noixdev/hortix/internal/discovery"
 	"github.com/noixdev/hortix/internal/jobrun"
 	"github.com/noixdev/hortix/internal/restore"
@@ -105,7 +106,9 @@ func restoreCommand(d Deps) Command {
 			if err != nil {
 				return err
 			}
-			safety := func(context.Context, discovery.Job) error { return nil }
+			safety := func(*backup.Lock) restore.SafetyBackup {
+				return func(context.Context, discovery.Job) error { return nil }
+			}
 			if *noSafety {
 				_, _ = fmt.Fprintln(out, "warning: no safety backup will be taken")
 			} else if safety, err = safetyBackup(s, ids, extra, out); err != nil {
@@ -120,7 +123,17 @@ func restoreCommand(d Deps) Command {
 					return errors.New("confirmation did not match; nothing was changed")
 				}
 			}
-			r := restore.NewRestorer(s.eng, image, nil, safety)
+			// The job lock keeps backups of this job out from the safety
+			// backup to the start of the containers.
+			lock, err := backup.LockJob(s.cfg.ScratchDir(), j.Name)
+			if errors.Is(err, backup.ErrJobBusy) {
+				return fmt.Errorf("job %s is busy (a backup or restore is running); nothing was changed", j.Name)
+			}
+			if err != nil {
+				return err
+			}
+			defer func() { _ = lock.Unlock() }()
+			r := restore.NewRestorer(s.eng, image, nil, safety(lock))
 			if err := r.Execute(ctx, plan, j, local, ids, m); err != nil {
 				return err
 			}
@@ -167,9 +180,11 @@ func confirm(ctx context.Context, stdin io.Reader, out io.Writer, job string) (b
 	}
 }
 
-// safetyBackup builds the pre-restore backup, encrypted to the recipients of
-// the restore identity (so the same key opens it) plus any extra ones.
-func safetyBackup(s *session, ids []age.Identity, extra []age.Recipient, out io.Writer) (restore.SafetyBackup, error) {
+// safetyBackup prepares the pre-restore backup, encrypted to the recipients
+// of the restore identity (so the same key opens it) plus any extra ones. The
+// recipients are checked now; the returned func binds the backup to the job
+// lock the restore holds by then.
+func safetyBackup(s *session, ids []age.Identity, extra []age.Recipient, out io.Writer) (func(*backup.Lock) restore.SafetyBackup, error) {
 	rcpts, err := identityRecipients(ids)
 	if err != nil {
 		return nil, err
@@ -178,11 +193,17 @@ func safetyBackup(s *session, ids []age.Identity, extra []age.Recipient, out io.
 	if err := checkRecipientKinds(all); err != nil {
 		return nil, err
 	}
-	runner, err := s.runner(all)
-	if err != nil {
-		return nil, err
-	}
+	return func(held *backup.Lock) restore.SafetyBackup {
+		return safetyRun(s, all, held, out)
+	}, nil
+}
+
+func safetyRun(s *session, rcpts []age.Recipient, held *backup.Lock, out io.Writer) restore.SafetyBackup {
 	return func(ctx context.Context, j discovery.Job) error {
+		runner, err := s.runner(rcpts, held)
+		if err != nil {
+			return err
+		}
 		o, err := jobrun.Execute(ctx, runner, j, s.targets, retention.Policy{}, jobrun.ExecOptions{
 			AgentID: s.cfg.AgentID, PreRestore: true, Now: s.d.Now,
 		})
@@ -195,5 +216,5 @@ func safetyBackup(s *session, ids []age.Identity, extra []age.Recipient, out io.
 			_, _ = fmt.Fprintf(out, "safety backup: %s uploaded as pre-restore archive\n", o.Backup.ArchiveName)
 		}
 		return nil
-	}, nil
+	}
 }
