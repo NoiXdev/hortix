@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -158,6 +160,11 @@ func (s *server) runNow(ctx context.Context, in *jobInput) (*runNowOutput, error
 	if !j.Present {
 		return nil, huma.Error404NotFound("job not found")
 	}
+	if ok, err := s.policyApplies(ctx, j); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, huma.Error409Conflict("no policy applies to the job")
+	}
 	id, err := runs.RunNow(s.d.Registry, j.AgentID, j.Name)
 	switch {
 	case errors.Is(err, hubrpc.ErrAgentOffline):
@@ -179,6 +186,20 @@ type runAudit struct {
 }
 
 // job looks up the job of the path; a malformed agent id is not found.
+// policyApplies reports whether the job has a policy: its assignment (the
+// foreign key keeps the assigned policy in existence) or the default.
+// Without one the agent would refuse a run-now request it already accepted.
+func (s *server) policyApplies(ctx context.Context, j catalog.Job) (bool, error) {
+	if j.PolicyID != nil {
+		return true, nil
+	}
+	ps, err := s.d.Catalog.ListPolicies(ctx)
+	if err != nil {
+		return false, fmt.Errorf("list policies: %w", err)
+	}
+	return slices.ContainsFunc(ps, func(p catalog.Policy) bool { return p.Default }), nil
+}
+
 func (s *server) job(ctx context.Context, in *jobInput) (catalog.Job, error) {
 	agentID, err := uuid.Parse(in.Agent)
 	if err != nil {
