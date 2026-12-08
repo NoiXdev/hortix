@@ -46,11 +46,18 @@ func TestReconcileUsersKeepsHashIfUnchanged(t *testing.T) {
 		t.Fatalf("stored hash does not verify the config password: %v %v", ok, err)
 	}
 
+	tok, _, err := s.Login(ctx, "ops", "ops-password-1")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := s.ReconcileUsers(ctx, users); err != nil {
 		t.Fatal(err)
 	}
 	if again := readUser(t, st.DB(), "ops"); again.hash != first.hash || again.id != first.id {
 		t.Errorf("unchanged password: hash or id replaced (%+v -> %+v)", first, again)
+	}
+	if _, err := s.Session(ctx, tok); err != nil {
+		t.Errorf("session after an unchanged reconcile = %v, want it kept", err)
 	}
 
 	users[0].Password = "ops-password-2"
@@ -64,6 +71,9 @@ func TestReconcileUsersKeepsHashIfUnchanged(t *testing.T) {
 	if ok, err := CheckPassword(changed.hash, "ops-password-2"); err != nil || !ok {
 		t.Errorf("new hash does not verify the new password: %v %v", ok, err)
 	}
+	if _, err := s.Session(ctx, tok); !errors.Is(err, ErrNoSession) {
+		t.Errorf("session after a password change = %v, want ErrNoSession (revoked)", err)
+	}
 }
 
 func TestReconcileUsers(t *testing.T) {
@@ -74,6 +84,14 @@ func TestReconcileUsers(t *testing.T) {
 	// A UI-created user the config adopts, and one it never mentions.
 	mustCreate(t, s, "Adopted", "ui-password-1", RoleViewer)
 	mustCreate(t, s, "local", "local-password", RoleViewer)
+	adoptedTok, _, err := s.Login(ctx, "Adopted", "ui-password-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	localTok, _, err := s.Login(ctx, "local", "local-password")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := s.ReconcileUsers(ctx, []config.User{
 		{Username: "ops", Role: "admin", Password: "ops-password-1"},
 		{Username: "adopted", Role: "admin", Password: "cfg-password-1"},
@@ -88,6 +106,12 @@ func TestReconcileUsers(t *testing.T) {
 		t.Error("adopted user does not have the config password")
 	}
 	local := readUser(t, db, "local")
+	if _, err := s.Session(ctx, adoptedTok); !errors.Is(err, ErrNoSession) {
+		t.Errorf("adopted user's UI session = %v, want ErrNoSession (revoked)", err)
+	}
+	if _, err := s.Session(ctx, localTok); err != nil {
+		t.Errorf("unmanaged user's session = %v, want it kept", err)
+	}
 
 	// ops logs in, then disappears from the config.
 	tok, _, err := s.Login(ctx, "ops", "ops-password-1")
@@ -105,7 +129,7 @@ func TestReconcileUsers(t *testing.T) {
 	if _, err := s.Session(ctx, tok); !errors.Is(err, ErrNoSession) {
 		t.Errorf("removed user's session = %v, want ErrNoSession", err)
 	}
-	if n := countRows(t, db, `SELECT count(*) FROM sessions`); n != 0 {
+	if n := countRows(t, db, `SELECT count(*) FROM sessions WHERE user_id = ?`, ops.id); n != 0 {
 		t.Errorf("sessions = %d, want the removed user's sessions deleted", n)
 	}
 	if _, _, err := s.Login(ctx, "ops", "ops-password-1"); !errors.Is(err, ErrBadCredentials) {

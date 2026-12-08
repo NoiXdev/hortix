@@ -38,6 +38,8 @@ func (s *Service) Require(role Role) func(http.Handler) http.Handler {
 				writeError(w, http.StatusUnauthorized, "authentication required")
 				return
 			case err != nil:
+				// err never contains the token: only its hash reaches SQL.
+				s.logger().ErrorContext(r.Context(), "session lookup failed", "err", err)
 				writeError(w, http.StatusInternalServerError, "internal error")
 				return
 			case !u.Role.satisfies(role):

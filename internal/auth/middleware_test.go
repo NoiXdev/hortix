@@ -1,11 +1,16 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/noixdev/hortix/internal/config"
 )
 
 func TestRequireRoles(t *testing.T) {
@@ -96,4 +101,87 @@ func TestRequireUnknownRolePanics(t *testing.T) {
 		}
 	}()
 	s.Require(Role("root"))
+}
+
+func TestRequireLogsLookupFailure(t *testing.T) {
+	s, st, _ := newService(t)
+	var logs bytes.Buffer
+	s.Log = slog.New(slog.NewTextHandler(&logs, nil))
+	mustCreate(t, s, "root", "root-password", RoleAdmin)
+	tok, _, err := s.Login(context.Background(), "root", "root-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	h := s.Require(RoleViewer)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("handler reached although the session lookup failed")
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/x", nil)
+	req.Header.Set("Cookie", SessionCookie+"="+tok)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusInternalServerError || rec.Body.String() != `{"error":"internal error"}` {
+		t.Errorf("response = %d %s, want 500 internal error", rec.Code, rec.Body)
+	}
+	if !strings.Contains(logs.String(), "session lookup failed") || !strings.Contains(logs.String(), "err=") {
+		t.Errorf("log = %q, want a session lookup failure with its error", logs.String())
+	}
+	if strings.Contains(logs.String(), tok) {
+		t.Error("log contains the session token")
+	}
+}
+
+func TestRequireNilLogDiscards(t *testing.T) {
+	s, st, _ := newService(t)
+	mustCreate(t, s, "root", "root-password", RoleAdmin)
+	tok, _, err := s.Login(context.Background(), "root", "root-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/x", nil)
+	req.Header.Set("Cookie", SessionCookie+"="+tok)
+	rec := httptest.NewRecorder()
+	s.Require(RoleViewer)(http.NotFoundHandler()).ServeHTTP(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("status = %d, want 500", rec.Code)
+	}
+}
+
+// TestRequireReadsRoleLive shows why a lowered role needs no session
+// revocation: Require sees the new role on the next request.
+func TestRequireReadsRoleLive(t *testing.T) {
+	s, _, _ := newService(t)
+	ctx := context.Background()
+	cfg := []config.User{{Username: "ops", Role: "admin", Password: "ops-password-1"}}
+	if err := s.ReconcileUsers(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := s.Login(ctx, "ops", "ops-password-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	serve := func() int {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/x", nil)
+		req.Header.Set("Cookie", SessionCookie+"="+tok)
+		rec := httptest.NewRecorder()
+		s.Require(RoleAdmin)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := serve(); code != http.StatusOK {
+		t.Fatalf("admin before the change = %d, want 200", code)
+	}
+	cfg[0].Role = "viewer"
+	if err := s.ReconcileUsers(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if code := serve(); code != http.StatusForbidden {
+		t.Errorf("after lowering the role = %d, want 403 on the same session", code)
+	}
 }

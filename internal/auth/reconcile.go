@@ -38,6 +38,7 @@ type existingUser struct {
 //     role and password, and is re-enabled;
 //   - replaces a stored password hash only when the config password does not
 //     verify against it;
+//   - ends the sessions of a user whose password changed or who was adopted;
 //   - disables a managed user that is no longer in the file and deletes its
 //     sessions.
 //
@@ -144,6 +145,14 @@ func (s *Service) reconcileTx(ctx context.Context, tx *sql.Tx, users []config.Us
 			`UPDATE users SET username = ?, password_hash = ?, role = ?, managed = 1, disabled_at = NULL WHERE id = ?`,
 			cu.Username, hashes[i], string(role), e.ID.String()); err != nil {
 			return fmt.Errorf("users[%d]: update user: %w", i, err)
+		}
+		// A new password or an adoption (which may raise the role of a
+		// UI-created user) ends the user's sessions. A role change alone
+		// needs nothing: Session reads the role on every request.
+		if slices.Contains(changed, "password") || slices.Contains(changed, "adopted") {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, e.ID.String()); err != nil {
+				return fmt.Errorf("users[%d]: delete sessions: %w", i, err)
+			}
 		}
 		if err := insertAudit(ctx, tx, now, configActor, "user.update", cu.Username, userChange{Role: role, Changed: changed}); err != nil {
 			return err

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -51,10 +52,12 @@ type User struct {
 
 // Service manages users, sessions and the audit log. Instants are stored as
 // unix milliseconds UTC. Use it by pointer; the zero seams default to the
-// real argon2id functions.
+// real argon2id functions. Log (nil discards) receives errors that cannot be
+// returned to a caller, such as a failed session lookup in Require.
 type Service struct {
 	DB  *sql.DB
 	Now func() time.Time
+	Log *slog.Logger
 
 	// check and hash are test seams; nil means CheckPassword and
 	// HashPassword.
@@ -64,6 +67,13 @@ type Service struct {
 	dummyOnce sync.Once
 	dummyHash string
 	dummyErr  error
+}
+
+func (s *Service) logger() *slog.Logger {
+	if s.Log != nil {
+		return s.Log
+	}
+	return slog.New(slog.DiscardHandler)
 }
 
 func (s *Service) checkPassword(hash, pw string) (bool, error) {
