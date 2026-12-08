@@ -18,8 +18,8 @@ import (
 const defaultDiscoveryInterval = 60 * time.Second
 
 var (
-	// ErrUnknownJob is returned by RunNow for a job that is not in the last
-	// discovery of a running scheduler.
+	// ErrUnknownJob is returned by RunNow for a job that a running scheduler
+	// does not find in a discovery made at that moment.
 	ErrUnknownJob = errors.New("unknown job")
 	// ErrNoPolicy is returned by RunNow for a job no policy applies to.
 	ErrNoPolicy = errors.New("no policy applies to the job")
@@ -39,13 +39,15 @@ func (systemClock) After(d time.Duration) <-chan time.Time { return time.After(d
 // Scheduler runs the discovered jobs on the cron schedule of their policy,
 // without a hub if need be: Policy may serve the cached policy.
 //
-// Discover lists the jobs (Interval, default 60s, between passes). Policy
-// returns the current effective policy, nil if there is none yet. Exec runs
-// one job; it is called in its own goroutine for every firing and must cope
-// with overlapping runs of one job (the Executor's job lock does). It gets
-// the policy snapshot pol was resolved from and must take targets,
-// recipients and credentials from it, never from a later Policy() read. Clock
-// defaults to the system clock and Log (nil discards) to nothing.
+// Discover lists the jobs (Interval, default 60s, between passes), and once
+// more at every firing, so a run uses the containers of that moment; it may
+// be called concurrently. Policy returns the current effective policy, nil
+// if there is none yet. Exec runs one job; it is called in its own goroutine
+// for every firing and must cope with overlapping runs of one job (the
+// Executor's job lock does). It gets the policy snapshot pol was resolved
+// from and must take targets, recipients and credentials from it, never from
+// a later Policy() read. Clock defaults to the system clock and Log (nil
+// discards) to nothing.
 //
 // Schedules are evaluated in the policy's time zone, else Timezone (the
 // agent's own agent.timezone: the hub sends ""), else UTC. Missed firings are
@@ -65,6 +67,7 @@ type Scheduler struct {
 	mu      sync.Mutex
 	running bool
 	runCtx  context.Context
+	kick    chan struct{} // asks Run for a discovery pass now
 	jobs    []discovery.Job
 	orphans []discovery.Problem
 	runs    sync.WaitGroup // job loops and Exec calls
@@ -100,8 +103,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	if interval <= 0 {
 		interval = defaultDiscoveryInterval
 	}
+	kick := make(chan struct{}, 1)
 	s.mu.Lock()
-	s.running, s.runCtx = true, ctx
+	s.running, s.runCtx, s.kick = true, ctx, kick
 	s.mu.Unlock()
 
 	active := map[string]*scheduled{}
@@ -120,6 +124,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-s.clock().After(interval):
+		case <-kick:
 		}
 	}
 }
@@ -249,33 +254,70 @@ func (s *Scheduler) loop(ctx context.Context, job string, sched cron.Schedule, l
 	}
 }
 
-// RunNow starts job with TRIGGER_MANUAL in the background and returns at
-// once. It returns ErrUnknownJob when the job is not in the last discovery
-// (or the scheduler is not running) and ErrNoPolicy when no policy applies.
+// RunNow starts job with TRIGGER_MANUAL in the background and returns once
+// the job is resolved. It returns ErrUnknownJob when the job is not in a
+// discovery made now (or the scheduler is not running) and ErrNoPolicy when
+// no policy applies.
 func (s *Scheduler) RunNow(job string) error {
 	return s.fire(job, agentpb.Trigger_TRIGGER_MANUAL)
 }
 
-// fire starts one run of job with its current definition and policy.
+// fire starts one run of job with its current definition and policy. The
+// job is resolved from a discovery made now, so a container recreated since
+// the last pass is run under its new ID; if that discovery fails, the last
+// one is used. A job that is gone is not run, and for a scheduled run Run
+// refreshes the job set, which stops the job's loop.
 func (s *Scheduler) fire(job string, trigger agentpb.Trigger) error {
 	p := s.Policy()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	i := slices.IndexFunc(s.jobs, func(j discovery.Job) bool { return j.Name == job })
-	if !s.running || i < 0 {
+	running, ctx, snapshot := s.running, s.runCtx, s.jobs
+	s.mu.Unlock()
+	if !running {
+		return fmt.Errorf("run job %s: %w", job, ErrUnknownJob)
+	}
+	jobs, _, err := s.Discover(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.log().Warn("scheduler: discover jobs at run time, using the last discovery", "job", job, "err", err)
+		}
+		jobs = snapshot
+	}
+	i := slices.IndexFunc(jobs, func(j discovery.Job) bool { return j.Name == job })
+	if i < 0 {
+		if trigger == agentpb.Trigger_TRIGGER_SCHEDULE {
+			s.refreshSoon()
+		}
 		return fmt.Errorf("run job %s: %w", job, ErrUnknownJob)
 	}
 	pol, ok := ResolvePolicy(p, job)
 	if !ok {
 		return fmt.Errorf("run job %s: %w", job, ErrNoPolicy)
 	}
-	j, ctx := s.jobs[i], s.runCtx
+	j := jobs[i]
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.running { // Run is waiting for its runs: start no new one
+		return fmt.Errorf("run job %s: %w", job, ErrUnknownJob)
+	}
 	s.runs.Add(1)
 	go func() {
 		defer s.runs.Done()
 		s.Exec(ctx, j, pol, p, trigger)
 	}()
 	return nil
+}
+
+// refreshSoon asks Run for a discovery pass without waiting for it.
+func (s *Scheduler) refreshSoon() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.running {
+		return
+	}
+	select {
+	case s.kick <- struct{}{}:
+	default: // a pass is already requested
+	}
 }
 
 // Snapshot returns a copy of the last successful discovery: the jobs and
