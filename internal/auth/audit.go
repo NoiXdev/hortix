@@ -38,21 +38,37 @@ type AuditEntry struct {
 	Detail                json.RawMessage
 }
 
+// AuditFilter selects a page of the audit log for ListAudit. Limit defaults
+// to 50 and is capped at 500. A non-zero Before returns only entries older
+// than it; with BeforeID as well, it is a keyset cursor and returns the
+// entries after the entry (Before, BeforeID) in ListAudit's order, so
+// entries sharing a millisecond are neither skipped nor repeated.
+type AuditFilter struct {
+	Limit    int
+	Before   time.Time
+	BeforeID int64
+}
+
 // ListAudit returns the newest audit entries first (at descending, then id
-// descending). limit defaults to 50 and is capped at 500; a non-zero before
-// returns only entries strictly older than it.
-func (s *Service) ListAudit(ctx context.Context, limit int, before time.Time) ([]AuditEntry, error) {
+// descending).
+func (s *Service) ListAudit(ctx context.Context, f AuditFilter) ([]AuditEntry, error) {
+	limit := f.Limit
 	if limit <= 0 {
 		limit = defaultAuditLimit
 	}
 	limit = min(limit, maxAuditLimit)
-	var beforeMS any
-	if !before.IsZero() {
-		beforeMS = before.UnixMilli()
+	var beforeMS, beforeID any
+	if !f.Before.IsZero() {
+		beforeMS = f.Before.UnixMilli()
+		if f.BeforeID != 0 {
+			beforeID = f.BeforeID
+		}
 	}
+	// The cursor condition mirrors the order: at DESC, then id DESC.
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT id, at, actor, action, object, detail_json FROM audit
-		 WHERE ?1 IS NULL OR at < ?1 ORDER BY at DESC, id DESC LIMIT ?2`, beforeMS, limit)
+		 WHERE ?1 IS NULL OR at < ?1 OR (?3 IS NOT NULL AND at = ?1 AND id < ?3)
+		 ORDER BY at DESC, id DESC LIMIT ?2`, beforeMS, limit, beforeID)
 	if err != nil {
 		return nil, fmt.Errorf("list audit: %w", err)
 	}

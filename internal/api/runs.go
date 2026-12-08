@@ -2,12 +2,9 @@ package api
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -98,11 +95,14 @@ func (s *server) listRuns(ctx context.Context, in *listRunsInput) (*listRunsOutp
 		f.AgentID = &id
 	}
 	if in.Cursor != "" {
-		before, beforeID, err := decodeCursor(in.Cursor)
+		before, id, err := decodeCursor(in.Cursor)
 		if err != nil {
 			return nil, huma.Error422UnprocessableEntity("malformed cursor")
 		}
-		f.Before, f.BeforeID = before, beforeID
+		if f.BeforeID, err = uuid.Parse(id); err != nil {
+			return nil, huma.Error422UnprocessableEntity("malformed cursor")
+		}
+		f.Before = before
 	}
 	page, err := s.d.Runs.List(ctx, f)
 	if err != nil {
@@ -122,7 +122,7 @@ func (s *server) listRuns(ctx context.Context, in *listRunsInput) (*listRunsOutp
 			return nil, err
 		}
 		if len(more) > 0 {
-			out.Body.NextCursor = encodeCursor(last)
+			out.Body.NextCursor = encodeCursor(last.StartedAt, last.ID.String())
 		}
 	}
 	return out, nil
@@ -173,30 +173,4 @@ func (s *server) newResultView(ctx context.Context, res *agentpb.RunResult) *res
 		}
 	}
 	return v
-}
-
-// encodeCursor returns the cursor after r: base64url of
-// "<started_at unix ms>:<run id>".
-func encodeCursor(r runs.Run) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(r.StartedAt.UnixMilli(), 10) + ":" + r.ID.String()))
-}
-
-func decodeCursor(c string) (time.Time, uuid.UUID, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(c)
-	if err != nil {
-		return time.Time{}, uuid.Nil, err
-	}
-	ms, id, ok := strings.Cut(string(raw), ":")
-	if !ok {
-		return time.Time{}, uuid.Nil, errors.New("no separator")
-	}
-	n, err := strconv.ParseInt(ms, 10, 64)
-	if err != nil {
-		return time.Time{}, uuid.Nil, err
-	}
-	runID, err := uuid.Parse(id)
-	if err != nil {
-		return time.Time{}, uuid.Nil, err
-	}
-	return time.UnixMilli(n).UTC(), runID, nil
 }

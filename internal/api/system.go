@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/noixdev/hortix/internal/auth"
 	"github.com/noixdev/hortix/internal/hubkey"
 )
 
@@ -41,7 +43,7 @@ type reloadOutput struct {
 
 type auditInput struct {
 	Limit  int    `query:"limit" minimum:"1" maximum:"500" default:"50"`
-	Before string `query:"before" doc:"Only entries older than this RFC 3339 instant"`
+	Cursor string `query:"cursor" doc:"The next_cursor of the previous page"`
 }
 
 type auditEntry struct {
@@ -55,7 +57,8 @@ type auditEntry struct {
 
 type auditOutput struct {
 	Body struct {
-		Entries []auditEntry `json:"entries"`
+		Entries    []auditEntry `json:"entries"`
+		NextCursor string       `json:"next_cursor" doc:"Pass as cursor for the next page; empty on the last page"`
 	}
 }
 
@@ -145,15 +148,18 @@ type reloadAudit struct {
 }
 
 func (s *server) listAudit(ctx context.Context, in *auditInput) (*auditOutput, error) {
-	var before time.Time
-	if in.Before != "" {
-		t, err := time.Parse(time.RFC3339, in.Before)
+	f := auth.AuditFilter{Limit: in.Limit}
+	if in.Cursor != "" {
+		before, id, err := decodeCursor(in.Cursor)
 		if err != nil {
-			return nil, huma.Error422UnprocessableEntity("before must be an RFC 3339 instant")
+			return nil, huma.Error422UnprocessableEntity("malformed cursor")
 		}
-		before = t
+		if f.BeforeID, err = strconv.ParseInt(id, 10, 64); err != nil {
+			return nil, huma.Error422UnprocessableEntity("malformed cursor")
+		}
+		f.Before = before
 	}
-	entries, err := s.d.Auth.ListAudit(ctx, in.Limit, before)
+	entries, err := s.d.Auth.ListAudit(ctx, f)
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +169,18 @@ func (s *server) listAudit(ctx context.Context, in *auditInput) (*auditOutput, e
 		out.Body.Entries = append(out.Body.Entries, auditEntry{
 			ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Object: e.Object, Detail: e.Detail,
 		})
+	}
+	if len(entries) == in.Limit {
+		// A full page: there is a next one only if an entry follows.
+		last := entries[len(entries)-1]
+		f.Before, f.BeforeID, f.Limit = last.At, last.ID, 1
+		more, err := s.d.Auth.ListAudit(ctx, f)
+		if err != nil {
+			return nil, err
+		}
+		if len(more) > 0 {
+			out.Body.NextCursor = encodeCursor(last.At, strconv.FormatInt(last.ID, 10))
+		}
 	}
 	return out, nil
 }

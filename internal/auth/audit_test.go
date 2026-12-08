@@ -61,19 +61,28 @@ func TestListAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	all, err := s.ListAudit(ctx, AuditFilter{})
+	if err != nil || len(all) != 4 {
+		t.Fatalf("ListAudit = %v, %v", all, err)
+	}
+	tie := all[0] // obj-3, which shares its instant with obj-2
+
 	tests := []struct {
-		name   string
-		limit  int
-		before time.Time
-		want   []string
+		name     string
+		limit    int
+		before   time.Time
+		beforeID int64
+		want     []string
 	}{
-		{"newest first", 0, time.Time{}, []string{"obj-3", "obj-2", "obj-1", "obj-0"}},
-		{"limit", 2, time.Time{}, []string{"obj-3", "obj-2"}},
-		{"before is exclusive", 0, t0.Add(2 * time.Minute), []string{"obj-1", "obj-0"}},
+		{"newest first", 0, time.Time{}, 0, []string{"obj-3", "obj-2", "obj-1", "obj-0"}},
+		{"limit", 2, time.Time{}, 0, []string{"obj-3", "obj-2"}},
+		{"before is exclusive", 0, t0.Add(2 * time.Minute), 0, []string{"obj-1", "obj-0"}},
+		{"cursor resumes inside a tie", 0, tie.At, tie.ID, []string{"obj-2", "obj-1", "obj-0"}},
+		{"cursor after the last tie", 0, all[1].At, all[1].ID, []string{"obj-1", "obj-0"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := s.ListAudit(ctx, tt.limit, tt.before)
+			got, err := s.ListAudit(ctx, AuditFilter{Limit: tt.limit, Before: tt.before, BeforeID: tt.beforeID})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -87,7 +96,7 @@ func TestListAudit(t *testing.T) {
 		})
 	}
 
-	got, err := s.ListAudit(ctx, 0, time.Time{})
+	got, err := s.ListAudit(ctx, AuditFilter{})
 	if err != nil || len(got) == 0 {
 		t.Fatalf("ListAudit = %v, %v", got, err)
 	}
@@ -109,7 +118,7 @@ func TestListAuditCapsLimit(t *testing.T) {
 		limit, want int
 	}{{0, 50}, {-3, 50}, {7, 7}, {1000, 500}}
 	for _, tt := range tests {
-		got, err := s.ListAudit(ctx, tt.limit, time.Time{})
+		got, err := s.ListAudit(ctx, AuditFilter{Limit: tt.limit})
 		if err != nil {
 			t.Fatal(err)
 		}

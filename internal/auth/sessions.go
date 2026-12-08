@@ -99,9 +99,15 @@ func (s *Service) failLogin(pw string) error {
 // the user is not disabled. The expiry slides to now+12h once less than 11h
 // remain. An expired session is deleted. Every invalid token is ErrNoSession.
 func (s *Service) Session(ctx context.Context, token string) (User, error) {
+	u, _, err := s.session(ctx, token)
+	return u, err
+}
+
+// session is Session that also reports whether it slid the expiry.
+func (s *Service) session(ctx context.Context, token string) (User, bool, error) {
 	sum, ok := tokenHash(token)
 	if !ok {
-		return User{}, ErrNoSession
+		return User{}, false, ErrNoSession
 	}
 	var expiresAt int64
 	row := s.DB.QueryRowContext(ctx,
@@ -111,29 +117,30 @@ func (s *Service) Session(ctx context.Context, token string) (User, error) {
 		return row.Scan(append([]any{&expiresAt}, dest...)...)
 	}))
 	if errors.Is(err, sql.ErrNoRows) {
-		return User{}, ErrNoSession
+		return User{}, false, ErrNoSession
 	}
 	if err != nil {
-		return User{}, fmt.Errorf("read session: %w", err)
+		return User{}, false, fmt.Errorf("read session: %w", err)
 	}
 
 	now := s.Now()
 	if now.UnixMilli() >= expiresAt {
 		if _, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE id_sha256 = ?`, sum); err != nil {
-			return User{}, fmt.Errorf("delete expired session: %w", err)
+			return User{}, false, fmt.Errorf("delete expired session: %w", err)
 		}
-		return User{}, ErrNoSession
+		return User{}, false, ErrNoSession
 	}
 	if u.DisabledAt != nil {
-		return User{}, ErrNoSession
+		return User{}, false, ErrNoSession
 	}
-	if time.Duration(expiresAt-now.UnixMilli())*time.Millisecond < sessionRenewBelow {
-		if _, err := s.DB.ExecContext(ctx, `UPDATE sessions SET expires_at = ? WHERE id_sha256 = ?`,
-			now.Add(sessionTTL).UnixMilli(), sum); err != nil {
-			return User{}, fmt.Errorf("extend session: %w", err)
-		}
+	if time.Duration(expiresAt-now.UnixMilli())*time.Millisecond >= sessionRenewBelow {
+		return u, false, nil
 	}
-	return u, nil
+	if _, err := s.DB.ExecContext(ctx, `UPDATE sessions SET expires_at = ? WHERE id_sha256 = ?`,
+		now.Add(sessionTTL).UnixMilli(), sum); err != nil {
+		return User{}, false, fmt.Errorf("extend session: %w", err)
+	}
+	return u, true, nil
 }
 
 // Logout deletes the session. An unknown or malformed token is not an error.

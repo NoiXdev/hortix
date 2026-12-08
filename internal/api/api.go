@@ -174,8 +174,14 @@ func route[I, O any](s *server, who access, op huma.Operation, h func(context.Co
 	})
 }
 
+// keepCookie is the operation metadata key of an operation that sets the
+// session cookie itself, so require must not refresh it.
+const keepCookie = "hortix.keepCookie"
+
 // require adapts auth.Service.Require to a huma operation middleware and
-// answers its refusals as problem JSON.
+// answers its refusals as problem JSON. When Require slid the session's
+// expiry, the session cookie is re-issued with a fresh Max-Age, so the
+// browser keeps it for as long as the server does.
 func (s *server) require(role auth.Role) func(huma.Context, func(huma.Context)) {
 	mw := s.d.Auth.Require(role)
 	return func(ctx huma.Context, next func(huma.Context)) {
@@ -184,6 +190,12 @@ func (s *server) require(role auth.Role) func(huma.Context, func(huma.Context)) 
 		refused := &refusal{header: http.Header{}}
 		mw(http.HandlerFunc(func(_ http.ResponseWriter, ar *http.Request) {
 			admitted = true
+			if auth.SessionRenewed(ar.Context()) && ctx.Operation().Metadata[keepCookie] != true {
+				if c, err := ar.Cookie(auth.SessionCookie); err == nil {
+					refreshed := s.sessionCookie(c.Value, int(sessionMaxAge.Seconds()), ctx.TLS() != nil)
+					ctx.AppendHeader("Set-Cookie", refreshed.String())
+				}
+			}
 			next(huma.WithContext(ctx, ar.Context()))
 		})).ServeHTTP(refused, r)
 		if admitted {

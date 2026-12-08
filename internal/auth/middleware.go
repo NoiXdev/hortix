@@ -10,6 +10,9 @@ import (
 // userKey is the request-context key of the authenticated User.
 type userKey struct{}
 
+// renewedKey marks a request whose session expiry Require slid.
+type renewedKey struct{}
+
 // UserFrom returns the user Require put into the request context.
 func UserFrom(ctx context.Context) (User, bool) {
 	u, ok := ctx.Value(userKey{}).(User)
@@ -20,7 +23,8 @@ func UserFrom(ctx context.Context) (User, bool) {
 // names a valid session of a user with at least role (admin includes viewer).
 // It answers 401 {"error":"authentication required"} without a valid session
 // and 403 {"error":"forbidden"} for too low a role; admitted requests carry
-// the user (see UserFrom). It panics on an unknown role, a wiring bug.
+// the user (see UserFrom) and whether the session's expiry slid (see
+// SessionRenewed). It panics on an unknown role, a wiring bug.
 func (s *Service) Require(role Role) func(http.Handler) http.Handler {
 	if !role.valid() {
 		panic("auth: Require with unknown role " + string(role))
@@ -32,7 +36,7 @@ func (s *Service) Require(role Role) func(http.Handler) http.Handler {
 				writeError(w, http.StatusUnauthorized, "authentication required")
 				return
 			}
-			u, err := s.Session(r.Context(), c.Value)
+			u, renewed, err := s.session(r.Context(), c.Value)
 			switch {
 			case errors.Is(err, ErrNoSession):
 				writeError(w, http.StatusUnauthorized, "authentication required")
@@ -46,7 +50,11 @@ func (s *Service) Require(role Role) func(http.Handler) http.Handler {
 				writeError(w, http.StatusForbidden, "forbidden")
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
+			ctx := context.WithValue(r.Context(), userKey{}, u)
+			if renewed {
+				ctx = context.WithValue(ctx, renewedKey{}, true)
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }
@@ -57,4 +65,11 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
+}
+
+// SessionRenewed reports whether Require slid the session's expiry while
+// admitting this request, so the caller may refresh the cookie's lifetime.
+func SessionRenewed(ctx context.Context) bool {
+	renewed, _ := ctx.Value(renewedKey{}).(bool)
+	return renewed
 }

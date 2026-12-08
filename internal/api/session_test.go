@@ -224,3 +224,50 @@ type sessionBody struct {
 	Username string `json:"username"`
 	Role     string `json:"role"`
 }
+
+func TestSessionCookieRefresh(t *testing.T) {
+	tests := []struct {
+		name      string
+		advance   time.Duration
+		req       request
+		wantCodes int
+		// wantMaxAge is the Max-Age of the one session cookie in the
+		// response; 0 means no cookie.
+		wantMaxAge int
+	}{
+		{"fresh session sends no cookie", time.Minute, request{method: http.MethodGet, path: "/api/v1/session"}, http.StatusOK, 0},
+		{"renewed session refreshes the cookie", 11*time.Hour + 30*time.Minute, request{method: http.MethodGet, path: "/api/v1/session"}, http.StatusOK, 43200},
+		{"admin route refreshes too", 11*time.Hour + 30*time.Minute, request{method: http.MethodPost, path: "/api/v1/config/reload"}, http.StatusOK, 43200},
+		{"logout only expires the cookie", 11*time.Hour + 30*time.Minute, request{method: http.MethodDelete, path: "/api/v1/session"}, http.StatusNoContent, -1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			c := f.adminCookie()
+			f.clk.Add(tt.advance)
+			tt.req.cookie = c
+			w := f.do(tt.req)
+			if w.Code != tt.wantCodes {
+				t.Fatalf("status = %d, want %d: %s", w.Code, tt.wantCodes, w.Body)
+			}
+			cookies := w.Result().Cookies()
+			if tt.wantMaxAge == 0 {
+				if len(cookies) != 0 {
+					t.Errorf("cookies = %+v, want none", cookies)
+				}
+				return
+			}
+			if len(cookies) != 1 {
+				t.Fatalf("cookies = %+v, want exactly one", cookies)
+			}
+			got := cookies[0]
+			if got.Name != auth.SessionCookie || got.MaxAge != tt.wantMaxAge || !got.HttpOnly ||
+				got.SameSite != http.SameSiteLaxMode || got.Path != "/" {
+				t.Errorf("cookie = %+v, want Max-Age %d", got, tt.wantMaxAge)
+			}
+			if tt.wantMaxAge > 0 && got.Value != c.Value {
+				t.Errorf("refreshed cookie carries another token")
+			}
+		})
+	}
+}

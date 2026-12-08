@@ -93,7 +93,8 @@ func (s *server) sessionRoutes() {
 	}, s.getSession)
 	route(s, viewer, huma.Operation{
 		OperationID: "logout", Method: http.MethodDelete, Path: "/session", DefaultStatus: http.StatusNoContent,
-		Summary: "Sign out; expires the session cookie",
+		Summary:  "Sign out; expires the session cookie",
+		Metadata: map[string]any{keepCookie: true},
 	}, s.logoutOp)
 }
 
