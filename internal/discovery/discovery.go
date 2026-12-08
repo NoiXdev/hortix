@@ -192,6 +192,7 @@ func resolveMounts(m *Member, problems *[]Problem) {
 		}
 		m.Paths = append(m.Paths, path.Clean(p))
 	}
+	*problems = append(*problems, nestedMountProblems(*m)...)
 }
 
 // matchVolume prefers an exact volume name over the compose-prefixed one.
