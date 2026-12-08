@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 func openTemp(t *testing.T) *Store {
@@ -72,7 +73,7 @@ func TestOpenConcurrentWriters(t *testing.T) {
 	ctx := context.Background()
 	s := openTemp(t)
 
-	const writers, writes = 2, 100
+	const writers, writes = 4, 100
 	var wg sync.WaitGroup
 	errs := make(chan error, writers*writes)
 	for w := 0; w < writers; w++ {
@@ -105,6 +106,17 @@ func TestOpenPragmas(t *testing.T) {
 	ctx := context.Background()
 	s := openTemp(t)
 
+	// Hold several connections at once so the pool opens distinct ones.
+	var conns []*sql.Conn
+	for i := 0; i < 3; i++ {
+		c, err := s.DB().Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = c.Close() }()
+		conns = append(conns, c)
+	}
+
 	tests := []struct {
 		pragma string
 		want   string
@@ -115,12 +127,14 @@ func TestOpenPragmas(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.pragma, func(t *testing.T) {
-			var got string
-			if err := s.DB().QueryRowContext(ctx, "PRAGMA "+tc.pragma).Scan(&got); err != nil {
-				t.Fatal(err)
-			}
-			if got != tc.want {
-				t.Fatalf("PRAGMA %s = %q, want %q", tc.pragma, got, tc.want)
+			for i, c := range conns {
+				var got string
+				if err := c.QueryRowContext(ctx, "PRAGMA "+tc.pragma).Scan(&got); err != nil {
+					t.Fatal(err)
+				}
+				if got != tc.want {
+					t.Fatalf("conn %d: PRAGMA %s = %q, want %q", i, tc.pragma, got, tc.want)
+				}
 			}
 		})
 	}
@@ -189,4 +203,60 @@ func TestTx(t *testing.T) {
 func put(tx *sql.Tx) error {
 	_, err := tx.Exec(`INSERT INTO settings(key, value) VALUES('tx', x'01')`)
 	return err
+}
+
+func TestTxNestedAccess(t *testing.T) {
+	s := openTemp(t)
+	base := context.Background()
+	if err := s.PutSetting(base, "seed", []byte("committed")); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(base, 10*time.Second)
+	defer cancel()
+
+	tests := []struct {
+		name string
+		call func() error
+		want func(t *testing.T, err error)
+	}{
+		{"outer read sees committed data", func() error {
+			v, ok, err := s.Setting(ctx, "seed")
+			if err == nil && (!ok || string(v) != "committed") {
+				return fmt.Errorf("got (%q, %v)", v, ok)
+			}
+			return err
+		}, func(t *testing.T, err error) {
+			if err != nil {
+				t.Fatalf("outer read: %v", err)
+			}
+		}},
+		{"outer write fails instead of hanging", func() error {
+			return s.PutSetting(ctx, "other", []byte("x"))
+		}, func(t *testing.T, err error) {
+			if err == nil {
+				t.Fatal("outer write succeeded while Tx held the write lock")
+			}
+			if ctx.Err() != nil {
+				t.Fatalf("outer write hung until the guard deadline: %v", err)
+			}
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			start := time.Now()
+			err := s.Tx(ctx, func(tx *sql.Tx) error {
+				if err := put(tx); err != nil {
+					return err
+				}
+				tc.want(t, tc.call())
+				return errors.New("rollback")
+			})
+			if err == nil {
+				t.Fatal("expected rollback error")
+			}
+			if d := time.Since(start); d > 9*time.Second {
+				t.Fatalf("took %v", d)
+			}
+		})
+	}
 }

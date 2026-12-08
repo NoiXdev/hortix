@@ -23,17 +23,19 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	q.Add("_pragma", "journal_mode(WAL)")
 	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "foreign_keys(on)")
+	// Every transaction starts with BEGIN IMMEDIATE: the write lock is taken
+	// up front, so a read-to-write upgrade can never deadlock.
+	q.Add("_txlock", "immediate")
 	dsn := (&url.URL{Scheme: "file", Opaque: path, RawQuery: q.Encode()}).String()
 
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite %q: %w", path, err)
 	}
-	// SQLite allows a single writer. One connection serializes all access in
-	// the process, which avoids SQLITE_BUSY between our own goroutines. The
-	// trade-off: no concurrent reads, and code inside Tx must use the *sql.Tx
-	// only (using Store/DB() methods there would deadlock). Fine for a hub.
-	db.SetMaxOpenConns(1)
+	// Under WAL, readers never block writers. Writers are serialized by
+	// SQLite; a competing writer waits up to busy_timeout and then fails with
+	// a busy error instead of hanging.
+	db.SetMaxOpenConns(8)
 
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
@@ -46,7 +48,9 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
-// DB returns the underlying database handle.
+// DB returns the underlying connection pool. Transactions begun on it take
+// the write lock immediately; a competing writer waits up to busy_timeout
+// (5s) and then fails with a busy error. Do not use it while inside Tx.
 func (s *Store) DB() *sql.DB { return s.db }
 
 // Close closes the database.
@@ -59,6 +63,11 @@ func (s *Store) Close() error {
 
 // Tx runs fn in a transaction. It commits when fn returns nil and rolls back
 // when fn returns an error or panics (the panic is re-raised).
+//
+// The transaction holds the write lock from the start. Inside fn use only the
+// *sql.Tx: reads through the Store or DB() run on another connection and see
+// committed data only, and any write through them fails with a busy error
+// after the busy timeout (5s) because the Tx holds the write lock.
 func (s *Store) Tx(ctx context.Context, fn func(*sql.Tx) error) (err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
