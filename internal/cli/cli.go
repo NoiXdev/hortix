@@ -3,9 +3,9 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
-	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -58,6 +58,10 @@ func (r *registry) run(ctx context.Context, args []string, stdout, stderr io.Wri
 	}
 	if err := cmd.Run(ctx, args[1:], stdout, stderr); err != nil {
 		_, _ = fmt.Fprintf(stderr, "hortix %s: %v\n", args[0], err)
+		var ue *usageError
+		if errors.As(err, &ue) {
+			return 2
+		}
 		return 1
 	}
 	return 0
@@ -84,17 +88,10 @@ func (r *registry) usage(w io.Writer) {
 	_, _ = io.WriteString(w, b.String())
 }
 
-// defaultRegistry backs Run and Register. The built-in commands (version, helper) are
-// registered by its constructor; later commands are added through Register
-// during process startup, before Run is called (never from init).
-var defaultRegistry = newDefaultRegistry()
-
-func newDefaultRegistry() *registry {
-	r := newRegistry()
-	r.register("version", versionCommand())
-	r.register("helper", helperCommand(os.Stdin))
-	return r
-}
+// defaultRegistry backs Run and Register. newRegistryWith registers every
+// built-in command; further commands are added through Register during
+// process startup, before Run is called (never from init).
+var defaultRegistry = newRegistryWith(DefaultDeps())
 
 // Register adds a subcommand to the dispatcher used by Run. It must be called
 // before Run, during startup, and is not meant for use once commands are
@@ -103,7 +100,8 @@ func newDefaultRegistry() *registry {
 func Register(name string, cmd Command) { defaultRegistry.register(name, cmd) }
 
 // Run dispatches args[0] to its command and returns the process exit code:
-// 0 on success, 1 when the command fails, 2 for unknown or missing commands.
+// 0 on success, 1 when the command fails, 2 for unknown or missing commands and
+// usage errors.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return defaultRegistry.run(ctx, args, stdout, stderr)
 }

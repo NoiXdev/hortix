@@ -73,7 +73,7 @@ func TestHelperErrors(t *testing.T) {
 }
 
 func TestHelperHiddenAndDefaultRegistered(t *testing.T) {
-	r := newDefaultRegistry()
+	r := newRegistryWith(DefaultDeps())
 	cmd, ok := r.commands["helper"]
 	if !ok || !cmd.Hidden {
 		t.Fatalf("helper registered=%v hidden=%v", ok, cmd.Hidden)
