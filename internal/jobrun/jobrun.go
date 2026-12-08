@@ -38,12 +38,13 @@ type Outcome struct {
 }
 
 // ExecOptions configure Execute. PreRestore uploads under
-// target.PreRestoreKey and skips GFS retention. KeepLocal keeps the local
-// archive after successful uploads.
+// target.PreRestoreKey and skips GFS retention. SkipRetention uploads but
+// deletes nothing (a job with label problems must not rotate out complete
+// archives). KeepLocal keeps the local archive after successful uploads.
 type ExecOptions struct {
-	AgentID               string
-	KeepLocal, PreRestore bool
-	Now                   func() time.Time
+	AgentID                              string
+	KeepLocal, PreRestore, SkipRetention bool
+	Now                                  func() time.Time
 }
 
 // Execute backs up job and uploads the archive to every target, in order.
@@ -79,7 +80,7 @@ func Execute(ctx context.Context, r *backup.Runner, job discovery.Job, targets [
 			tr.Err = fmt.Errorf("upload to target %s: %w", t.Name(), err)
 		} else {
 			tr.Uploaded = true
-			if !o.PreRestore {
+			if !o.PreRestore && !o.SkipRetention {
 				tr.Deleted, err = ApplyRetention(ctx, t, o.AgentID, res.Job, p, now())
 				if err != nil {
 					tr.Err = fmt.Errorf("apply retention on target %s: %w", t.Name(), err)
