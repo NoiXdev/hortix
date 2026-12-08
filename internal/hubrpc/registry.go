@@ -211,3 +211,10 @@ func (r *Registry) Cut(agentID uuid.UUID) {
 		l.cancel(errRevoked)
 	}
 }
+
+// Undelivered reports whether a Push error means the message did not reach the
+// agent: it was offline, or the push timed out and delivery is unknown. Either
+// way the agent catches up on its next connect.
+func Undelivered(err error) bool {
+	return errors.Is(err, ErrAgentOffline) || errors.Is(err, ErrPushTimeout)
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -633,5 +634,26 @@ func TestQueuedPushesDoNotCancelHealthyStream(t *testing.T) {
 	}
 	if !r.Online(id) {
 		t.Error("stream no longer registered")
+	}
+}
+
+func TestUndelivered(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"offline", ErrAgentOffline, true},
+		{"timeout", ErrPushTimeout, true},
+		{"wrapped offline", fmt.Errorf("push: %w", ErrAgentOffline), true},
+		{"other", errors.New("boom"), false},
+		{"nil", nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Undelivered(tt.err); got != tt.want {
+				t.Fatalf("Undelivered(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
 	}
 }
