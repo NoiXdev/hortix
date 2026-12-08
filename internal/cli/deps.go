@@ -57,5 +57,6 @@ func newRegistryWith(d Deps) *registry {
 	r.register("archive", archiveCommand(d))
 	r.register("restore", restoreCommand(d))
 	r.register("config", configCommand(d))
+	r.register("token", tokenCommand(d))
 	return r
 }
