@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"log/slog"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -43,15 +44,15 @@ func (s *service) authUnary(ctx context.Context, req any, info *grpc.UnaryServer
 	if info.FullMethod == agentpb.AgentService_Enroll_FullMethodName {
 		return h(ctx, req)
 	}
-	ctx, err := s.authenticate(ctx)
+	ctx, err := s.authenticate(ctx, info.FullMethod)
 	if err != nil {
 		return nil, err
 	}
 	return h(ctx, req)
 }
 
-func (s *service) authStream(srv any, ss grpc.ServerStream, _ *grpc.StreamServerInfo, h grpc.StreamHandler) error {
-	ctx, err := s.authenticate(ss.Context())
+func (s *service) authStream(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, h grpc.StreamHandler) error {
+	ctx, err := s.authenticate(ss.Context(), info.FullMethod)
 	if err != nil {
 		return err
 	}
@@ -67,29 +68,59 @@ func (c *ctxStream) Context() context.Context { return c.ctx }
 
 // authenticate verifies the peer leaf against the CA, resolves its serial to
 // a live agent and requires the certificate's agent id to match. Every
-// failure is the same generic Unauthenticated, so callers cannot tell an
-// unknown serial from a revoked one.
-func (s *service) authenticate(ctx context.Context) (context.Context, error) {
+// rejection is the same generic Unauthenticated for the caller, so unknown
+// and revoked serials cannot be told apart; the reason is logged server-side.
+func (s *service) authenticate(ctx context.Context, method string) (context.Context, error) {
+	reject := func(reason string, attrs ...any) (context.Context, error) {
+		s.log.LogAttrs(ctx, slog.LevelInfo, "client rejected", append([]slog.Attr{
+			slog.String("method", method), slog.String("reason", reason)}, toAttrs(attrs)...)...)
+		return ctx, errUnauthenticated()
+	}
 	leaf := peerLeaf(ctx)
 	if leaf == nil {
-		return ctx, errUnauthenticated()
-	}
-	id, err := s.d.CA.VerifyClient(leaf)
-	if err != nil {
-		return ctx, errUnauthenticated()
+		return reject("no client certificate")
 	}
 	serial := ca.SerialHex(leaf)
+	id, err := s.d.CA.VerifyClient(leaf)
+	if err != nil {
+		return reject("bad identity", "serial", serial, "error", err)
+	}
 	agent, err := s.d.Enroll.AgentBySerial(ctx, serial)
 	if err != nil {
 		if errors.Is(err, enroll.ErrUnknownAgent) {
-			return ctx, errUnauthenticated()
+			return reject("unknown or revoked certificate", "serial", serial, "agent_id", id.String())
 		}
-		return ctx, status.Error(codes.Internal, "authentication failed")
+		return ctx, s.internal(ctx, method, "authentication failed", err, "serial", serial, "agent_id", id.String())
 	}
 	if agent.ID != id {
-		return ctx, errUnauthenticated()
+		return reject("agent id mismatch", "serial", serial, "agent_id", id.String())
 	}
 	return context.WithValue(ctx, identityKey{}, identity{agent: agent, serial: serial}), nil
+}
+
+func toAttrs(kv []any) []slog.Attr {
+	var out []slog.Attr
+	for i := 0; i+1 < len(kv); i += 2 {
+		out = append(out, slog.Any(kv[i].(string), kv[i+1]))
+	}
+	return out
+}
+
+// internal logs err server-side and returns the generic status for the
+// client. A cancelled or timed-out context maps to its own gRPC code and is
+// logged at Debug only.
+func (s *service) internal(ctx context.Context, method, msg string, err error, kv ...any) error {
+	attrs := append([]slog.Attr{slog.String("method", method), slog.Any("error", err)}, toAttrs(kv)...)
+	switch {
+	case errors.Is(err, context.Canceled):
+		s.log.LogAttrs(ctx, slog.LevelDebug, msg, attrs...)
+		return status.Error(codes.Canceled, "request cancelled")
+	case errors.Is(err, context.DeadlineExceeded):
+		s.log.LogAttrs(ctx, slog.LevelDebug, msg, attrs...)
+		return status.Error(codes.DeadlineExceeded, "deadline exceeded")
+	}
+	s.log.LogAttrs(ctx, slog.LevelError, msg, attrs...)
+	return status.Error(codes.Internal, msg)
 }
 
 func peerLeaf(ctx context.Context) *x509.Certificate {

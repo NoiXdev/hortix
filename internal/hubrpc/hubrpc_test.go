@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"path/filepath"
 	"strings"
@@ -53,7 +54,27 @@ func (r *recorder) served() []enroll.Agent {
 	return append([]enroll.Agent(nil), r.agents...)
 }
 
+// syncBuf is a goroutine-safe log sink.
+type syncBuf struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
 type env struct {
+	st  *store.Store
+	log *syncBuf
 	ca  *ca.CA
 	enr *enroll.Service
 	rec *recorder
@@ -74,8 +95,10 @@ func newEnv(t *testing.T) *env {
 	if err := c.Ensure(ctx); err != nil {
 		t.Fatal(err)
 	}
-	e := &env{ca: c, enr: enroll.New(st.DB(), time.Now), rec: &recorder{}, lis: bufconn.Listen(1 << 20)}
-	srv := NewServer(Deps{CA: c, Enroll: e.enr, Stream: e.rec, ServerNames: []string{serverName}, Now: time.Now})
+	logs := &syncBuf{}
+	e := &env{st: st, log: logs, ca: c, enr: enroll.New(st.DB(), time.Now), rec: &recorder{}, lis: bufconn.Listen(1 << 20)}
+	srv := NewServer(Deps{CA: c, Enroll: e.enr, Stream: e.rec, ServerNames: []string{serverName}, Now: time.Now,
+		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
 	go func() { _ = srv.Serve(e.lis) }()
 	t.Cleanup(srv.Stop)
 	return e
@@ -305,4 +328,56 @@ func TestNewServerPanicsBeforeEnsure(t *testing.T) {
 	}()
 	c := ca.New(nil, secretbox.New([32]byte{1}), time.Now)
 	NewServer(Deps{CA: c})
+}
+
+func TestInternalFailuresAreLoggedNotLeaked(t *testing.T) {
+	e := newEnv(t)
+	_, _, cert := e.enrolled(t, "web-1")
+	tok := e.token(t)
+	_, csr := newCSR(t)
+	secret := strings.Split(tok, ".")[2]
+
+	if err := e.st.Close(); err != nil { // every registry query fails from here
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name   string
+		call   func() error
+		method string
+		msg    string
+	}{
+		{"enroll", func() error {
+			_, err := e.dial(t).Enroll(context.Background(), &agentpb.EnrollRequest{Token: tok, CsrPem: csr, Name: "a"})
+			return err
+		}, agentpb.AgentService_Enroll_FullMethodName, "enrollment failed"},
+		{"auth", func() error { return streamErr(t, e.dial(t, cert)) },
+			agentpb.AgentService_AgentStream_FullMethodName, "authentication failed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.call()
+			if status.Code(err) != codes.Internal || status.Convert(err).Message() != tt.msg {
+				t.Fatalf("status = %v", err)
+			}
+			logs := e.log.String()
+			if !strings.Contains(logs, tt.method) || !strings.Contains(logs, "level=ERROR") || !strings.Contains(logs, "closed") {
+				t.Errorf("log lacks method, level or underlying error:\n%s", logs)
+			}
+			for _, leak := range []string{tok, secret} {
+				if strings.Contains(logs, leak) || strings.Contains(err.Error(), leak) {
+					t.Errorf("token material leaked")
+				}
+			}
+		})
+	}
+}
+
+func TestExpectedRejectionsAreNotErrors(t *testing.T) {
+	e := newEnv(t)
+	_ = streamErr(t, e.dial(t))
+	logs := e.log.String()
+	if !strings.Contains(logs, "no client certificate") || strings.Contains(logs, "level=ERROR") {
+		t.Errorf("logs:\n%s", logs)
+	}
 }

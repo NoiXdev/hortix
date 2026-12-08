@@ -5,6 +5,7 @@ package hubrpc
 import (
 	"context"
 	"crypto/tls"
+	"log/slog"
 	"time"
 
 	"google.golang.org/grpc"
@@ -32,10 +33,14 @@ type Deps struct {
 	// ServerNames are the DNS names and IPs the server certificate covers.
 	ServerNames []string
 	Now         func() time.Time
+	// Log receives server-side traces of failures that clients only see as
+	// generic statuses. Nil discards. Tokens, CSRs and keys are never logged.
+	Log *slog.Logger
 }
 
 type service struct {
-	d Deps
+	d   Deps
+	log *slog.Logger
 }
 
 // NewServer builds the gRPC server. The CA's Ensure must have run first:
@@ -43,7 +48,10 @@ type service struct {
 // serves with an empty trust pool. The server certificate is fetched per
 // handshake, so rotation needs no restart.
 func NewServer(d Deps) *grpc.Server {
-	s := &service{d: d}
+	s := &service{d: d, log: d.Log}
+	if s.log == nil {
+		s.log = slog.New(slog.DiscardHandler)
+	}
 	tlsCfg := &tls.Config{
 		MinVersion: tls.VersionTLS13,
 		ClientAuth: tls.VerifyClientCertIfGiven,

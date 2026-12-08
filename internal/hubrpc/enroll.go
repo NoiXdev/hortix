@@ -3,6 +3,7 @@ package hubrpc
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -16,6 +17,7 @@ import (
 // The name and CSR are validated before the token is claimed so a bad
 // request never uses one up. The token is never echoed back.
 func (s *service) Enroll(ctx context.Context, req *agentpb.EnrollRequest) (*agentpb.EnrollResponse, error) {
+	const m = agentpb.AgentService_Enroll_FullMethodName
 	if err := ca.CheckAgentName(req.GetName()); err != nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid agent name")
 	}
@@ -31,14 +33,14 @@ func (s *service) Enroll(ctx context.Context, req *agentpb.EnrollRequest) (*agen
 		if errors.Is(err, enroll.ErrTokenInvalid) {
 			return nil, errTokenRejected()
 		}
-		return nil, status.Error(codes.Internal, "enrollment failed")
+		return nil, s.internal(ctx, m, "enrollment failed", fmt.Errorf("claim token: %w", err), "name", req.GetName())
 	}
 	certPEM, cert, err := s.d.CA.SignAgentCSR(req.GetCsrPem(), id, req.GetName())
 	if err != nil {
-		return nil, status.Error(codes.Internal, "enrollment failed")
+		return nil, s.internal(ctx, m, "enrollment failed", fmt.Errorf("sign agent certificate: %w", err), "agent_id", id.String())
 	}
 	if err := s.d.Enroll.RegisterCert(ctx, id, ca.SerialHex(cert), cert.NotAfter); err != nil {
-		return nil, status.Error(codes.Internal, "enrollment failed")
+		return nil, s.internal(ctx, m, "enrollment failed", fmt.Errorf("register certificate: %w", err), "agent_id", id.String(), "serial", ca.SerialHex(cert))
 	}
 	return &agentpb.EnrollResponse{CertPem: certPEM, CaPem: s.d.CA.CAPEM(), AgentId: id.String()}, nil
 }
@@ -50,6 +52,7 @@ func errTokenRejected() error {
 // Renew issues a fresh certificate for the authenticated agent and swaps the
 // registered serial in one step.
 func (s *service) Renew(ctx context.Context, req *agentpb.RenewRequest) (*agentpb.EnrollResponse, error) {
+	const m = agentpb.AgentService_Renew_FullMethodName
 	agent, ok := AgentFrom(ctx)
 	oldSerial, _ := serialFrom(ctx)
 	if !ok {
@@ -60,13 +63,13 @@ func (s *service) Renew(ctx context.Context, req *agentpb.RenewRequest) (*agentp
 	}
 	certPEM, cert, err := s.d.CA.SignAgentCSR(req.GetCsrPem(), agent.ID, agent.Name)
 	if err != nil {
-		return nil, status.Error(codes.Internal, "renewal failed")
+		return nil, s.internal(ctx, m, "renewal failed", fmt.Errorf("sign agent certificate: %w", err), "agent_id", agent.ID.String(), "serial", oldSerial)
 	}
 	if err := s.d.Enroll.Renew(ctx, agent.ID, oldSerial, ca.SerialHex(cert), cert.NotAfter); err != nil {
 		if errors.Is(err, enroll.ErrUnknownAgent) {
 			return nil, errUnauthenticated()
 		}
-		return nil, status.Error(codes.Internal, "renewal failed")
+		return nil, s.internal(ctx, m, "renewal failed", fmt.Errorf("swap certificate: %w", err), "agent_id", agent.ID.String(), "serial", oldSerial)
 	}
 	return &agentpb.EnrollResponse{CertPem: certPEM, CaPem: s.d.CA.CAPEM(), AgentId: agent.ID.String()}, nil
 }
