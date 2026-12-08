@@ -7,11 +7,11 @@
 //
 //   - Character and block devices, FIFOs and other special entries are
 //     skipped silently.
-//   - One-file-system semantics: the destination may contain other volumes
-//     mounted below it. Such nested mount points (directories on a different
-//     device than the destination) are neither cleaned nor written into;
-//     archive entries at or below them are skipped silently, because those
-//     volumes are restored by their own entry.
+//   - Nested mounts: the destination may contain other volumes or bind
+//     mounts below it. Their mount points (read from /proc/self/mountinfo,
+//     plus directories on a different device than the destination) are
+//     neither cleaned nor written into; archive entries at or below them are
+//     skipped silently, because those mounts are restored by their own entry.
 //   - Parent directories that the archive does not list explicitly are
 //     auto-created with mode 0700 and the current mtime.
 package extract
@@ -48,6 +48,7 @@ type dirMeta struct {
 func Into(dest string, tarStream io.Reader, clean bool) error {
 	return into(dest, tarStream, clean, options{
 		devOf:       statDev,
+		mountinfo:   readMountinfo,
 		chownErrors: os.Geteuid() == 0,
 	})
 }
@@ -58,6 +59,9 @@ type options struct {
 	devOf func(fs.FileInfo) uint64
 	// chownErrors makes ownership failures fatal (running as root).
 	chownErrors bool
+	// mountinfo returns the contents of /proc/self/mountinfo; nil or a
+	// fs.ErrNotExist error means there are no mount points to respect.
+	mountinfo func() ([]byte, error)
 }
 
 func statDev(fi fs.FileInfo) uint64 {
@@ -85,7 +89,11 @@ func into(dest string, tarStream io.Reader, clean bool, opt options) error {
 	if err != nil {
 		return fmt.Errorf("stat extract destination: %w", err)
 	}
-	e := &extractor{root: root, opt: opt, rootDev: opt.devOf(rootInfo)}
+	foreign, err := foreignMounts(dest, opt.mountinfo)
+	if err != nil {
+		return err
+	}
+	e := &extractor{root: root, opt: opt, rootDev: opt.devOf(rootInfo), foreign: foreign}
 
 	if clean {
 		if _, err := e.cleanDir("."); err != nil {
@@ -109,8 +117,8 @@ func into(dest string, tarStream io.Reader, clean bool, opt options) error {
 	return e.finishDirs()
 }
 
-// cleanDir removes everything inside rel that lives on the destination's
-// device, without following symlinks. Directories on another device (nested
+// cleanDir removes everything inside rel, without following symlinks. Mount
+// points listed in the mount table and directories on another device (nested
 // mounts) are left untouched; a directory that still holds one is kept. It
 // reports whether anything remains inside rel.
 func (e *extractor) cleanDir(rel string) (remains bool, err error) {
@@ -125,6 +133,10 @@ func (e *extractor) cleanDir(rel string) (remains bool, err error) {
 	}
 	for _, de := range entries {
 		child := path.Join(rel, de.Name())
+		if e.foreign[child] {
+			remains = true
+			continue
+		}
 		fi, err := e.root.Lstat(child)
 		if err != nil {
 			return false, fmt.Errorf("clean %s: %w", child, err)
@@ -154,6 +166,7 @@ type extractor struct {
 	root    *os.Root
 	opt     options
 	rootDev uint64
+	foreign map[string]bool // mount points below dest, relative to it
 	dirs    []dirMeta
 }
 
@@ -192,12 +205,16 @@ func (e *extractor) checkParents(rel string) error {
 	return nil
 }
 
-// underForeignDevice reports whether rel, or any of its ancestors, is an
-// existing directory on a different device than the destination.
-func (e *extractor) underForeignDevice(rel string) bool {
+// underForeignMount reports whether rel, or any of its ancestors, is a mount
+// point below the destination (from the mount table) or an existing
+// directory on a different device than the destination.
+func (e *extractor) underForeignMount(rel string) bool {
 	cur := ""
 	for _, p := range strings.Split(rel, "/") {
 		cur = path.Join(cur, p)
+		if e.foreign[cur] {
+			return true
+		}
 		fi, err := e.root.Lstat(cur)
 		if err != nil {
 			return false
@@ -229,7 +246,7 @@ func (e *extractor) entry(hdr *tar.Header, body io.Reader) error {
 	if err := e.checkParents(rel); err != nil {
 		return err
 	}
-	if e.underForeignDevice(rel) {
+	if e.underForeignMount(rel) {
 		return nil // nested mount point: restored by its own entry
 	}
 	if parent := path.Dir(rel); parent != "." {
