@@ -2,8 +2,18 @@
 // creating, modifying or following anything outside it. It backs the restore
 // helper container (hortix helper extract).
 //
-// Directories, regular files, symlinks and hardlinks are restored. Character
-// and block devices, FIFOs and other special entries are skipped silently.
+// Directories, regular files, symlinks and hardlinks are restored. Known
+// limitations:
+//
+//   - Character and block devices, FIFOs and other special entries are
+//     skipped silently.
+//   - One-file-system semantics: the destination may contain other volumes
+//     mounted below it. Such nested mount points (directories on a different
+//     device than the destination) are neither cleaned nor written into;
+//     archive entries at or below them are skipped silently, because those
+//     volumes are restored by their own entry.
+//   - Parent directories that the archive does not list explicitly are
+//     auto-created with mode 0700 and the current mtime.
 package extract
 
 import (
@@ -15,6 +25,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -35,6 +46,28 @@ type dirMeta struct {
 // were already extracted. Symlinks are created verbatim and never followed.
 // Extraction stops at the first error.
 func Into(dest string, tarStream io.Reader, clean bool) error {
+	return into(dest, tarStream, clean, options{
+		devOf:       statDev,
+		chownErrors: os.Geteuid() == 0,
+	})
+}
+
+// options are the injectable seams of one extraction.
+type options struct {
+	// devOf reports the device a file lives on.
+	devOf func(fs.FileInfo) uint64
+	// chownErrors makes ownership failures fatal (running as root).
+	chownErrors bool
+}
+
+func statDev(fi fs.FileInfo) uint64 {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return uint64(st.Dev) //nolint:unconvert,gosec // Dev width and sign differ per platform
+	}
+	return 0
+}
+
+func into(dest string, tarStream io.Reader, clean bool, opt options) error {
 	info, err := os.Stat(dest)
 	if err != nil {
 		return fmt.Errorf("stat extract destination: %w", err)
@@ -48,13 +81,18 @@ func Into(dest string, tarStream io.Reader, clean bool) error {
 	}
 	defer func() { _ = root.Close() }()
 
+	rootInfo, err := root.Stat(".")
+	if err != nil {
+		return fmt.Errorf("stat extract destination: %w", err)
+	}
+	e := &extractor{root: root, opt: opt, rootDev: opt.devOf(rootInfo)}
+
 	if clean {
-		if err := cleanRoot(root); err != nil {
+		if _, err := e.cleanDir("."); err != nil {
 			return err
 		}
 	}
 
-	e := &extractor{root: root, root0: os.Geteuid() == 0}
 	tr := tar.NewReader(tarStream)
 	for {
 		hdr, err := tr.Next()
@@ -71,28 +109,52 @@ func Into(dest string, tarStream io.Reader, clean bool) error {
 	return e.finishDirs()
 }
 
-func cleanRoot(root *os.Root) error {
-	d, err := root.Open(".")
+// cleanDir removes everything inside rel that lives on the destination's
+// device, without following symlinks. Directories on another device (nested
+// mounts) are left untouched; a directory that still holds one is kept. It
+// reports whether anything remains inside rel.
+func (e *extractor) cleanDir(rel string) (remains bool, err error) {
+	d, err := e.root.Open(rel)
 	if err != nil {
-		return fmt.Errorf("open extract destination for cleaning: %w", err)
+		return false, fmt.Errorf("open %s for cleaning: %w", rel, err)
 	}
 	entries, err := d.ReadDir(-1)
 	_ = d.Close()
 	if err != nil {
-		return fmt.Errorf("list extract destination: %w", err)
+		return false, fmt.Errorf("list %s: %w", rel, err)
 	}
 	for _, de := range entries {
-		if err := root.RemoveAll(de.Name()); err != nil {
-			return fmt.Errorf("clean %s: %w", de.Name(), err)
+		child := path.Join(rel, de.Name())
+		fi, err := e.root.Lstat(child)
+		if err != nil {
+			return false, fmt.Errorf("clean %s: %w", child, err)
+		}
+		if fi.IsDir() {
+			if e.opt.devOf(fi) != e.rootDev {
+				remains = true
+				continue
+			}
+			sub, err := e.cleanDir(child)
+			if err != nil {
+				return false, err
+			}
+			if sub {
+				remains = true
+				continue
+			}
+		}
+		if err := e.root.Remove(child); err != nil {
+			return false, fmt.Errorf("clean %s: %w", child, err)
 		}
 	}
-	return nil
+	return remains, nil
 }
 
 type extractor struct {
-	root  *os.Root
-	root0 bool // running as root: chown failures are errors
-	dirs  []dirMeta
+	root    *os.Root
+	opt     options
+	rootDev uint64
+	dirs    []dirMeta
 }
 
 // cleanName validates an archive-supplied path and returns it cleaned and
@@ -130,6 +192,23 @@ func (e *extractor) checkParents(rel string) error {
 	return nil
 }
 
+// underForeignDevice reports whether rel, or any of its ancestors, is an
+// existing directory on a different device than the destination.
+func (e *extractor) underForeignDevice(rel string) bool {
+	cur := ""
+	for _, p := range strings.Split(rel, "/") {
+		cur = path.Join(cur, p)
+		fi, err := e.root.Lstat(cur)
+		if err != nil {
+			return false
+		}
+		if fi.IsDir() && e.opt.devOf(fi) != e.rootDev {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *extractor) entry(hdr *tar.Header, body io.Reader) error {
 	switch hdr.Typeflag {
 	case tar.TypeDir, tar.TypeReg, tar.TypeSymlink, tar.TypeLink:
@@ -149,6 +228,9 @@ func (e *extractor) entry(hdr *tar.Header, body io.Reader) error {
 	}
 	if err := e.checkParents(rel); err != nil {
 		return err
+	}
+	if e.underForeignDevice(rel) {
+		return nil // nested mount point: restored by its own entry
 	}
 	if parent := path.Dir(rel); parent != "." {
 		if err := e.root.MkdirAll(parent, 0o700); err != nil {
@@ -254,7 +336,7 @@ func (e *extractor) applyMeta(rel string, hdr *tar.Header, withTimes bool) error
 }
 
 func (e *extractor) chown(rel string, hdr *tar.Header) error {
-	if err := e.root.Lchown(rel, hdr.Uid, hdr.Gid); err != nil && e.root0 {
+	if err := e.root.Lchown(rel, hdr.Uid, hdr.Gid); err != nil && e.opt.chownErrors {
 		return err
 	}
 	return nil
@@ -265,11 +347,29 @@ func (e *extractor) chown(rel string, hdr *tar.Header) error {
 func (e *extractor) finishDirs() error {
 	for i := len(e.dirs) - 1; i >= 0; i-- {
 		d := e.dirs[i]
+		if !e.stillDir(d.rel) {
+			continue
+		}
 		if err := e.applyMeta(d.rel, d.hdr, true); err != nil {
 			return fmt.Errorf("extract %s: %w", d.hdr.Name, err)
 		}
 	}
 	return nil
+}
+
+// stillDir reports whether rel is still a real directory reachable without
+// traversing a symlink. A recorded directory may have been replaced later by a
+// file or symlink (or an ancestor may have); its metadata must then not be
+// applied, as that would follow the link.
+func (e *extractor) stillDir(rel string) bool {
+	if rel == "." {
+		return true
+	}
+	if e.checkParents(rel) != nil {
+		return false
+	}
+	fi, err := e.root.Lstat(rel)
+	return err == nil && fi.IsDir()
 }
 
 // fileMode converts tar mode bits (including setuid, setgid, sticky) to an

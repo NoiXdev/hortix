@@ -3,6 +3,8 @@ package extract
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,6 +67,45 @@ func readFile(t *testing.T, path string) string {
 	return string(b)
 }
 
+// outside is a directory beside dest holding a sentinel file; symlinks
+// pointing at it let tests prove that nothing is ever written through a link.
+type outside struct {
+	dir, sentinel string
+}
+
+func newOutside(t *testing.T) outside {
+	t.Helper()
+	o := outside{dir: t.TempDir()}
+	o.sentinel = filepath.Join(o.dir, "sentinel")
+	if err := os.WriteFile(o.sentinel, []byte("precious"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(o.sentinel, time.Unix(1000, 0), time.Unix(1000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	return o
+}
+
+func (o outside) assertIntact(t *testing.T) {
+	t.Helper()
+	if got := readFile(t, o.sentinel); got != "precious" {
+		t.Errorf("sentinel content = %q", got)
+	}
+	fi, err := os.Stat(o.sentinel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode() != 0o600 {
+		t.Errorf("sentinel mode = %v, want 0600", fi.Mode())
+	}
+	if !fi.ModTime().Equal(time.Unix(1000, 0)) {
+		t.Errorf("sentinel mtime = %v", fi.ModTime())
+	}
+	if got := names(t, o.dir); len(got) != 1 {
+		t.Errorf("outside dir entries = %v, want only sentinel", got)
+	}
+}
+
 func names(t *testing.T, dir string) []string {
 	t.Helper()
 	des, err := os.ReadDir(dir)
@@ -86,7 +127,8 @@ func TestIntoCleanReplacesContents(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dest, "old", "sub", "f"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("/etc", filepath.Join(dest, "oldlink")); err != nil {
+	outside := newOutside(t)
+	if err := os.Symlink(outside.dir, filepath.Join(dest, "oldlink")); err != nil {
 		t.Fatal(err)
 	}
 	tr := buildTar(t, dir("data/", 0o755), file("data/a.txt", "hello", 0o644))
@@ -99,9 +141,7 @@ func TestIntoCleanReplacesContents(t *testing.T) {
 	if got := readFile(t, filepath.Join(dest, "data", "a.txt")); got != "hello" {
 		t.Fatalf("content = %q", got)
 	}
-	if _, err := os.Lstat("/etc/passwd"); err != nil {
-		t.Fatalf("clean followed a symlink: %v", err)
-	}
+	outside.assertIntact(t)
 }
 
 func TestIntoWithoutCleanKeepsExisting(t *testing.T) {
@@ -359,10 +399,11 @@ func TestIntoMasksNoUmask(t *testing.T) {
 
 func TestIntoReplacesExistingAndKeepsExistingDir(t *testing.T) {
 	dest := t.TempDir()
+	out := newOutside(t)
 	if err := os.WriteFile(filepath.Join(dest, "f"), []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("/etc", filepath.Join(dest, "l")); err != nil {
+	if err := os.Symlink(out.sentinel, filepath.Join(dest, "l")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(filepath.Join(dest, "d"), 0o700); err != nil {
@@ -380,7 +421,205 @@ func TestIntoReplacesExistingAndKeepsExistingDir(t *testing.T) {
 	if err != nil || !fi.Mode().IsRegular() {
 		t.Fatalf("l not replaced by regular file: %v %v", fi, err)
 	}
-	if got := readFile(t, "/etc/hosts"); got == "now a file" {
-		t.Fatal("wrote through symlink")
+	if got := readFile(t, filepath.Join(dest, "l")); got != "now a file" {
+		t.Fatalf("l = %q", got)
+	}
+	di, err := os.Lstat(filepath.Join(dest, "d"))
+	if err != nil || !di.IsDir() || di.Mode().Perm() != 0o755 {
+		t.Fatalf("d = %v, %v; want directory 0755", di, err)
+	}
+	out.assertIntact(t)
+}
+
+func TestIntoDirReplacedLaterKeepsMetadataInside(t *testing.T) {
+	dirTime := time.Date(2019, 6, 7, 8, 9, 10, 0, time.UTC)
+	fileTime := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	mkDir := func(name string, mode int64) entry {
+		d := dir(name, mode)
+		d.hdr.ModTime = dirTime
+		return d
+	}
+	tests := []struct {
+		name    string
+		entries func(o outside) []entry
+		check   func(t *testing.T, dest string)
+	}{
+		{
+			name: "final component replaced by symlink to file",
+			entries: func(o outside) []entry {
+				return []entry{mkDir("d/", 0o4777), symlink("d", o.sentinel)}
+			},
+		},
+		{
+			name: "final component replaced by symlink to dir",
+			entries: func(o outside) []entry {
+				return []entry{mkDir("d/", 0o4777), symlink("d", o.dir)}
+			},
+		},
+		{
+			name: "final component replaced by symlink to nonexistent absolute path",
+			entries: func(_ outside) []entry {
+				return []entry{mkDir("d/", 0o4777), symlink("d", "/nonexistent-hortix-target")}
+			},
+		},
+		{
+			name: "ancestor replaced by symlink",
+			entries: func(o outside) []entry {
+				return []entry{mkDir("d/", 0o755), mkDir("d/sub/", 0o4777), symlink("d", o.dir)}
+			},
+		},
+		{
+			name: "final component replaced by hardlink",
+			entries: func(_ outside) []entry {
+				return []entry{file("src", "s", 0o600), mkDir("d/", 0o4777), hardlink("d", "src")}
+			},
+			check: func(t *testing.T, dest string) {
+				fi, err := os.Stat(filepath.Join(dest, "d"))
+				if err != nil || fi.Mode().Perm() != 0o600 {
+					t.Errorf("hardlink mode = %v, %v; want 0600", fi, err)
+				}
+			},
+		},
+		{
+			name: "final component replaced by regular file",
+			entries: func(_ outside) []entry {
+				f := file("d", "x", 0o600)
+				f.hdr.ModTime = fileTime
+				return []entry{mkDir("d/", 0o755), f}
+			},
+			check: func(t *testing.T, dest string) {
+				fi, err := os.Lstat(filepath.Join(dest, "d"))
+				if err != nil || !fi.Mode().IsRegular() {
+					t.Fatalf("d = %v, %v", fi, err)
+				}
+				if fi.Mode().Perm() != 0o600 || !fi.ModTime().Equal(fileTime) {
+					t.Errorf("file metadata = %v %v, want 0600 %v", fi.Mode(), fi.ModTime(), fileTime)
+				}
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dest := t.TempDir()
+			o := newOutside(t)
+			if err := Into(dest, buildTar(t, tt.entries(o)...), false); err != nil {
+				t.Fatalf("Into: %v", err)
+			}
+			o.assertIntact(t)
+			if tt.check != nil {
+				tt.check(t, dest)
+			}
+		})
+	}
+}
+
+func TestIntoChownErrorsOnlyFatalWhenPrivileged(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("needs an unprivileged user to provoke a chown failure")
+	}
+	// An unprivileged user cannot hand a file to uid 0.
+	f := file("f", "x", 0o644)
+	f.hdr.Uid, f.hdr.Gid = 0, 0
+	devOf := func(fs.FileInfo) uint64 { return 0 }
+
+	t.Run("privileged propagates", func(t *testing.T) {
+		err := into(t.TempDir(), buildTar(t, f), false, options{devOf: devOf, chownErrors: true})
+		if err == nil || !errors.Is(err, fs.ErrPermission) {
+			t.Fatalf("err = %v, want permission error", err)
+		}
+	})
+	t.Run("unprivileged ignores", func(t *testing.T) {
+		if err := into(t.TempDir(), buildTar(t, f), false, options{devOf: devOf}); err != nil {
+			t.Fatalf("err = %v, want nil", err)
+		}
+	})
+}
+
+// fakeMount makes every directory named "mnt" look like a nested mount on
+// another device.
+func fakeMount(fi fs.FileInfo) uint64 {
+	if fi.Name() == "mnt" {
+		return 99
+	}
+	return 1
+}
+
+func TestIntoCleanKeepsNestedMounts(t *testing.T) {
+	dest := t.TempDir()
+	for _, d := range []string{"mnt", "keepdir/mnt", "plain/inner", "outer"} {
+		if err := os.MkdirAll(filepath.Join(dest, d), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{"mnt/data", "keepdir/mnt/data", "keepdir/other", "plain/inner/f", "top", "outer/f"} {
+		if err := os.WriteFile(filepath.Join(dest, f), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("mnt", filepath.Join(dest, "ln")); err != nil {
+		t.Fatal(err)
+	}
+	opt := options{devOf: fakeMount}
+	if err := into(dest, buildTar(t), true, opt); err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	_ = filepath.WalkDir(dest, func(p string, _ fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dest, p)
+		if rel != "." {
+			left = append(left, rel)
+		}
+		return nil
+	})
+	want := []string{"keepdir", filepath.Join("keepdir", "mnt"), filepath.Join("keepdir", "mnt", "data"), "mnt", filepath.Join("mnt", "data")}
+	if strings.Join(left, ",") != strings.Join(want, ",") {
+		t.Fatalf("left after clean = %v, want %v", left, want)
+	}
+}
+
+func TestIntoSkipsEntriesBelowNestedMounts(t *testing.T) {
+	dest := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dest, "a", "mnt"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	tr := buildTar(t,
+		dir("a/mnt/", 0o755),
+		file("a/mnt/f", "skipped", 0o644),
+		dir("a/mnt/sub/", 0o755),
+		symlink("a/mnt/l", "x"),
+		file("a/ok", "kept", 0o644),
+		file("plain/f", "kept", 0o644),
+	)
+	if err := into(dest, tr, false, options{devOf: fakeMount}); err != nil {
+		t.Fatalf("Into: %v", err)
+	}
+	if got := names(t, filepath.Join(dest, "a", "mnt")); len(got) != 0 {
+		t.Fatalf("mount point gained entries: %v", got)
+	}
+	if got := readFile(t, filepath.Join(dest, "a", "ok")); got != "kept" {
+		t.Fatalf("a/ok = %q", got)
+	}
+	if got := readFile(t, filepath.Join(dest, "plain", "f")); got != "kept" {
+		t.Fatalf("plain/f = %q", got)
+	}
+}
+
+func TestIntoSameDeviceDirsBehaveAsBefore(t *testing.T) {
+	dest := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dest, "old", "deep"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dest, "old", "deep", "f"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tr := buildTar(t, file("new/f", "n", 0o644))
+	if err := into(dest, tr, true, options{devOf: fakeMount}); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, dest); len(got) != 1 || got[0] != "new" {
+		t.Fatalf("entries = %v, want [new]", got)
 	}
 }
