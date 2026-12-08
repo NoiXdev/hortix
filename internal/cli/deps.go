@@ -21,6 +21,9 @@ type Deps struct {
 	Now      func() time.Time
 	Getenv   func(string) string
 	Hostname func() (string, error)
+	// InContainer reports whether hortix itself runs in a container; nil
+	// means it does not.
+	InContainer func() bool
 }
 
 // DefaultDeps returns the production dependencies.
@@ -29,12 +32,19 @@ func DefaultDeps() Deps {
 		Engine: func(context.Context) (dockerx.Engine, error) {
 			return dockerx.NewMoby(os.Getenv("DOCKER_HOST"))
 		},
-		Targets:  s3Targets,
-		Stdin:    os.Stdin,
-		Now:      time.Now,
-		Getenv:   os.Getenv,
-		Hostname: os.Hostname,
+		Targets:     s3Targets,
+		Stdin:       os.Stdin,
+		Now:         time.Now,
+		Getenv:      os.Getenv,
+		Hostname:    os.Hostname,
+		InContainer: inContainer,
 	}
+}
+
+// inContainer detects Docker's marker file in the container root.
+func inContainer() bool {
+	_, err := os.Stat("/.dockerenv")
+	return err == nil
 }
 
 func newRegistryWith(d Deps) *registry {

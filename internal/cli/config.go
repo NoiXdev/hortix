@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/noixdev/hortix/internal/buildinfo"
 	"github.com/noixdev/hortix/internal/target"
 )
 
@@ -28,7 +27,7 @@ type Config struct {
 	DataDir     string
 	AgentID     string
 	AgentName   string
-	HelperImage string
+	HelperImage string // HORTIX_HELPER_IMAGE; empty: see helperImage
 }
 
 // ScratchDir is where archives are built.
@@ -62,9 +61,6 @@ func loadConfig(d Deps, createAgentID bool) (Config, error) {
 	}
 	if c.DataDir == "" {
 		c.DataDir = defaultDataDir
-	}
-	if c.HelperImage == "" {
-		c.HelperImage = "noixdev/hortix:" + buildinfo.Version
 	}
 	if c.S3.Endpoint != "" {
 		var missing []string

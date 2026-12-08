@@ -101,6 +101,10 @@ func restoreCommand(d Deps) Command {
 			}
 			// Everything that can fail without touching containers happens
 			// before the confirmation prompt.
+			image, err := helperImage(ctx, d, s.cfg, s.eng)
+			if err != nil {
+				return err
+			}
 			safety := func(context.Context, discovery.Job) error { return nil }
 			if *noSafety {
 				_, _ = fmt.Fprintln(out, "warning: no safety backup will be taken")
@@ -116,7 +120,7 @@ func restoreCommand(d Deps) Command {
 					return errors.New("confirmation did not match; nothing was changed")
 				}
 			}
-			r := restore.NewRestorer(s.eng, s.cfg.HelperImage, nil, safety)
+			r := restore.NewRestorer(s.eng, image, nil, safety)
 			if err := r.Execute(ctx, plan, j, local, ids, m); err != nil {
 				return err
 			}
