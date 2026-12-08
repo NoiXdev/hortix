@@ -17,9 +17,15 @@ import (
 	"github.com/noixdev/hortix/internal/hubrpc"
 )
 
-// shutdownTimeout bounds the graceful shutdown of each server. Agent streams
-// are long-lived, so gRPC falls back to a hard stop after it.
-const shutdownTimeout = 10 * time.Second
+// Shutdown budget. HTTP and gRPC stop concurrently and share one budget,
+// which by default fits within Docker's 10s stop timeout. Agent streams only
+// end when their context ends, so a graceful gRPC stop never drains them on
+// its own: gRPC gets a short grace and is then stopped hard (agents reconnect
+// and re-send what is unacknowledged).
+const (
+	defaultShutdownBudget = 8 * time.Second
+	grpcGrace             = 3 * time.Second
+)
 
 // serve listens, serves until ctx ends and shuts down.
 func (h *hubProc) serve(ctx context.Context) error {
@@ -96,10 +102,15 @@ func (h *hubProc) apiHandler(publicURL string) http.Handler {
 	})
 }
 
-// shutdown stops both servers, each within shutdownTimeout.
+// shutdown stops both servers within the shared shutdown budget.
 func (h *hubProc) shutdown(ctx context.Context, httpSrv *http.Server, grpcSrv *grpc.Server) {
-	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	budget := h.d.ShutdownBudget
+	if budget <= 0 {
+		budget = defaultShutdownBudget
+	}
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), budget)
 	defer cancel()
+	grace := min(grpcGrace, budget)
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		if err := httpSrv.Shutdown(sctx); err != nil {
@@ -113,9 +124,11 @@ func (h *hubProc) shutdown(ctx context.Context, httpSrv *http.Server, grpcSrv *g
 			grpcSrv.GracefulStop()
 			close(stopped)
 		}()
+		t := time.NewTimer(grace)
+		defer t.Stop()
 		select {
 		case <-stopped:
-		case <-sctx.Done():
+		case <-t.C:
 			grpcSrv.Stop()
 			<-stopped
 		}

@@ -40,6 +40,10 @@ type Deps struct {
 	// Ready, if set, is called with the bound addresses once both servers
 	// listen (tests use it with port 0).
 	Ready func(httpAddr, grpcAddr net.Addr)
+	// ShutdownBudget bounds the whole graceful shutdown once ctx ends
+	// (HTTP and gRPC together); zero means defaultShutdownBudget, which fits
+	// in Docker's default 10s stop timeout.
+	ShutdownBudget time.Duration
 	// Local, if set, runs next to the servers once they listen (the
 	// all-in-one embedded agent). It gets a context that ends with the hub;
 	// an error it returns before then stops the hub.
