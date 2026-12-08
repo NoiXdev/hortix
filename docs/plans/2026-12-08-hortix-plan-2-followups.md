@@ -230,6 +230,14 @@ fixed during Plan 2, including its final fix wave, are not listed here.
 - A run-now for a job that vanished returns `ErrUnknownJob` but does not
   refresh the job set (scheduled firings do).
 - `PolicyPusher` keeps one small lock entry per agent it ever pushed to.
+- Run-time discovery in `RunNow` runs synchronously on the agent session's
+  receive goroutine with no time limit; a hung Docker daemon blocks hub
+  message handling and reconnects. Bound it (e.g. 30s, then fall back to the
+  snapshot) or run RunNow off the receive goroutine.
+- `PolicyPusher` recheck goroutines (stale-ack re-push) are not awaited at
+  shutdown; add them to the shutdown WaitGroup together with `pushAsync`.
+- `internal/api/jobs.go`: the doc comment of `job` now sits above
+  `policyApplies`; move it back.
 
 ## Tests and tooling
 
