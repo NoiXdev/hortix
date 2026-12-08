@@ -1,0 +1,97 @@
+package restore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"reflect"
+
+	"filippo.io/age"
+
+	"github.com/noixdev/hortix/internal/archive"
+	"github.com/noixdev/hortix/internal/dbcreds"
+	"github.com/noixdev/hortix/internal/discovery"
+	"github.com/noixdev/hortix/internal/dump"
+)
+
+// prepared is everything preflight resolved before anything is changed.
+type prepared struct {
+	dumpers map[string]dump.Dumper // by member ServiceKey
+	toStop  []discovery.Member     // Stop containers that are running now
+}
+
+// preflight verifies the archive, checks that it matches the manifest the
+// plan was built from, and resolves everything the writes need.
+func (r *Restorer) preflight(ctx context.Context, p Plan, job discovery.Job, archivePath string, ids []age.Identity, m archive.Manifest) (prepared, error) {
+	if err := verifyArchive(archivePath, ids, m); err != nil {
+		return prepared{}, err
+	}
+	current, err := r.eng.ListContainers(ctx)
+	if err != nil {
+		return prepared{}, fmt.Errorf("list containers: %w", err)
+	}
+	running := map[string]bool{}
+	for _, c := range current {
+		running[c.ID] = c.Running
+	}
+
+	pre := prepared{dumpers: map[string]dump.Dumper{}}
+	for _, s := range p.Steps {
+		if !isDBKind(s.Entry.Kind) {
+			continue
+		}
+		mem := s.Member
+		if _, done := pre.dumpers[mem.ServiceKey]; done {
+			continue
+		}
+		if !running[mem.Container.ID] {
+			return prepared{}, fmt.Errorf("database container %s is not running", containerName(mem))
+		}
+		cred, err := dbcreds.Resolve(ctx, r.eng, mem.Container, *mem.Spec.DB, r.lookup)
+		if err != nil {
+			return prepared{}, fmt.Errorf("resolve credentials for %s: %w", containerName(mem), err)
+		}
+		d, err := dump.New(mem.Spec.DB.Kind, r.eng, mem.Container.ID, cred)
+		if err != nil {
+			return prepared{}, fmt.Errorf("prepare database restore for %s: %w", containerName(mem), err)
+		}
+		pre.dumpers[mem.ServiceKey] = d
+	}
+	for _, name := range p.Stop {
+		var found bool
+		for _, mem := range job.Members {
+			if containerName(mem) == name {
+				found = true
+				if running[mem.Container.ID] {
+					pre.toStop = append(pre.toStop, mem)
+				}
+			}
+		}
+		if !found {
+			return prepared{}, fmt.Errorf("container %s is not part of job %s", name, job.Name)
+		}
+	}
+	return pre, nil
+}
+
+func verifyArchive(path string, ids []age.Identity, m archive.Manifest) error {
+	f, err := os.Open(path) //nolint:gosec // path chosen by the operator
+	if err != nil {
+		return fmt.Errorf("open archive: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	got, err := archive.Verify(f, ids)
+	if err != nil {
+		return fmt.Errorf("verify archive: %w", err)
+	}
+	if !sameManifest(got, m) {
+		return errors.New("archive does not match the planned manifest")
+	}
+	return nil
+}
+
+func sameManifest(a, b archive.Manifest) bool {
+	return a.Format == b.Format && a.AgentID == b.AgentID && a.Job == b.Job &&
+		a.CreatedAt.Equal(b.CreatedAt) && reflect.DeepEqual(a.Entries, b.Entries)
+}
