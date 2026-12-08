@@ -61,7 +61,11 @@ func Resolve(ctx context.Context, eng dockerx.Engine, c dockerx.Container, db la
 		}
 		cr.Password = v
 		if cr.User == "" {
-			cr.User = r.conventionUser(db.Kind)
+			u, err := r.conventionUser(db.Kind)
+			if err != nil {
+				return Credentials{}, err
+			}
+			cr.User = u
 		}
 		return cr, nil
 	}
@@ -115,19 +119,28 @@ func (r resolver) env(name string) (string, bool) {
 	return "", false
 }
 
-func (r resolver) conventionUser(kind labels.DBKind) string {
-	if kind == labels.DBPostgres {
-		if v, ok, err := r.value("POSTGRES_USER"); err == nil && ok && v != "" {
-			return v
-		}
-		return "postgres"
+// conventionUser returns the image's default user; it falls back to the
+// engine default only when the variable is absent, never on a read error.
+func (r resolver) conventionUser(kind labels.DBKind) (string, error) {
+	if kind != labels.DBPostgres {
+		return "root", nil
 	}
-	return "root"
+	v, ok, err := r.value("POSTGRES_USER")
+	if err != nil {
+		return "", err
+	}
+	if !ok || v == "" {
+		return "postgres", nil
+	}
+	return v, nil
 }
 
 func (r resolver) conventions(kind labels.DBKind) (Credentials, error) {
 	if kind == labels.DBPostgres {
-		user := r.conventionUser(kind)
+		user, err := r.conventionUser(kind)
+		if err != nil {
+			return Credentials{}, err
+		}
 		pw, ok, err := r.value("POSTGRES_PASSWORD")
 		if err != nil {
 			return Credentials{}, err

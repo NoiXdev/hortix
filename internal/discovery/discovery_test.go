@@ -129,11 +129,11 @@ func TestDiscoverVolumes(t *testing.T) {
 
 func TestDiscoverPaths(t *testing.T) {
 	eng := dockerxfake.New(ctr("app", "shop", "", "", 0,
-		map[string]string{"hortix.paths": "/var/www/storage,/var/www,/var/wwwx,/etc/app"},
+		map[string]string{"hortix.paths": "/var/www/storage,/var/www/../www/logs,/var/www,/var/wwwx,/etc/app"},
 		dockerx.Mount{Type: "bind", Source: "/h", Destination: "/var/www"}))
 	jobs, _ := discovery.Discover(context.Background(), eng)
 	j := jobs[0]
-	if want := []string{"/var/www/storage", "/var/www"}; !reflect.DeepEqual(j.Members[0].Paths, want) {
+	if want := []string{"/var/www/storage", "/var/www/logs", "/var/www"}; !reflect.DeepEqual(j.Members[0].Paths, want) {
 		t.Fatalf("paths = %v", j.Members[0].Paths)
 	}
 	want := []string{
@@ -149,6 +149,7 @@ func TestDiscoverLabelProblems(t *testing.T) {
 	eng := dockerxfake.New(
 		ctr("app", "shop", "", "", 0, map[string]string{"hortix.bogus": "1"}),
 		ctr("bad", "Bad Job!", "", "", 0, nil),
+		ctr("plain", "", "", "", 0, nil),
 	)
 	jobs, orphans, err := discovery.DiscoverAll(context.Background(), eng)
 	if err != nil {

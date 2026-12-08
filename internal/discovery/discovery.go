@@ -190,7 +190,7 @@ func resolveMounts(m *Member, problems *[]Problem) {
 			})
 			continue
 		}
-		m.Paths = append(m.Paths, p)
+		m.Paths = append(m.Paths, path.Clean(p))
 	}
 }
 
