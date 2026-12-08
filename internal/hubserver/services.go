@@ -65,6 +65,7 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 		Recipients: h.keys.Recipients,
 		// Ruling R1: the hub sends no zone; agents use their agent.timezone.
 		Timezone: func(uuid.UUID) string { return "" },
+		Log:      h.log,
 	}
 	h.inv = &hub.Inventory{DB: db, Now: d.Now, OnChange: func(ctx context.Context, agentID uuid.UUID) {
 		if err := h.pusher.PushAgent(ctx, agentID); err != nil {

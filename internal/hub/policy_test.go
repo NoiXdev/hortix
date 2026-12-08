@@ -121,6 +121,7 @@ func TestPushOnConnect(t *testing.T) {
 				if err := e.pusher.PolicyAck(ctx, id, want.GetRevision()); err != nil {
 					t.Fatal(err)
 				}
+				e.pusher.rechecks.Wait()
 			}
 			if err := e.pusher.OnConnect(ctx, id); err != nil {
 				t.Fatal(err)
@@ -160,6 +161,7 @@ func TestPushSkipsAckedRevision(t *testing.T) {
 	if err := e.pusher.PolicyAck(ctx, id, rev); err != nil {
 		t.Fatal(err)
 	}
+	e.pusher.rechecks.Wait()
 	if got := e.acked(t, id); got != rev {
 		t.Fatalf("acked = %q, want %q", got, rev)
 	}
@@ -169,13 +171,12 @@ func TestPushSkipsAckedRevision(t *testing.T) {
 	if got := e.reg.count(id); got != 1 {
 		t.Fatalf("push after ack count = %d, want still 1", got)
 	}
-	// A stale ack does not suppress the push of the current revision.
+	// A stale ack does not suppress the push of the current revision: the
+	// ack itself triggers it.
 	if err := e.pusher.PolicyAck(ctx, id, "stale"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.pusher.PushAgent(ctx, id); err != nil {
-		t.Fatal(err)
-	}
+	e.pusher.rechecks.Wait()
 	if got := e.reg.count(id); got != 2 {
 		t.Fatalf("push after stale ack count = %d, want 2", got)
 	}
@@ -243,6 +244,7 @@ func TestPushAllAfterTargetUpdate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	e.pusher.rechecks.Wait()
 	if err := e.pusher.PushAll(ctx); err != nil {
 		t.Fatal(err)
 	}
