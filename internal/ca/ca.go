@@ -59,7 +59,7 @@ const (
 // Store is the slice of the hub store the CA needs.
 type Store interface {
 	Setting(ctx context.Context, key string) ([]byte, bool, error)
-	PutSetting(ctx context.Context, key string, v []byte) error
+	CreateSetting(ctx context.Context, key string, v []byte) (created bool, err error)
 }
 
 // blob is what is sealed into the setting: the root certificate and its
@@ -115,8 +115,23 @@ func (c *CA) Ensure(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("%w: seal CA: %v", ErrCASealed, err)
 		}
-		if err := c.store.PutSetting(ctx, settingKey, out); err != nil {
+		created, err := c.store.CreateSetting(ctx, settingKey, out)
+		if err != nil {
 			return fmt.Errorf("save CA: %w", err)
+		}
+		if !created {
+			// Another process stored a root first: discard ours and adopt
+			// the stored one, never overwrite it.
+			stored, found, err := c.store.Setting(ctx, settingKey)
+			if err != nil {
+				return fmt.Errorf("reload CA: %w", err)
+			}
+			if !found {
+				return fmt.Errorf("%w: stored CA vanished", ErrCASealed)
+			}
+			if b, err = c.open(stored); err != nil {
+				return err
+			}
 		}
 	}
 	return c.adopt(b)

@@ -118,3 +118,21 @@ func (s *Store) PutSetting(ctx context.Context, key string, v []byte) error {
 	}
 	return nil
 }
+
+// CreateSetting stores v under key only if the key is absent. It reports
+// whether it created the row; an existing value is left unchanged.
+func (s *Store) CreateSetting(ctx context.Context, key string, v []byte) (bool, error) {
+	if v == nil {
+		v = []byte{}
+	}
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO NOTHING`, key, v)
+	if err != nil {
+		return false, fmt.Errorf("create setting %q: %w", key, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("create setting %q: rows affected: %w", key, err)
+	}
+	return n == 1, nil
+}

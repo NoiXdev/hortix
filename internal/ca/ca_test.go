@@ -28,9 +28,48 @@ func (s *memStore) Setting(_ context.Context, k string) ([]byte, bool, error) {
 	return v, ok, nil
 }
 
-func (s *memStore) PutSetting(_ context.Context, k string, v []byte) error {
+func (s *memStore) CreateSetting(_ context.Context, k string, v []byte) (bool, error) {
+	if _, ok := s.m[k]; ok {
+		return false, nil
+	}
 	s.m[k] = v
-	return nil
+	return true, nil
+}
+
+// racingStore reports the setting absent once, then lets another "process"
+// store its root before CreateSetting runs.
+type racingStore struct {
+	*memStore
+	winner []byte
+	reads  int
+}
+
+func (s *racingStore) Setting(ctx context.Context, k string) ([]byte, bool, error) {
+	s.reads++
+	if s.reads == 1 {
+		return nil, false, nil
+	}
+	return s.memStore.Setting(ctx, k)
+}
+
+func (s *racingStore) CreateSetting(_ context.Context, k string, _ []byte) (bool, error) {
+	s.m[k] = s.winner
+	return false, nil
+}
+
+func TestEnsureAdoptsRootStoredByRacingProcess(t *testing.T) {
+	now := func() time.Time { return t0 }
+	winnerStore := newMem()
+	winner := newCA(t, winnerStore, now)
+
+	racing := &racingStore{memStore: newMem(), winner: winnerStore.m["ca"]}
+	loser := newCA(t, racing, now)
+	if loser.Pin() != winner.Pin() {
+		t.Fatal("loser kept its own root instead of adopting the stored one")
+	}
+	if string(racing.m["ca"]) != string(winnerStore.m["ca"]) {
+		t.Error("stored root was overwritten")
+	}
 }
 
 var t0 = time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)

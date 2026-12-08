@@ -260,3 +260,27 @@ func TestTxNestedAccess(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateSetting(t *testing.T) {
+	ctx := context.Background()
+	s := openTemp(t)
+	for _, tt := range []struct {
+		name, value string
+		want        bool
+		stored      string
+	}{
+		{"absent is created", "first", true, "first"},
+		{"present is left unchanged", "second", false, "first"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			created, err := s.CreateSetting(ctx, "k", []byte(tt.value))
+			if err != nil || created != tt.want {
+				t.Fatalf("created = %v, err = %v, want %v", created, err, tt.want)
+			}
+			got, ok, err := s.Setting(ctx, "k")
+			if err != nil || !ok || string(got) != tt.stored {
+				t.Errorf("stored = %q, %v, %v, want %q", got, ok, err, tt.stored)
+			}
+		})
+	}
+}
