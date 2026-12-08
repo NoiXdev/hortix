@@ -3,6 +3,9 @@ package agent
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -131,7 +134,7 @@ func (r *recHandler) OnMessage(m *agentpb.HubMessage) error {
 func TestRunStreamSessionAndReconnect(t *testing.T) {
 	sink := newHubSink()
 	reg := hubrpc.NewRegistry()
-	h := newHubWith(t, hubrpc.NewStreamHandler(reg, sink, time.Now))
+	h := newHubWith(t, hubrpc.NewStreamHandler(hubrpc.StreamDeps{Registry: reg, Sink: sink, Now: time.Now, Revoked: func(context.Context, uuid.UUID) (bool, error) { return false, nil }}))
 	id, _ := h.enrolled(t, "alpha")
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -195,5 +198,54 @@ func TestRunStreamSessionAndReconnect(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("RunStream did not return after cancel")
+	}
+}
+
+type syncBuf struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func TestRunStreamLogsWhySessionsEnd(t *testing.T) {
+	buf := &syncBuf{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	n := 0
+	opts := StreamOptions{
+		Log: slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		Sleep: func(context.Context, time.Duration) error {
+			if n++; n == 2 {
+				cancel()
+			}
+			return nil
+		},
+	}
+	_ = RunStream(ctx, func(context.Context) (*grpc.ClientConn, error) { return nil, errors.New("tls: bad certificate") }, nopHandler{}, opts)
+	got := buf.String()
+	if !strings.Contains(got, "level=WARN") || !strings.Contains(got, "tls: bad certificate") {
+		t.Fatalf("no warn line with the cause:\n%s", got)
+	}
+}
+
+func TestRunStreamLogsCancellationAtDebug(t *testing.T) {
+	buf := &syncBuf{}
+	ctx, cancel := context.WithCancel(context.Background())
+	dial := func(ctx context.Context) (*grpc.ClientConn, error) { cancel(); return nil, ctx.Err() }
+	_ = RunStream(ctx, dial, nopHandler{}, StreamOptions{Log: slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug}))})
+	got := buf.String()
+	if strings.Contains(got, "level=WARN") || !strings.Contains(got, "level=DEBUG") {
+		t.Fatalf("cancellation not logged at debug only:\n%s", got)
 	}
 }

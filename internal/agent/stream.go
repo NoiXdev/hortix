@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"math/rand/v2"
 	"sync"
 	"time"
@@ -42,6 +43,8 @@ type StreamOptions struct {
 	Sleep func(ctx context.Context, d time.Duration) error
 	// Jitter returns a value in [0,1); the default is math/rand/v2.
 	Jitter func() float64
+	// Log receives why each session ended; nil discards.
+	Log *slog.Logger
 }
 
 func (o StreamOptions) withDefaults() StreamOptions {
@@ -54,6 +57,9 @@ func (o StreamOptions) withDefaults() StreamOptions {
 	}
 	if o.Sleep == nil {
 		o.Sleep = sleep
+	}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
 	}
 	if o.Jitter == nil {
 		o.Jitter = rand.Float64
@@ -82,10 +88,12 @@ func RunStream(ctx context.Context, dial func(context.Context) (*grpc.ClientConn
 	base := initialBackoff
 	for {
 		start := opts.Now()
-		_ = session(ctx, dial, h, opts) // the reason is not actionable: reconnect
-		if err := ctx.Err(); err != nil {
-			return err
+		err := session(ctx, dial, h, opts)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			opts.Log.LogAttrs(ctx, slog.LevelDebug, "stream session ended", slog.Any("error", err))
+			return ctxErr
 		}
+		opts.Log.LogAttrs(ctx, slog.LevelWarn, "stream session ended", slog.Any("error", err))
 		if opts.Now().Sub(start) > resetAfter {
 			base = initialBackoff
 		}
