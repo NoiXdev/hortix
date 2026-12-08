@@ -55,53 +55,24 @@ func (f *fixture) stamps(t *testing.T) []rowStamp {
 	return rows
 }
 
-func (f *fixture) policy(t *testing.T, id string) Policy {
-	t.Helper()
-	p, err := f.cat.GetPolicy(context.Background(), id)
-	if err != nil {
-		t.Fatalf("get policy %s: %v", id, err)
-	}
-	return p
-}
-
-func (f *fixture) target(t *testing.T, id string) Target {
-	t.Helper()
-	tg, err := f.cat.GetTarget(context.Background(), id)
-	if err != nil {
-		t.Fatalf("get target %s: %v", id, err)
-	}
-	return tg
-}
-
-func (f *fixture) credential(t *testing.T, id string) Credential {
-	t.Helper()
-	cs, err := f.cat.ListCredentials(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range cs {
-		if c.ID == id {
-			return c
-		}
-	}
-	t.Fatalf("credential %s missing", id)
-	return Credential{}
-}
-
 type reconcileStep struct {
 	before   func(t *testing.T, f *fixture)
 	file     config.File
 	warnings []string
+	// warningsFn, when set, replaces warnings (for ids known only at run time).
+	warningsFn func() []string
+}
+
+type reconcileCase struct {
+	name  string
+	steps []reconcileStep
+	check func(t *testing.T, f *fixture)
 }
 
 func TestReconcile(t *testing.T) {
 	ctx := context.Background()
 	var stamps []rowStamp // shared by the "secret" cases, which run sequentially
-	tests := []struct {
-		name  string
-		steps []reconcileStep
-		check func(t *testing.T, f *fixture)
-	}{
+	tests := []reconcileCase{
 		{
 			name:  "first apply",
 			steps: []reconcileStep{{file: baseFile()}},
@@ -346,15 +317,19 @@ func TestReconcile(t *testing.T) {
 			},
 		},
 	}
-	for _, tt := range tests {
+	for _, tt := range append(tests, nameCases()...) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFixture(t)
 			for i, s := range tt.steps {
 				if s.before != nil {
 					s.before(t, f)
 				}
-				if got := f.reconcile(t, s.file); !reflect.DeepEqual(got, s.warnings) {
-					t.Fatalf("step %d warnings = %q, want %q", i, got, s.warnings)
+				want := s.warnings
+				if s.warningsFn != nil {
+					want = s.warningsFn()
+				}
+				if got := f.reconcile(t, s.file); !reflect.DeepEqual(got, want) {
+					t.Fatalf("step %d warnings = %q, want %q", i, got, want)
 				}
 			}
 			tt.check(t, f)
@@ -372,8 +347,11 @@ func TestReconcileInvalid(t *testing.T) {
 	}{
 		{"file fails validation", nil,
 			fileWith(func(f *config.File) { f.Policies[0].Targets = []string{"ghost"} }), `policies[0].targets[0]: unknown target "ghost"`},
-		{"name taken by a ui target", func(t *testing.T, f *fixture) { f.createTarget(t, "Main") },
-			baseFile(), `targets[0].name: "Main" is already used`},
+		{"duplicate names in the file", nil,
+			fileWith(func(f *config.File) {
+				f.Targets = append(f.Targets, config.Target{ID: "b", Name: "Main", Type: "s3",
+					S3: &config.S3{Bucket: "b", AccessKey: "a", SecretKey: "s"}})
+			}), `targets[1].name: duplicate name "Main"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

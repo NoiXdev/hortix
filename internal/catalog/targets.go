@@ -42,21 +42,29 @@ func aadTarget(id, field string) string { return "target:" + id + ":" + field }
 
 // ListTargets returns all targets ordered by name.
 func (c *Catalog) ListTargets(ctx context.Context) ([]Target, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT `+targetColumns+` FROM targets ORDER BY name`)
+	ts, err := listTargets(ctx, c.db)
 	if err != nil {
 		return nil, fmt.Errorf("list targets: %w", err)
+	}
+	return ts, nil
+}
+
+func listTargets(ctx context.Context, q querier) ([]Target, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+targetColumns+` FROM targets ORDER BY name`)
+	if err != nil {
+		return nil, fmt.Errorf("query targets: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []Target
 	for rows.Next() {
 		t, err := scanTarget(rows)
 		if err != nil {
-			return nil, fmt.Errorf("list targets: %w", err)
+			return nil, err
 		}
 		out = append(out, t)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list targets: %w", err)
+		return nil, fmt.Errorf("query targets: %w", err)
 	}
 	return out, nil
 }

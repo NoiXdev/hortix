@@ -163,3 +163,36 @@ func TestErrorTexts(t *testing.T) {
 		}
 	}
 }
+
+func (f *fixture) policy(t *testing.T, id string) Policy {
+	t.Helper()
+	p, err := f.cat.GetPolicy(context.Background(), id)
+	if err != nil {
+		t.Fatalf("get policy %s: %v", id, err)
+	}
+	return p
+}
+
+func (f *fixture) target(t *testing.T, id string) Target {
+	t.Helper()
+	tg, err := f.cat.GetTarget(context.Background(), id)
+	if err != nil {
+		t.Fatalf("get target %s: %v", id, err)
+	}
+	return tg
+}
+
+func (f *fixture) credential(t *testing.T, id string) Credential {
+	t.Helper()
+	cs, err := f.cat.ListCredentials(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cs {
+		if c.ID == id {
+			return c
+		}
+	}
+	t.Fatalf("credential %s missing", id)
+	return Credential{}
+}

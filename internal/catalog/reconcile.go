@@ -17,6 +17,9 @@ import (
 //
 //   - each item is upserted by id; a rename keeps the id and every reference;
 //     an empty name defaults to the id; a UI item with a file id is adopted
+//   - names never collide: managed names are parked during the upserts (see
+//     reconcile_names.go), and a UI item or a kept removed item whose name the
+//     file now uses is renamed "<name> (<id>)" with a warning
 //   - a row whose values (secrets included) equal the file is not touched, so
 //     its updated_at stays stable; only a differing secret is resealed
 //   - the file's default policy becomes the default; without one the current
@@ -46,6 +49,9 @@ type reconciler struct {
 	tx       *sql.Tx
 	now      int64
 	warnings []string
+	// targets and policies are the rows as they were before parking.
+	targets  map[string]Target
+	policies map[string]Policy
 }
 
 func (r *reconciler) warnf(format string, a ...any) {
@@ -54,15 +60,25 @@ func (r *reconciler) warnf(format string, a ...any) {
 
 func (r *reconciler) run(ctx context.Context, f config.File) error {
 	keepT, keepP, keepC := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for i, t := range f.Targets {
+	for _, t := range f.Targets {
 		keepT[t.ID] = true
-		if err := r.target(ctx, fmt.Sprintf("targets[%d]", i), t); err != nil {
+	}
+	for _, p := range f.Policies {
+		keepP[p.ID] = true
+	}
+	for _, cr := range f.Credentials {
+		keepC[cr.ID] = true
+	}
+	if err := r.snapshotAndPark(ctx, keepT, keepP); err != nil {
+		return err
+	}
+	for _, t := range f.Targets {
+		if err := r.target(ctx, t); err != nil {
 			return err
 		}
 	}
-	for i, p := range f.Policies {
-		keepP[p.ID] = true
-		if err := r.policy(ctx, fmt.Sprintf("policies[%d]", i), p); err != nil {
+	for _, p := range f.Policies {
+		if err := r.policy(ctx, p); err != nil {
 			return err
 		}
 	}
@@ -74,22 +90,22 @@ func (r *reconciler) run(ctx context.Context, f config.File) error {
 		}
 	}
 	for _, cr := range f.Credentials {
-		keepC[cr.ID] = true
 		if err := r.credential(ctx, cr); err != nil {
 			return err
 		}
 	}
+	tn, pn := targetNames(), policyNames()
 	// Policies go first: removing one can free the targets it used.
 	for _, rm := range []removal{
 		{"policy", `SELECT id FROM policies WHERE managed = 1 ORDER BY id`,
 			`UPDATE policies SET config_removed = 1, updated_at = ? WHERE id = ? AND config_removed = 0`,
-			`DELETE FROM policies WHERE id = ?`, policyRefs, keepP},
+			`DELETE FROM policies WHERE id = ?`, policyRefs, keepP, &pn, r.policyName},
 		{"target", `SELECT id FROM targets WHERE managed = 1 ORDER BY id`,
 			`UPDATE targets SET config_removed = 1, updated_at = ? WHERE id = ? AND config_removed = 0`,
-			`DELETE FROM targets WHERE id = ?`, targetRefs, keepT},
+			`DELETE FROM targets WHERE id = ?`, targetRefs, keepT, &tn, r.targetName},
 		{"credential", `SELECT id FROM credentials WHERE managed = 1 ORDER BY id`,
 			`UPDATE credentials SET config_removed = 1, updated_at = ? WHERE id = ? AND config_removed = 0`,
-			`DELETE FROM credentials WHERE id = ?`, credentialRefs, keepC},
+			`DELETE FROM credentials WHERE id = ?`, credentialRefs, keepC, nil, nil},
 	} {
 		if err := r.remove(ctx, rm); err != nil {
 			return err
@@ -98,20 +114,21 @@ func (r *reconciler) run(ctx context.Context, f config.File) error {
 	return nil
 }
 
-func (r *reconciler) target(ctx context.Context, path string, ft config.Target) error {
+func (r *reconciler) targetName(id string) string { return r.targets[id].Name }
+func (r *reconciler) policyName(id string) string { return r.policies[id].Name }
+
+func (r *reconciler) target(ctx context.Context, ft config.Target) error {
 	want := Target{ID: ft.ID, Name: config.EffectiveName(ft.Name, ft.ID), Type: ft.Type, S3: S3Settings{
 		Endpoint: ft.S3.Endpoint, Region: ft.S3.Region, Bucket: ft.S3.Bucket, Prefix: ft.S3.Prefix,
 		PathStyle: ft.S3.PathStyle, Insecure: ft.S3.Insecure, AccessKey: ft.S3.AccessKey, SecretKey: ft.S3.SecretKey,
 	}}
-	cur, err := getTarget(ctx, r.tx, ft.ID)
-	if errors.Is(err, ErrNotFound) {
-		if err := nameFree(ctx, r.tx, targetNameTaken, path+".name", want.Name, want.ID); err != nil {
-			return err
-		}
-		return r.c.insertTarget(ctx, r.tx, want, true)
-	}
-	if err != nil {
+	names := targetNames()
+	if err := r.claim(ctx, names, want.Name, want.ID); err != nil {
 		return err
+	}
+	cur, ok := r.targets[ft.ID]
+	if !ok {
+		return r.c.insertTarget(ctx, r.tx, want, true)
 	}
 	if !cur.Managed {
 		r.warnf("target %s is now managed by the configuration file", ft.ID)
@@ -132,27 +149,22 @@ func (r *reconciler) target(ctx context.Context, path string, ft config.Target) 
 	public.S3.AccessKey, public.S3.SecretKey = "", ""
 	same := cur.Name == public.Name && cur.Type == public.Type && cur.S3 == public.S3
 	if same && ak == nil && sk == nil && cur.Managed && !cur.ConfigRemoved {
-		return nil
-	}
-	if err := nameFree(ctx, r.tx, targetNameTaken, path+".name", want.Name, want.ID); err != nil {
-		return err
+		return r.unpark(ctx, names, ft.ID, want.Name)
 	}
 	return updateTarget(ctx, r.tx, want, ak, sk, true, r.now)
 }
 
-func (r *reconciler) policy(ctx context.Context, path string, fp config.Policy) error {
+func (r *reconciler) policy(ctx context.Context, fp config.Policy) error {
 	want := Policy{ID: fp.ID, Name: config.EffectiveName(fp.Name, fp.ID), Schedule: fp.Schedule, TargetIDs: fp.Targets,
 		Retention: retention.Policy{KeepLast: fp.Retention.KeepLast, KeepDaily: fp.Retention.KeepDaily,
 			KeepWeekly: fp.Retention.KeepWeekly, KeepMonthly: fp.Retention.KeepMonthly}}
-	cur, err := getPolicy(ctx, r.tx, fp.ID)
-	if errors.Is(err, ErrNotFound) {
-		if err := nameFree(ctx, r.tx, policyNameTaken, path+".name", want.Name, want.ID); err != nil {
-			return err
-		}
-		return r.c.insertPolicy(ctx, r.tx, want, true)
-	}
-	if err != nil {
+	names := policyNames()
+	if err := r.claim(ctx, names, want.Name, want.ID); err != nil {
 		return err
+	}
+	cur, ok := r.policies[fp.ID]
+	if !ok {
+		return r.c.insertPolicy(ctx, r.tx, want, true)
 	}
 	if !cur.Managed {
 		r.warnf("policy %s is now managed by the configuration file", fp.ID)
@@ -160,10 +172,7 @@ func (r *reconciler) policy(ctx context.Context, path string, fp config.Policy) 
 	same := cur.Name == want.Name && cur.Schedule == want.Schedule && cur.Retention == want.Retention &&
 		slices.Equal(cur.TargetIDs, want.TargetIDs)
 	if same && cur.Managed && !cur.ConfigRemoved {
-		return nil
-	}
-	if err := nameFree(ctx, r.tx, policyNameTaken, path+".name", want.Name, want.ID); err != nil {
-		return err
+		return r.unpark(ctx, names, fp.ID, want.Name)
 	}
 	return updatePolicy(ctx, r.tx, want, true, r.now)
 }
@@ -193,13 +202,16 @@ func (r *reconciler) credential(ctx context.Context, fc config.Credential) error
 	return updateCredential(ctx, r.tx, fc.ID, fc.User, sealed, true, r.now)
 }
 
-// removal describes how managed items of one kind leave the catalog.
+// removal describes how managed items of one kind leave the catalog. names
+// and oldName are nil for kinds without names.
 type removal struct {
 	kind              string
 	listManaged, flag string
 	del               string
 	refs              func(context.Context, querier, string) ([]string, error)
 	keep              map[string]bool
+	names             *nameSQL
+	oldName           func(id string) string
 }
 
 func (r *reconciler) remove(ctx context.Context, rm removal) error {
@@ -225,6 +237,11 @@ func (r *reconciler) remove(ctx context.Context, rm removal) error {
 			return fmt.Errorf("flag removed %s: %w", rm.kind, err)
 		}
 		r.warnf("%s %s removed from config but still used by %s", rm.kind, id, strings.Join(refs, ", "))
+		if rm.names != nil {
+			if err := r.restore(ctx, *rm.names, id, rm.oldName(id)); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
