@@ -78,7 +78,7 @@ func TestReconcile(t *testing.T) {
 			steps: []reconcileStep{{file: baseFile()}},
 			check: func(t *testing.T, f *fixture) {
 				want := Target{ID: "main", Name: "Main", Type: "s3", S3: S3Settings{Endpoint: "minio:9000", Bucket: "backups"},
-					Managed: true, CreatedAt: f.clk.now(), UpdatedAt: f.clk.now()}
+					Managed: true, HasAccessKey: true, HasSecretKey: true, CreatedAt: f.clk.now(), UpdatedAt: f.clk.now()}
 				if got := f.target(t, "main"); got != want {
 					t.Fatalf("target = %+v, want %+v", got, want)
 				}
@@ -93,7 +93,7 @@ func TestReconcile(t *testing.T) {
 				if got := f.policy(t, "nightly"); !reflect.DeepEqual(got, wantP) {
 					t.Fatalf("policy = %+v, want %+v", got, wantP)
 				}
-				if got := f.credential(t, "db"); got != (Credential{ID: "db", User: "root", Managed: true}) {
+				if got := f.credential(t, "db"); got != (Credential{ID: "db", User: "root", Managed: true, HasPassword: true}) {
 					t.Fatalf("credential = %+v", got)
 				}
 				if s := f.secret(t, credentialPassword, "db", "credential:db"); s != "file-pw" {
@@ -262,7 +262,7 @@ func TestReconcile(t *testing.T) {
 				warnings: []string{"credential db is now managed by the configuration file"},
 			}},
 			check: func(t *testing.T, f *fixture) {
-				if got := f.credential(t, "db"); got != (Credential{ID: "db", User: "root", Managed: true}) {
+				if got := f.credential(t, "db"); got != (Credential{ID: "db", User: "root", Managed: true, HasPassword: true}) {
 					t.Fatalf("credential = %+v", got)
 				}
 				if s := f.secret(t, credentialPassword, "db", "credential:db"); s != "file-pw" {

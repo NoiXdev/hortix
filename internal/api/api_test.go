@@ -20,6 +20,7 @@ type routeCase struct {
 // state-changing operation missing here and from nonAdminMutations.
 func adminMutations(s seeded) []routeCase {
 	job := "/api/v1/jobs/" + s.agent.String() + "/" + s.present
+	target, policy := "/api/v1/targets/"+s.target.ID, "/api/v1/policies/"+s.policy.ID
 	return []routeCase{
 		{http.MethodPost, "/api/v1/agents/tokens", "/api/v1/agents/tokens", map[string]any{}},
 		{http.MethodDelete, "/api/v1/agents/{id}", "/api/v1/agents/" + s.agent.String(), nil},
@@ -27,6 +28,18 @@ func adminMutations(s seeded) []routeCase {
 		{http.MethodPost, "/api/v1/jobs/{agent}/{job}/run", job + "/run", nil},
 		{http.MethodPost, "/api/v1/encryption/reveal", "/api/v1/encryption/reveal", nil},
 		{http.MethodPost, "/api/v1/config/reload", "/api/v1/config/reload", nil},
+		{http.MethodPost, "/api/v1/targets", "/api/v1/targets", newTargetBody("t")},
+		{http.MethodPut, "/api/v1/targets/{id}", target, newTargetBody("t")},
+		{http.MethodDelete, "/api/v1/targets/{id}", target, nil},
+		{http.MethodPost, "/api/v1/targets/{id}/duplicate", target + "/duplicate", map[string]any{"name": "c"}},
+		{http.MethodPost, "/api/v1/policies", "/api/v1/policies", newPolicyBody("p", s.target.ID)},
+		{http.MethodPut, "/api/v1/policies/{id}", policy, newPolicyBody("p", s.target.ID)},
+		{http.MethodDelete, "/api/v1/policies/{id}", policy, nil},
+		{http.MethodPost, "/api/v1/policies/{id}/duplicate", policy + "/duplicate", map[string]any{"name": "c"}},
+		{http.MethodPost, "/api/v1/policies/{id}/default", policy + "/default", nil},
+		{http.MethodPost, "/api/v1/credentials", "/api/v1/credentials", map[string]any{"id": "c1", "user": "u", "password": "p"}},
+		{http.MethodPut, "/api/v1/credentials/{id}", "/api/v1/credentials/dbcred", map[string]any{"user": "u"}},
+		{http.MethodDelete, "/api/v1/credentials/{id}", "/api/v1/credentials/dbcred", nil},
 	}
 }
 
@@ -53,6 +66,11 @@ func readRoutes(s seeded) []routeCase {
 		{http.MethodGet, "/api/v1/encryption/recipients", "/api/v1/encryption/recipients", nil},
 		{http.MethodGet, "/api/v1/audit", "/api/v1/audit", nil},
 		{http.MethodGet, "/api/v1/status", "/api/v1/status", nil},
+		{http.MethodGet, "/api/v1/targets", "/api/v1/targets", nil},
+		{http.MethodGet, "/api/v1/targets/{id}", "/api/v1/targets/" + s.target.ID, nil},
+		{http.MethodGet, "/api/v1/policies", "/api/v1/policies", nil},
+		{http.MethodGet, "/api/v1/policies/{id}", "/api/v1/policies/" + s.policy.ID, nil},
+		{http.MethodGet, "/api/v1/credentials", "/api/v1/credentials", nil},
 	}
 }
 

@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/noixdev/hortix/internal/catalog"
 )
 
 // internal logs err and returns a generic 500: internal error texts never
@@ -46,4 +48,34 @@ func redactErrorValues(_ huma.Context, _ string, v any) (any, error) {
 		}
 	}
 	return v, nil
+}
+
+// inUseError is the 409 problem of a delete that other items still block; it
+// extends the problem document with the blocking references.
+type inUseError struct {
+	huma.ErrorModel
+	Refs []string `json:"refs" doc:"What still references the item"`
+}
+
+// catalogErr maps the catalog's error values to problem responses; any other
+// error is returned unchanged, to be logged and answered as a 500. Catalog
+// messages for ErrInvalid never hold secret values.
+func catalogErr(err error) error {
+	var managed catalog.ErrManaged
+	var inUse catalog.ErrInUse
+	switch {
+	case errors.As(err, &managed):
+		return huma.Error409Conflict("managed by config file " + managed.Path)
+	case errors.As(err, &inUse):
+		return &inUseError{
+			ErrorModel: huma.ErrorModel{Status: http.StatusConflict, Title: http.StatusText(http.StatusConflict), Detail: "in use"},
+			Refs:       nonNil(inUse.Refs),
+		}
+	case errors.Is(err, catalog.ErrInvalid):
+		_, msg, _ := strings.Cut(err.Error(), catalog.ErrInvalid.Error()+": ")
+		return huma.Error422UnprocessableEntity(msg)
+	case errors.Is(err, catalog.ErrNotFound):
+		return huma.Error404NotFound("not found")
+	}
+	return err
 }

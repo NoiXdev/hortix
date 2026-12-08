@@ -17,7 +17,10 @@ type Target struct {
 	ID, Name, Type         string
 	S3                     S3Settings
 	Managed, ConfigRemoved bool
-	CreatedAt, UpdatedAt   time.Time
+	// HasAccessKey and HasSecretKey tell that a secret is stored; Get and
+	// List fill them in place of the write-only values.
+	HasAccessKey, HasSecretKey bool
+	CreatedAt, UpdatedAt       time.Time
 }
 
 // S3Settings configures an S3 target. AccessKey and SecretKey are write-only:
@@ -31,7 +34,8 @@ type S3Settings struct {
 
 const (
 	targetColumns = `id, name, type, s3_endpoint, s3_region, s3_bucket, s3_prefix,
-		s3_path_style, s3_insecure, managed, config_removed, created_at, updated_at`
+		s3_path_style, s3_insecure, managed, config_removed, created_at, updated_at,
+		length(access_key_sealed) > 0, length(secret_key_sealed) > 0`
 	targetNameTaken = `SELECT COUNT(*) FROM targets WHERE name = ? AND id <> ?`
 	// keptSecret stands in for an unchanged write-only secret during
 	// validation.
@@ -218,7 +222,8 @@ func scanTarget(s scanner) (Target, error) {
 	var t Target
 	var created, updated int64
 	if err := s.Scan(&t.ID, &t.Name, &t.Type, &t.S3.Endpoint, &t.S3.Region, &t.S3.Bucket, &t.S3.Prefix,
-		&t.S3.PathStyle, &t.S3.Insecure, &t.Managed, &t.ConfigRemoved, &created, &updated); err != nil {
+		&t.S3.PathStyle, &t.S3.Insecure, &t.Managed, &t.ConfigRemoved, &created, &updated,
+		&t.HasAccessKey, &t.HasSecretKey); err != nil {
 		return Target{}, fmt.Errorf("scan target: %w", err)
 	}
 	t.CreatedAt, t.UpdatedAt = fromMillis(created), fromMillis(updated)

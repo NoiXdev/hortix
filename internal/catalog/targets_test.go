@@ -26,6 +26,7 @@ func TestTargetCRUD(t *testing.T) {
 	want := s3Target("offsite")
 	want.ID = created.ID
 	want.S3.AccessKey, want.S3.SecretKey = "", ""
+	want.HasAccessKey, want.HasSecretKey = true, true
 	want.CreatedAt, want.UpdatedAt = f.clk.now(), f.clk.now()
 	if created != want {
 		t.Fatalf("created = %+v, want %+v", created, want)

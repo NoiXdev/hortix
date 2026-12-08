@@ -144,6 +144,9 @@ func (s *server) registerRoutes() {
 	s.jobRoutes()
 	s.runRoutes()
 	s.systemRoutes()
+	s.targetRoutes()
+	s.policyRoutes()
+	s.credentialRoutes()
 }
 
 // route registers one operation under prefix. Every operation states who may
@@ -275,6 +278,13 @@ func (s *server) pushAsync(ctx context.Context, after string, push func(context.
 			s.log.ErrorContext(ctx, "push policy", "after", after, "err", err)
 		}
 	}()
+}
+
+// mutated records the audit row of a committed catalog mutation and pushes
+// the changed policy to every agent. detail must never hold secrets.
+func (s *server) mutated(ctx context.Context, action, object string, detail any) {
+	s.audit(ctx, actor(ctx), action, object, detail)
+	s.pushAsync(ctx, action, s.d.Pusher.PushAll)
 }
 
 // pushAgentAsync pushes the agent's policy after a mutation.

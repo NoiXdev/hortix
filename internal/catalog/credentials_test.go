@@ -15,7 +15,7 @@ func TestCredentialCRUD(t *testing.T) {
 	f := newFixture(t)
 
 	created, err := f.cat.CreateCredential(ctx, "shop-db", "root", "pw-1")
-	if err != nil || created != (Credential{ID: "shop-db", User: "root"}) {
+	if err != nil || created != (Credential{ID: "shop-db", User: "root", HasPassword: true}) {
 		t.Fatalf("create = %+v, %v", created, err)
 	}
 	if got := f.secret(t, credentialPassword, "shop-db", "credential:shop-db"); got != "pw-1" {
@@ -38,7 +38,7 @@ func TestCredentialCRUD(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, err := f.cat.ListCredentials(ctx)
-	want := []Credential{{ID: "app-db", User: "app"}, {ID: "shop-db", User: "admin"}}
+	want := []Credential{{ID: "app-db", User: "app", HasPassword: true}, {ID: "shop-db", User: "admin", HasPassword: true}}
 	if err != nil || !reflect.DeepEqual(list, want) {
 		t.Fatalf("list = %+v, %v; want %+v", list, err, want)
 	}

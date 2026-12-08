@@ -14,9 +14,12 @@ import (
 type Credential struct {
 	ID, User               string
 	Managed, ConfigRemoved bool
+	// HasPassword tells that a password is stored; Get and List fill it in
+	// place of the write-only value.
+	HasPassword bool
 }
 
-const credentialColumns = `id, username, managed, config_removed` //nolint:gosec // column list, not a credential
+const credentialColumns = `id, username, managed, config_removed, length(password_sealed) > 0` //nolint:gosec // column list, not a credential
 
 func aadCredential(id string) string { return "credential:" + id }
 
@@ -58,7 +61,7 @@ func (c *Catalog) CreateCredential(ctx context.Context, id, user, password strin
 	if err != nil {
 		return Credential{}, fmt.Errorf("create credential: %w", err)
 	}
-	return Credential{ID: id, User: user}, nil
+	return Credential{ID: id, User: user, HasPassword: true}, nil
 }
 
 // UpdateCredential replaces the user of a UI-owned credential and, when
@@ -83,7 +86,7 @@ func (c *Catalog) UpdateCredential(ctx context.Context, id, user, password strin
 				return err
 			}
 		}
-		out = Credential{ID: id, User: user}
+		out = Credential{ID: id, User: user, HasPassword: true}
 		return updateCredential(ctx, tx, id, user, sealed, false, millis(c.now()))
 	})
 	if err != nil {
@@ -123,7 +126,7 @@ func (c *Catalog) DeleteCredential(ctx context.Context, id string) error {
 
 func scanCredential(s scanner) (Credential, error) {
 	var cr Credential
-	if err := s.Scan(&cr.ID, &cr.User, &cr.Managed, &cr.ConfigRemoved); err != nil {
+	if err := s.Scan(&cr.ID, &cr.User, &cr.Managed, &cr.ConfigRemoved, &cr.HasPassword); err != nil {
 		return Credential{}, fmt.Errorf("scan credential: %w", err)
 	}
 	return cr, nil
@@ -148,19 +151,8 @@ func sealedPassword(ctx context.Context, q querier, id string) ([]byte, error) {
 // credentialRefs returns "<agent name>/<job>" for each present job with a
 // member that uses the credential.
 func credentialRefs(ctx context.Context, q querier, id string) ([]string, error) {
-	jobs, err := presentJobs(ctx, q, "")
-	if err != nil {
-		return nil, err
-	}
-	var refs []string
-	for _, j := range jobs {
-		for _, m := range j.inv.GetMembers() {
-			if m.GetCredential() == id {
-				refs = append(refs, j.agentName+"/"+j.inv.GetName())
-			}
-		}
-	}
-	return sortedRefs(refs), nil
+	all, err := credentialUsedBy(ctx, q)
+	return all[id], err
 }
 
 func (c *Catalog) insertCredential(ctx context.Context, tx *sql.Tx, id, user, password string, managed bool) error {
