@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"filippo.io/age"
+	"golang.org/x/sys/unix"
 
 	"github.com/noixdev/hortix/internal/archive"
 	"github.com/noixdev/hortix/internal/discovery"
@@ -1058,6 +1059,9 @@ func TestCleansStaleScratchFiles(t *testing.T) {
 		"hortix-spool-111":                              old,                       // stale spool
 		"hortix-spool-222":                              time.Now().Add(time.Hour), // in use (newer than the lock)
 		"notes.txt":                                     old,                       // unrelated
+		"download-111.age":                              old,                       // stale download
+		"download-222.age":                              old,                       // download a restore still holds
+		"download-333.age":                              time.Now().Add(time.Hour), // download newer than the lock
 	}
 	for n, mt := range files {
 		p := filepath.Join(fx.dir, n)
@@ -1068,6 +1072,14 @@ func TestCleansStaleScratchFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	held, err := os.Open(filepath.Join(fx.dir, "download-222.age"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Close() }()
+	if err := unix.Flock(int(held.Fd()), unix.LOCK_SH); err != nil { //nolint:gosec // file descriptors fit in an int
+		t.Fatal(err)
+	}
 	r := fx.runner()
 	var leftAtCheck []string
 	r.freeBytes = func(string) (uint64, error) {
@@ -1077,7 +1089,7 @@ func TestCleansStaleScratchFiles(t *testing.T) {
 	if _, err := r.Run(context.Background(), fx.job()); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	want := []string{"hortix-spool-222", "notes.txt", "shop-20261201T000000Z.tar.zst.age", "shop-old-20261201T000000Z.tar.zst.age.partial"}
+	want := []string{"download-222.age", "download-333.age", "hortix-spool-222", "notes.txt", "shop-20261201T000000Z.tar.zst.age", "shop-old-20261201T000000Z.tar.zst.age.partial"}
 	if !reflect.DeepEqual(leftAtCheck, want) {
 		t.Fatalf("scratch at free-space check = %q, want %q", leftAtCheck, want)
 	}

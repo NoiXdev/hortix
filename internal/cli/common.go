@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"filippo.io/age"
+	"golang.org/x/sys/unix"
 
 	"github.com/noixdev/hortix/internal/backup"
 	"github.com/noixdev/hortix/internal/buildinfo"
@@ -165,11 +166,11 @@ func resolveArchive(ctx context.Context, spec string, targets []target.Target, s
 			}
 			continue
 		}
-		path, derr := download(rc, scratch)
+		path, release, derr := download(rc, scratch)
 		if derr != nil {
 			return "", noop, derr
 		}
-		return path, func() { _ = os.Remove(path) }, nil
+		return path, release, nil
 	}
 	if len(errs) > 0 {
 		return "", noop, fmt.Errorf("fetch archive %q: %w", spec, errors.Join(errs...))
@@ -177,22 +178,32 @@ func resolveArchive(ctx context.Context, spec string, targets []target.Target, s
 	return "", noop, fmt.Errorf("archive %q not found on any target", spec)
 }
 
-func download(rc io.ReadCloser, scratch string) (string, error) {
+// download stores rc in scratch. The file is held with a shared flock until
+// release, which also removes it, so stale cleanup of a concurrent backup
+// (backup.DownloadPrefix) leaves it alone.
+func download(rc io.ReadCloser, scratch string) (path string, release func(), err error) {
 	defer func() { _ = rc.Close() }()
-	f, err := os.CreateTemp(scratch, "download-*.age")
+	f, err := os.CreateTemp(scratch, backup.DownloadPrefix+"*.age")
 	if err != nil {
-		return "", fmt.Errorf("create download file: %w", err)
+		return "", nil, fmt.Errorf("create download file: %w", err)
+	}
+	drop := func() {
+		_ = os.Remove(f.Name())
+		_ = f.Close() // also releases the lock
+	}
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_SH); err != nil { //nolint:gosec // file descriptors fit in an int
+		drop()
+		return "", nil, fmt.Errorf("lock download file: %w", err)
 	}
 	if _, err := io.Copy(f, rc); err != nil {
-		_ = f.Close()
-		_ = os.Remove(f.Name())
-		return "", fmt.Errorf("download archive: %w", err)
+		drop()
+		return "", nil, fmt.Errorf("download archive: %w", err)
 	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(f.Name())
-		return "", fmt.Errorf("download archive: %w", err)
+	if err := f.Sync(); err != nil {
+		drop()
+		return "", nil, fmt.Errorf("download archive: %w", err)
 	}
-	return f.Name(), nil
+	return f.Name(), drop, nil
 }
 
 func formatSize(n int64) string {
