@@ -136,11 +136,11 @@ message RunResult {
 }
 
 message PolicyAck {
-  int64 revision = 1;
+  string revision = 1;
 }
 
 message Policy {
-  int64 revision = 1;
+  string revision = 1;
   bytes payload = 2; // marshalled EffectivePolicy
 }
 
@@ -154,7 +154,7 @@ message ResultAck {
 }
 
 message EffectivePolicy {
-  int64 revision = 1;
+  string revision = 1;
   repeated string recipients = 2;
   string timezone = 3;
   repeated TargetSpec targets = 4;

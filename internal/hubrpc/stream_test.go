@@ -27,7 +27,7 @@ type fakeSink struct {
 	inventory  []*agentpb.Inventory
 	started    []*agentpb.RunStarted
 	results    []*agentpb.RunResult
-	acks       []int64
+	acks       []string
 	fail       string // method name that returns an error
 	failDetail string
 	got        chan string // method name of every dispatched call
@@ -76,7 +76,7 @@ func (f *fakeSink) RunResult(_ context.Context, _ uuid.UUID, m *agentpb.RunResul
 	return f.err("RunResult")
 }
 
-func (f *fakeSink) PolicyAck(_ context.Context, _ uuid.UUID, rev int64) error {
+func (f *fakeSink) PolicyAck(_ context.Context, _ uuid.UUID, rev string) error {
 	f.mu.Lock()
 	f.acks = append(f.acks, rev)
 	f.mu.Unlock()
@@ -287,7 +287,7 @@ func TestStreamDispatchesMessages(t *testing.T) {
 	send(&agentpb.AgentMessage{Body: &agentpb.AgentMessage_Heartbeat{Heartbeat: &agentpb.Heartbeat{Version: "v1"}}})
 	send(&agentpb.AgentMessage{Body: &agentpb.AgentMessage_Inventory{Inventory: &agentpb.Inventory{Jobs: []*agentpb.InventoryJob{{Name: "blog"}}}}})
 	send(&agentpb.AgentMessage{Body: &agentpb.AgentMessage_RunStarted{RunStarted: &agentpb.RunStarted{RunId: "r1", Job: "blog"}}})
-	send(&agentpb.AgentMessage{Body: &agentpb.AgentMessage_PolicyAck{PolicyAck: &agentpb.PolicyAck{Revision: 7}}})
+	send(&agentpb.AgentMessage{Body: &agentpb.AgentMessage_PolicyAck{PolicyAck: &agentpb.PolicyAck{Revision: "rev7"}}})
 	send(&agentpb.AgentMessage{Body: &agentpb.AgentMessage_RunResult{RunResult: &agentpb.RunResult{RunId: "r1", Job: "blog"}}})
 	for _, want := range []string{"Seen", "Inventory", "RunStarted", "PolicyAck", "RunResult"} {
 		select {
@@ -304,7 +304,7 @@ func TestStreamDispatchesMessages(t *testing.T) {
 	if err != nil || ack.GetResultAck().GetRunId() != "r1" {
 		t.Fatalf("ack = %v, %v", ack, err)
 	}
-	if se.sink.seen[0] != "v1" || se.sink.acks[0] != 7 || se.sink.inventory[0].GetJobs()[0].GetName() != "blog" {
+	if se.sink.seen[0] != "v1" || se.sink.acks[0] != "rev7" || se.sink.inventory[0].GetJobs()[0].GetName() != "blog" {
 		t.Errorf("sink saw %v %v %v", se.sink.seen, se.sink.acks, se.sink.inventory)
 	}
 }

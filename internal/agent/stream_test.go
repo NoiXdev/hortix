@@ -104,7 +104,7 @@ func (h *hubSink) Inventory(_ context.Context, _ uuid.UUID, inv *agentpb.Invento
 }
 func (h *hubSink) RunStarted(context.Context, uuid.UUID, *agentpb.RunStarted) error { return nil }
 func (h *hubSink) RunResult(context.Context, uuid.UUID, *agentpb.RunResult) error   { return nil }
-func (h *hubSink) PolicyAck(context.Context, uuid.UUID, int64) error                { return nil }
+func (h *hubSink) PolicyAck(context.Context, uuid.UUID, string) error               { return nil }
 func (h *hubSink) OnConnect(_ context.Context, id uuid.UUID) error {
 	h.connects <- id
 	return nil

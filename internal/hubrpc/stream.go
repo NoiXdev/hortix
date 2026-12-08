@@ -22,7 +22,7 @@ type Sink interface {
 	Inventory(ctx context.Context, agentID uuid.UUID, inv *agentpb.Inventory) error
 	RunStarted(ctx context.Context, agentID uuid.UUID, m *agentpb.RunStarted) error
 	RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RunResult) error
-	PolicyAck(ctx context.Context, agentID uuid.UUID, revision int64) error
+	PolicyAck(ctx context.Context, agentID uuid.UUID, revision string) error
 	// OnConnect runs once the stream is registered, so the sink may Push.
 	OnConnect(ctx context.Context, agentID uuid.UUID) error
 }

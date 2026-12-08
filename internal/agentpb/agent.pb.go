@@ -1172,7 +1172,7 @@ func (x *RunResult) GetError() string {
 
 type PolicyAck struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Revision      int64                  `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	Revision      string                 `protobuf:"bytes,1,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1207,16 +1207,16 @@ func (*PolicyAck) Descriptor() ([]byte, []int) {
 	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *PolicyAck) GetRevision() int64 {
+func (x *PolicyAck) GetRevision() string {
 	if x != nil {
 		return x.Revision
 	}
-	return 0
+	return ""
 }
 
 type Policy struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Revision      int64                  `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	Revision      string                 `protobuf:"bytes,1,opt,name=revision,proto3" json:"revision,omitempty"`
 	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"` // marshalled EffectivePolicy
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1252,11 +1252,11 @@ func (*Policy) Descriptor() ([]byte, []int) {
 	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{15}
 }
 
-func (x *Policy) GetRevision() int64 {
+func (x *Policy) GetRevision() string {
 	if x != nil {
 		return x.Revision
 	}
-	return 0
+	return ""
 }
 
 func (x *Policy) GetPayload() []byte {
@@ -1364,7 +1364,7 @@ func (x *ResultAck) GetRunId() string {
 
 type EffectivePolicy struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
-	Revision        int64                  `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	Revision        string                 `protobuf:"bytes,1,opt,name=revision,proto3" json:"revision,omitempty"`
 	Recipients      []string               `protobuf:"bytes,2,rep,name=recipients,proto3" json:"recipients,omitempty"`
 	Timezone        string                 `protobuf:"bytes,3,opt,name=timezone,proto3" json:"timezone,omitempty"`
 	Targets         []*TargetSpec          `protobuf:"bytes,4,rep,name=targets,proto3" json:"targets,omitempty"`
@@ -1406,11 +1406,11 @@ func (*EffectivePolicy) Descriptor() ([]byte, []int) {
 	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{18}
 }
 
-func (x *EffectivePolicy) GetRevision() int64 {
+func (x *EffectivePolicy) GetRevision() string {
 	if x != nil {
 		return x.Revision
 	}
-	return 0
+	return ""
 }
 
 func (x *EffectivePolicy) GetRecipients() []string {
@@ -1882,9 +1882,9 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\rmanifest_json\x18\r \x01(\fR\fmanifestJson\x12\x14\n" +
 	"\x05error\x18\x0e \x01(\tR\x05error\"'\n" +
 	"\tPolicyAck\x12\x1a\n" +
-	"\brevision\x18\x01 \x01(\x03R\brevision\">\n" +
+	"\brevision\x18\x01 \x01(\tR\brevision\">\n" +
 	"\x06Policy\x12\x1a\n" +
-	"\brevision\x18\x01 \x01(\x03R\brevision\x12\x18\n" +
+	"\brevision\x18\x01 \x01(\tR\brevision\x12\x18\n" +
 	"\apayload\x18\x02 \x01(\fR\apayload\"9\n" +
 	"\x06RunJob\x12\x10\n" +
 	"\x03job\x18\x01 \x01(\tR\x03job\x12\x1d\n" +
@@ -1893,7 +1893,7 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\tResultAck\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\"\xdd\x03\n" +
 	"\x0fEffectivePolicy\x12\x1a\n" +
-	"\brevision\x18\x01 \x01(\x03R\brevision\x12\x1e\n" +
+	"\brevision\x18\x01 \x01(\tR\brevision\x12\x1e\n" +
 	"\n" +
 	"recipients\x18\x02 \x03(\tR\n" +
 	"recipients\x12\x1a\n" +
