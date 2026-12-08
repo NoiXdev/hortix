@@ -635,3 +635,60 @@ func TestQueuedPushesDoNotCancelHealthyStream(t *testing.T) {
 		t.Error("stream no longer registered")
 	}
 }
+
+// TestResultAckTimeoutKeepsStream: a ResultAck that waited out the push
+// timeout behind other sends (the stream itself is healthy) must not end the
+// stream; the result is stored and the agent re-sends it from its outbox.
+func TestResultAckTimeoutKeepsStream(t *testing.T) {
+	se := newStreamEnv(t, newFakeSink())
+	se.reg.pushTimeout = 200 * time.Millisecond
+	s := se.connected(t)
+
+	// Hold the stream's send lock so the ack can only time out while queued.
+	se.reg.mu.Lock()
+	ls := se.reg.streams[se.id][0]
+	se.reg.mu.Unlock()
+	ls.sendMu.Lock()
+	if err := s.Send(&agentpb.AgentMessage{Body: &agentpb.AgentMessage_RunResult{RunResult: &agentpb.RunResult{RunId: "r1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-se.sink.got:
+	case <-time.After(wait):
+		t.Fatal("RunResult not dispatched")
+	}
+	deadline := time.Now().Add(wait)
+	for !strings.Contains(se.log.String(), "level=WARN") {
+		if time.Now().After(deadline) {
+			ls.sendMu.Unlock()
+			t.Fatalf("no warning for the undelivered ack:\n%s", se.log.String())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	ls.sendMu.Unlock()
+
+	// The stream lives on: the next message is dispatched.
+	if err := s.Send(&agentpb.AgentMessage{Body: &agentpb.AgentMessage_Heartbeat{Heartbeat: &agentpb.Heartbeat{Version: "v2"}}}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-se.sink.got:
+		if got != "Seen" {
+			t.Fatalf("dispatched %s, want Seen", got)
+		}
+	case <-time.After(wait):
+		t.Fatalf("stream ended after the ack timed out:\n%s", se.log.String())
+	}
+	if !se.reg.Online(se.id) {
+		t.Error("agent offline after the ack timed out")
+	}
+	logged := se.log.String()
+	for _, want := range []string{"agent_id=" + se.id.String(), "run_id=r1"} {
+		if !strings.Contains(logged, want) {
+			t.Errorf("warning lacks %q:\n%s", want, logged)
+		}
+	}
+	if strings.Contains(logged, "level=ERROR") {
+		t.Errorf("ack timeout logged as an error:\n%s", logged)
+	}
+}

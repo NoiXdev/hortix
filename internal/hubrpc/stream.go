@@ -170,9 +170,23 @@ func (h *streamHandler) dispatch(ctx context.Context, id uuid.UUID, ls *liveStre
 		if err := h.sink.RunResult(ctx, id, b.RunResult); err != nil {
 			return err
 		}
-		return ls.send(&agentpb.HubMessage{Body: &agentpb.HubMessage_ResultAck{ResultAck: &agentpb.ResultAck{RunId: b.RunResult.GetRunId()}}}, h.reg.pushTimeout)
+		return h.ackResult(ctx, id, ls, b.RunResult.GetRunId())
 	case *agentpb.AgentMessage_PolicyAck:
 		return h.sink.PolicyAck(ctx, id, b.PolicyAck.GetRevision())
 	}
 	return nil
+}
+
+// ackResult acknowledges a stored result. An ack that timed out on a stream
+// that is still alive (it only waited behind other sends) does not end the
+// stream: the result is stored, and the agent re-sends it from its outbox on
+// the next connect, which stores nothing new.
+func (h *streamHandler) ackResult(ctx context.Context, id uuid.UUID, ls *liveStream, runID string) error {
+	err := ls.send(&agentpb.HubMessage{Body: &agentpb.HubMessage_ResultAck{ResultAck: &agentpb.ResultAck{RunId: runID}}}, h.reg.pushTimeout)
+	if errors.Is(err, ErrPushTimeout) && ctx.Err() == nil {
+		h.log.LogAttrs(ctx, slog.LevelWarn, "result ack not delivered in time",
+			slog.String("agent_id", id.String()), slog.String("run_id", runID), slog.Any("error", err))
+		return nil
+	}
+	return err
 }
