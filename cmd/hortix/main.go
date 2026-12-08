@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	_ "time/tzdata" // the static image has no /usr/share/zoneinfo; agent.timezone needs it
 
 	"github.com/noixdev/hortix/internal/cli"
 )
