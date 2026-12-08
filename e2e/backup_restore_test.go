@@ -95,13 +95,15 @@ func requireHelperImage(t *testing.T) {
 	}
 }
 
-func startMinio(t *testing.T, ctx context.Context) (endpoint string, client *minio.Client) {
+// startMinio starts MinIO with the bucket created; opts customize the
+// container (for example its network).
+func startMinio(t *testing.T, ctx context.Context, opts ...testcontainers.ContainerCustomizer) (endpoint string, client *minio.Client) {
 	t.Helper()
-	ctr, err := testcontainers.Run(ctx, minioImage,
+	ctr, err := testcontainers.Run(ctx, minioImage, append([]testcontainers.ContainerCustomizer{
 		testcontainers.WithExposedPorts("9000/tcp"),
 		testcontainers.WithEnv(map[string]string{"MINIO_ROOT_USER": minioUser, "MINIO_ROOT_PASSWORD": minioPass}),
-		testcontainers.WithWaitStrategy(wait.ForHTTP("/minio/health/ready").WithPort("9000/tcp").WithStartupTimeout(2*time.Minute)),
-	)
+		testcontainers.WithWaitStrategy(wait.ForHTTP("/minio/health/ready").WithPort("9000/tcp").WithStartupTimeout(2 * time.Minute)),
+	}, opts...)...)
 	testcontainers.CleanupContainer(t, ctr)
 	if err != nil {
 		t.Fatalf("start minio: %v", err)
