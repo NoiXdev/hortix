@@ -15,7 +15,7 @@ func discoverCommand(d Deps) Command {
 		Summary: "list the backup jobs defined by container labels",
 		Run: func(ctx context.Context, args []string, out, errOut io.Writer) error {
 			fs := newFlagSet("discover", errOut, d.Getenv)
-			if _, err := fs.parse(args); err != nil {
+			if err := fs.parseNoArgs(args); err != nil {
 				return helpOrErr(err)
 			}
 			eng, err := d.Engine(ctx)

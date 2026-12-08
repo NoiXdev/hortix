@@ -31,6 +31,8 @@ func (s *stringList) Set(v string) error {
 type flagSet struct {
 	*flag.FlagSet
 	getenv func(string) string
+	// flagOnly names flags that never fall back to the environment.
+	flagOnly map[string]bool
 }
 
 func newFlagSet(name string, errOut io.Writer, getenv func(string) string) *flagSet {
@@ -47,6 +49,26 @@ func (f *flagSet) list(name, usage string) *stringList {
 	l := &stringList{}
 	f.Var(l, name, usage)
 	return l
+}
+
+// noEnv marks flags that must be given explicitly on the command line.
+func (f *flagSet) noEnv(names ...string) {
+	f.flagOnly = map[string]bool{}
+	for _, n := range names {
+		f.flagOnly[n] = true
+	}
+}
+
+// parseNoArgs is parse for commands without positional arguments.
+func (f *flagSet) parseNoArgs(args []string) error {
+	pos, err := f.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) > 0 {
+		return usagef("unexpected argument %q", pos[0])
+	}
+	return nil
 }
 
 // parse parses args (flags may follow positional arguments), then applies
@@ -73,7 +95,7 @@ func (f *flagSet) parse(args []string) ([]string, error) {
 	f.VisitAll(func(fl *flag.Flag) {
 		env := envName(fl.Name)
 		v := f.getenv(env)
-		if given[fl.Name] || v == "" || err != nil {
+		if given[fl.Name] || v == "" || err != nil || f.flagOnly[fl.Name] {
 			return
 		}
 		if l, ok := fl.Value.(*stringList); ok {

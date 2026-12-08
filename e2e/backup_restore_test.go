@@ -252,8 +252,17 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	if len(keys) != 1 {
 		t.Fatalf("archive list shows %v, want one backup", keys)
 	}
-	if out := c.mustRun("archive", "inspect", keys[0], "--identity", identity); !strings.Contains(out, "db-globals") && !strings.Contains(out, "volume") {
-		t.Errorf("inspect output:\n%s", out)
+	inspect := c.mustRun("archive", "inspect", keys[0], "--identity", identity)
+	for _, kind := range []string{"db", "db-globals", "volume"} {
+		found := false
+		for line := range strings.SplitSeq(inspect, "\n") {
+			if f := strings.Fields(line); len(f) > 0 && f[0] == kind {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("inspect output has no %q entry:\n%s", kind, inspect)
+		}
 	}
 
 	// Mutate everything the backup covers.

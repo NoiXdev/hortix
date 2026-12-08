@@ -67,6 +67,8 @@ type harness struct {
 	fake    *targetfake.Target
 	env     map[string]string
 	stdin   string
+	reader  io.Reader // overrides stdin when set
+	ctx     context.Context
 	clock   time.Time
 	data    string
 }
@@ -97,10 +99,18 @@ func newHarness(t *testing.T, withTarget bool, cs ...dockerx.Container) *harness
 
 func (h *harness) run(args ...string) (code int, stdout, stderr string) {
 	h.t.Helper()
+	stdin := h.reader
+	if stdin == nil {
+		stdin = strings.NewReader(h.stdin)
+	}
+	ctx := h.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	d := Deps{
 		Engine:  func(context.Context) (dockerx.Engine, error) { return h.eng, nil },
 		Targets: func(Config) ([]target.Target, error) { return h.targets, nil },
-		Stdin:   strings.NewReader(h.stdin),
+		Stdin:   stdin,
 		Now: func() time.Time {
 			h.clock = h.clock.Add(time.Second)
 			return h.clock
@@ -109,7 +119,7 @@ func (h *harness) run(args ...string) (code int, stdout, stderr string) {
 		Hostname: func() (string, error) { return "host", nil },
 	}
 	var out, errOut bytes.Buffer
-	code = newRegistryWith(d).run(context.Background(), args, &out, &errOut)
+	code = newRegistryWith(d).run(ctx, args, &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 

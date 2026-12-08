@@ -46,14 +46,18 @@ type listedArchive struct {
 func archiveList(ctx context.Context, d Deps, args []string, out, errOut io.Writer) error {
 	fs := newFlagSet("archive list", errOut, d.Getenv)
 	job := fs.String("job", "", "job whose archives to list")
-	if _, err := fs.parse(args); err != nil {
+	if err := fs.parseNoArgs(args); err != nil {
 		return helpOrErr(err)
 	}
 	if *job == "" {
 		return usagef("--job is required")
 	}
-	s, err := openSession(ctx, d, false)
+	s, err := openSession(ctx, d, false, false)
 	if err != nil {
+		return err
+	}
+	if len(s.targets) == 0 {
+		_, err := fmt.Fprintln(out, "no targets configured")
 		return err
 	}
 	var rows []listedArchive
@@ -104,7 +108,7 @@ func archiveInspect(ctx context.Context, d Deps, args []string, out, errOut io.W
 	var targets []target.Target
 	scratch := ""
 	if fi, statErr := os.Stat(pos[0]); statErr != nil || !fi.Mode().IsRegular() {
-		s, err := openSession(ctx, d, false)
+		s, err := openSession(ctx, d, false, false)
 		if err != nil {
 			return err
 		}

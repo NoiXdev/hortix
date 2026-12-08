@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 
@@ -24,7 +25,7 @@ func backupCommand(d Deps) Command {
 			keepWeekly := fs.Int("keep-weekly", 0, "keep one archive per week for N weeks")
 			keepMonthly := fs.Int("keep-monthly", 0, "keep one archive per month for N months")
 			keepLocal := fs.Bool("keep-local", false, "keep the local archive after uploading")
-			if _, err := fs.parse(args); err != nil {
+			if err := fs.parseNoArgs(args); err != nil {
 				return helpOrErr(err)
 			}
 			if (*job == "") == !*all {
@@ -41,7 +42,10 @@ func backupCommand(d Deps) Command {
 			if err != nil {
 				return err
 			}
-			s, err := openSession(ctx, d, true)
+			if err := checkRecipientKinds(rcpts); err != nil {
+				return err
+			}
+			s, err := openSession(ctx, d, true, true)
 			if err != nil {
 				return err
 			}
@@ -55,6 +59,9 @@ func backupCommand(d Deps) Command {
 					return err
 				}
 				jobs = []discovery.Job{j}
+			}
+			if len(jobs) == 0 {
+				return errors.New("no jobs found")
 			}
 			runner, err := s.runner(rcpts)
 			if err != nil {

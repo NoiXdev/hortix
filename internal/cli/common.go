@@ -26,9 +26,9 @@ type session struct {
 }
 
 // openSession loads the configuration and targets; with needEngine it also
-// connects to Docker.
-func openSession(ctx context.Context, d Deps, needEngine bool) (*session, error) {
-	cfg, err := loadConfig(d)
+// connects to Docker, with createAgentID it may create the agent id.
+func openSession(ctx context.Context, d Deps, needEngine, createAgentID bool) (*session, error) {
+	cfg, err := loadConfig(d, createAgentID)
 	if err != nil {
 		return nil, err
 	}
@@ -124,6 +124,24 @@ func identityRecipients(ids []age.Identity) ([]age.Recipient, error) {
 	return out, nil
 }
 
+// checkRecipientKinds rejects a mix of post-quantum and X25519 recipients,
+// which age refuses to encrypt to; failing here is early and understandable.
+func checkRecipientKinds(rs []age.Recipient) error {
+	var pq, classic bool
+	for _, r := range rs {
+		switch r.(type) {
+		case *age.HybridRecipient:
+			pq = true
+		case *age.X25519Recipient:
+			classic = true
+		}
+	}
+	if pq && classic {
+		return errors.New("cannot mix post-quantum (age1pq…) and X25519 recipients; use one kind")
+	}
+	return nil
+}
+
 // resolveArchive returns a local path for spec: an existing file wins,
 // otherwise the key is downloaded from the first target holding it into
 // scratch. cleanup removes a downloaded copy.
@@ -187,5 +205,5 @@ func formatSize(n int64) string {
 		div *= unit
 		exp++
 	}
-	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGT"[exp])
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
 }

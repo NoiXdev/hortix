@@ -16,7 +16,7 @@ func keygenCommand(d Deps) Command {
 		Run: func(_ context.Context, args []string, out, errOut io.Writer) error {
 			fs := newFlagSet("keygen", errOut, d.Getenv)
 			path := fs.String("out", "", "file to write the identity to (mode 0600, must not exist)")
-			if _, err := fs.parse(args); err != nil {
+			if err := fs.parseNoArgs(args); err != nil {
 				return helpOrErr(err)
 			}
 			if *path == "" {
