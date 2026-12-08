@@ -176,6 +176,9 @@ func Describe(p Plan) []string {
 			out = append(out, fmt.Sprintf("will replay roles into %s; existing roles are kept, but passwords of existing roles, including the superuser, may be overwritten", name))
 		default:
 			out = append(out, fmt.Sprintf("will replace contents of %s in %s", destDir(s.Entry), name))
+			if ex := s.Member.Spec.Exclude; len(ex) > 0 {
+				out = append(out, fmt.Sprintf("will keep paths matching %s in %s (excluded from backups)", strings.Join(ex, ", "), destDir(s.Entry)))
+			}
 		}
 	}
 	for _, e := range p.Unmapped {

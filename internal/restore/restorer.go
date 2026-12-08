@@ -210,7 +210,7 @@ func (x *execution) write(ctx context.Context, s Step, content io.Reader) error 
 	res, err := x.eng.RunHelper(ctx, dockerx.HelperSpec{
 		Image:       x.helperImage,
 		VolumesFrom: s.Member.Container.ID,
-		Cmd:         []string{"/usr/local/bin/hortix", "helper", "extract", "--dest", dir, "--clean"},
+		Cmd:         helperCmd(dir, s.Member.Spec.Exclude),
 		Stdin:       content,
 	})
 	if err != nil {
@@ -223,3 +223,15 @@ func (x *execution) write(ctx context.Context, s Step, content io.Reader) error 
 }
 
 func (x *execution) dumper(s Step) dump.Dumper { return x.pre.dumpers[s.Member.ServiceKey] }
+
+// helperCmd is the helper argv restoring dir. The member's hortix.exclude
+// patterns become --keep: those paths are not in the archive, so the helper
+// must leave them alone. The backup applies them to every volume and path of
+// the member; so does the restore.
+func helperCmd(dir string, exclude []string) []string {
+	cmd := []string{"/usr/local/bin/hortix", "helper", "extract", "--dest", dir, "--clean"}
+	for _, p := range exclude {
+		cmd = append(cmd, "--keep", p)
+	}
+	return cmd
+}
