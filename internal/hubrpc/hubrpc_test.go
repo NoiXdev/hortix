@@ -73,7 +73,18 @@ func (s *syncBuf) String() string {
 	return s.b.String()
 }
 
+// swapHandler lets a test replace the stream handler of a running env before
+// the first stream is opened.
+type swapHandler struct{ h atomic.Pointer[StreamHandler] }
+
+func (s *swapHandler) set(h StreamHandler) { s.h.Store(&h) }
+
+func (s *swapHandler) Serve(ctx context.Context, a enroll.Agent, st agentpb.AgentService_AgentStreamServer) error {
+	return (*s.h.Load()).Serve(ctx, a, st)
+}
+
 type env struct {
+	sw  *swapHandler
 	st  *store.Store
 	log *syncBuf
 	ca  *ca.CA
@@ -101,8 +112,10 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	logs := &syncBuf{}
-	e := &env{st: st, log: logs, ca: c, enr: enroll.New(st.DB(), time.Now), rec: &recorder{}, lis: bufconn.Listen(1 << 20), offset: offset}
-	srv := NewServer(Deps{CA: c, Enroll: e.enr, Stream: e.rec, ServerNames: []string{serverName}, Now: time.Now,
+	sw := &swapHandler{}
+	e := &env{sw: sw, st: st, log: logs, ca: c, enr: enroll.New(st.DB(), time.Now), rec: &recorder{}, lis: bufconn.Listen(1 << 20), offset: offset}
+	sw.set(e.rec)
+	srv := NewServer(Deps{CA: c, Enroll: e.enr, Stream: sw, ServerNames: []string{serverName}, Now: time.Now,
 		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
 	go func() { _ = srv.Serve(e.lis) }()
 	t.Cleanup(srv.Stop)

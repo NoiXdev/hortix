@@ -1,0 +1,188 @@
+// Package hub holds the hub's domain services.
+package hub
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/noixdev/hortix/internal/agentpb"
+)
+
+// Inventory stores agent heartbeats and job inventories. Instants are unix
+// milliseconds UTC.
+type Inventory struct {
+	DB  *sql.DB
+	Now func() time.Time
+	// OnChange, if set, runs after an inventory commits that changed the
+	// agent's job set or any job's credential references.
+	OnChange func(ctx context.Context, agentID uuid.UUID)
+}
+
+// Seen records a heartbeat: last_seen_at, and the agent version when given.
+func (i *Inventory) Seen(ctx context.Context, agentID uuid.UUID, version string, at time.Time) error {
+	if _, err := i.DB.ExecContext(ctx,
+		`UPDATE agents SET last_seen_at = ?, version = COALESCE(NULLIF(?, ''), version) WHERE id = ?`,
+		at.UTC().UnixMilli(), version, agentID.String()); err != nil {
+		return fmt.Errorf("update agent last seen: %w", err)
+	}
+	return nil
+}
+
+// Inventory upserts the agent's jobs and orphans. A job missing from inv keeps
+// its row with last_seen frozen. OnChange fires after commit when the job set
+// or a credential reference differs from the previous inventory.
+func (i *Inventory) Inventory(ctx context.Context, agentID uuid.UUID, inv *agentpb.Inventory) error {
+	changed, err := i.store(ctx, agentID, inv)
+	if err != nil {
+		return err
+	}
+	if changed && i.OnChange != nil {
+		i.OnChange(ctx, agentID)
+	}
+	return nil
+}
+
+func (i *Inventory) store(ctx context.Context, agentID uuid.UUID, inv *agentpb.Inventory) (bool, error) {
+	tx, err := i.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin inventory: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	id, now := agentID.String(), i.Now().UTC().UnixMilli()
+
+	old, err := liveSignature(ctx, tx, id)
+	if err != nil {
+		return false, err
+	}
+	for _, j := range inv.GetJobs() {
+		invJSON, probJSON, err := marshalJob(j)
+		if err != nil {
+			return false, err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO jobs (agent_id, name, inventory_json, problems_json, first_seen, last_seen)
+			 VALUES (?, ?, ?, ?, ?, ?)
+			 ON CONFLICT (agent_id, name) DO UPDATE SET
+			   inventory_json = excluded.inventory_json,
+			   problems_json  = excluded.problems_json,
+			   last_seen      = excluded.last_seen`,
+			id, j.GetName(), invJSON, probJSON, now, now); err != nil {
+			return false, fmt.Errorf("upsert job: %w", err)
+		}
+	}
+	orphans, err := marshalProblems(inv.GetOrphans())
+	if err != nil {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO orphans (agent_id, problems_json, updated_at) VALUES (?, ?, ?)
+		 ON CONFLICT (agent_id) DO UPDATE SET problems_json = excluded.problems_json, updated_at = excluded.updated_at`,
+		id, orphans, now); err != nil {
+		return false, fmt.Errorf("upsert orphans: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit inventory: %w", err)
+	}
+	return old != signature(inv.GetJobs()), nil
+}
+
+// liveSignature is the signature of the agent's current job set: the rows
+// refreshed by the latest inventory, i.e. those whose last_seen is the
+// agent's newest. Rows of jobs that disappeared earlier are older and stay
+// out, so they never make an identical inventory look changed.
+func liveSignature(ctx context.Context, tx *sql.Tx, agentID string) (string, error) {
+	rs, err := tx.QueryContext(ctx,
+		`SELECT inventory_json FROM jobs
+		 WHERE agent_id = ? AND last_seen = (SELECT max(last_seen) FROM jobs WHERE agent_id = ?)`,
+		agentID, agentID)
+	if err != nil {
+		return "", fmt.Errorf("read jobs: %w", err)
+	}
+	defer func() { _ = rs.Close() }()
+	var jobs []*agentpb.InventoryJob
+	for rs.Next() {
+		var raw string
+		if err := rs.Scan(&raw); err != nil {
+			return "", fmt.Errorf("scan job: %w", err)
+		}
+		j := &agentpb.InventoryJob{}
+		if err := protojson.Unmarshal([]byte(raw), j); err != nil {
+			return "", fmt.Errorf("decode stored job: %w", err)
+		}
+		jobs = append(jobs, j)
+	}
+	if err := rs.Err(); err != nil {
+		return "", fmt.Errorf("read jobs: %w", err)
+	}
+	return signature(jobs), nil
+}
+
+// signature is a canonical form of a job set: sorted job names, each with its
+// sorted (service, container, credential) member tuples. It is computed from
+// decoded data because protojson output is not byte-stable. A later duplicate
+// of a job name wins, as it does in the table.
+func signature(jobs []*agentpb.InventoryJob) string {
+	byName := map[string][]string{}
+	for _, j := range jobs {
+		tuples := make([]string, 0, len(j.GetMembers()))
+		for _, m := range j.GetMembers() {
+			tuples = append(tuples, strings.Join([]string{m.GetService(), m.GetContainer(), m.GetCredential()}, "\x00"))
+		}
+		sort.Strings(tuples)
+		byName[j.GetName()] = tuples
+	}
+	names := make([]string, 0, len(byName))
+	for n := range byName {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	for _, n := range names {
+		b.WriteString(n)
+		b.WriteString("\x01")
+		b.WriteString(strings.Join(byName[n], "\x02"))
+		b.WriteString("\x03")
+	}
+	return b.String()
+}
+
+func marshalJob(j *agentpb.InventoryJob) (inventory, problems string, err error) {
+	cp := proto.Clone(j).(*agentpb.InventoryJob)
+	cp.Problems = nil
+	b, err := protojson.Marshal(cp)
+	if err != nil {
+		return "", "", fmt.Errorf("marshal job: %w", err)
+	}
+	problems, err = marshalProblems(j.GetProblems())
+	if err != nil {
+		return "", "", err
+	}
+	return string(b), problems, nil
+}
+
+// marshalProblems encodes ps as a JSON array of protojson objects; an empty
+// list is "[]".
+func marshalProblems(ps []*agentpb.Problem) (string, error) {
+	raw := make([]json.RawMessage, 0, len(ps))
+	for _, p := range ps {
+		b, err := protojson.Marshal(p)
+		if err != nil {
+			return "", fmt.Errorf("marshal problem: %w", err)
+		}
+		raw = append(raw, b)
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return "", fmt.Errorf("marshal problems: %w", err)
+	}
+	return string(b), nil
+}
