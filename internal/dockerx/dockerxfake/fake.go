@@ -71,6 +71,43 @@ func (e *Engine) CallLog() []string {
 	return append([]string(nil), e.Calls...)
 }
 
+// ExecLog returns a copy of Execs.
+func (e *Engine) ExecLog() []ExecCall {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]ExecCall(nil), e.Execs...)
+}
+
+// HelperLog returns a copy of Helpers.
+func (e *Engine) HelperLog() []dockerx.HelperSpec {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]dockerx.HelperSpec(nil), e.Helpers...)
+}
+
+// ContainerSnapshot returns a deep copy of Containers.
+func (e *Engine) ContainerSnapshot() []dockerx.Container {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return snapshot(e.Containers)
+}
+
+func snapshot(cs []dockerx.Container) []dockerx.Container {
+	out := make([]dockerx.Container, len(cs))
+	for i, c := range cs {
+		out[i] = c
+		out[i].Env = append([]string(nil), c.Env...)
+		out[i].Mounts = append([]dockerx.Mount(nil), c.Mounts...)
+		if c.Labels != nil {
+			out[i].Labels = make(map[string]string, len(c.Labels))
+			for k, v := range c.Labels {
+				out[i].Labels[k] = v
+			}
+		}
+	}
+	return out
+}
+
 // find returns the index of the container with this ID or name, or -1.
 func (e *Engine) find(idOrName string) int {
 	for i, c := range e.Containers {
@@ -118,7 +155,7 @@ func (e *Engine) ListContainers(context.Context) ([]dockerx.Container, error) {
 	if err := e.Err["list"]; err != nil {
 		return nil, err
 	}
-	return append([]dockerx.Container(nil), e.Containers...), nil
+	return snapshot(e.Containers), nil
 }
 
 // Exec records the call and fails with dockerx.ErrNotRunning on a stopped container.

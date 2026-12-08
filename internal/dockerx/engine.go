@@ -39,7 +39,9 @@ type ExecResult struct {
 }
 
 // HelperSpec describes a throw-away helper container that mounts the volumes
-// of VolumesFrom, has no network and is removed after it exits.
+// of VolumesFrom, has no network and is removed after it exits. The image's
+// entrypoint is cleared, so Cmd is the complete argv (for example
+// ["/usr/local/bin/hortix", "helper", ...]).
 type HelperSpec struct {
 	Image, VolumesFrom string
 	Cmd                []string

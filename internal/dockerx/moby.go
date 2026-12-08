@@ -2,6 +2,7 @@ package dockerx
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -124,21 +125,24 @@ func (m *moby) Exec(ctx context.Context, id string, cmd, env []string, stdin io.
 	stop := context.AfterFunc(ctx, att.Close)
 	defer stop()
 
+	var pump *stdinPump
 	if stdin != nil {
-		go func() {
-			_, _ = io.Copy(att.Conn, stdin)
-			_ = att.CloseWrite()
-		}()
+		pump = startStdinPump(att.Conn, att.CloseWrite, att.Close, stdin)
 	}
 	if stdout == nil {
 		stdout = io.Discard
 	}
 	tail := &tailBuffer{max: stderrTail}
-	if _, err := stdcopy.StdCopy(stdout, tail, att.Reader); err != nil {
+	_, copyErr := stdcopy.StdCopy(stdout, tail, att.Reader)
+	att.Close() // fail pending stdin writes, then join the pump
+	if err := pump.wait(); err != nil {
+		return ExecResult{}, fmt.Errorf("read stdin for exec in %s: %w", id, err)
+	}
+	if copyErr != nil {
 		if ctx.Err() != nil {
 			return ExecResult{}, ctx.Err()
 		}
-		return ExecResult{}, fmt.Errorf("read exec output from %s: %w", id, err)
+		return ExecResult{}, fmt.Errorf("read exec output from %s: %w", id, copyErr)
 	}
 	insp, err := m.cli.ExecInspect(ctx, created.ID, client.ExecInspectOptions{})
 	if err != nil {
@@ -187,10 +191,11 @@ func (m *moby) RunHelper(ctx context.Context, h HelperSpec) (ExecResult, error) 
 	withStdin := h.Stdin != nil
 	created, err := m.cli.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Config: &container.Config{
-			Image: h.Image, Cmd: h.Cmd, AttachStdin: withStdin, OpenStdin: withStdin, StdinOnce: withStdin,
+			Image: h.Image, Entrypoint: []string{}, Cmd: h.Cmd, AttachStdin: withStdin, OpenStdin: withStdin, StdinOnce: withStdin,
 		},
 		HostConfig: &container.HostConfig{
 			VolumesFrom: []string{h.VolumesFrom}, NetworkMode: "none", AutoRemove: false,
+			LogConfig: container.LogConfig{Type: "json-file"},
 		},
 	})
 	if err != nil {
@@ -202,16 +207,15 @@ func (m *moby) RunHelper(ctx context.Context, h HelperSpec) (ExecResult, error) 
 		_, _ = m.cli.ContainerRemove(bg, created.ID, client.ContainerRemoveOptions{Force: true})
 	}()
 
+	var pump *stdinPump
 	if withStdin {
 		att, err := m.cli.ContainerAttach(ctx, created.ID, client.ContainerAttachOptions{Stream: true, Stdin: true})
 		if err != nil {
 			return ExecResult{}, fmt.Errorf("attach helper stdin: %w", err)
 		}
 		defer att.Close()
-		go func() {
-			_, _ = io.Copy(att.Conn, h.Stdin)
-			_ = att.CloseWrite()
-		}()
+		pump = startStdinPump(att.Conn, att.CloseWrite, att.Close, h.Stdin)
+		defer func() { _ = pump.wait() }() // never leave the pump reading after return
 	}
 	if _, err := m.cli.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
 		return ExecResult{}, fmt.Errorf("start helper container: %w", err)
@@ -231,16 +235,75 @@ func (m *moby) RunHelper(ctx context.Context, h HelperSpec) (ExecResult, error) 
 		return ExecResult{}, ctx.Err()
 	}
 
-	logs, err := m.cli.ContainerLogs(ctx, created.ID, client.ContainerLogsOptions{ShowStderr: true})
+	if pump != nil {
+		if err := pump.wait(); err != nil {
+			return ExecResult{}, fmt.Errorf("read stdin for helper: %w", err)
+		}
+	}
+	// A successful run is not failed because its logs cannot be read.
+	return ExecResult{ExitCode: exit, Stderr: m.helperStderr(ctx, created.ID)}, nil
+}
+
+func (m *moby) helperStderr(ctx context.Context, id string) string {
+	logs, err := m.cli.ContainerLogs(ctx, id, client.ContainerLogsOptions{ShowStderr: true})
 	if err != nil {
-		return ExecResult{}, fmt.Errorf("read helper logs: %w", err)
+		return ""
 	}
 	defer func() { _ = logs.Close() }()
 	tail := &tailBuffer{max: stderrTail}
 	if _, err := stdcopy.StdCopy(io.Discard, tail, logs); err != nil {
-		return ExecResult{}, fmt.Errorf("read helper logs: %w", err)
+		return ""
 	}
-	return ExecResult{ExitCode: exit, Stderr: tail.String()}, nil
+	return tail.String()
+}
+
+// stdinPump copies a caller's reader into a hijacked connection. A failing
+// source is reported by wait and the connection is closed instead of being
+// half-closed, so the process cannot mistake a truncated stream for EOF.
+type stdinPump struct {
+	done chan struct{}
+	err  error
+}
+
+// errSource remembers the error of the wrapped reader, separating a failing
+// source from write errors (the process exiting without reading all input).
+type errSource struct {
+	r   io.Reader
+	err error
+}
+
+func (e *errSource) Read(p []byte) (int, error) {
+	n, err := e.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		e.err = err
+	}
+	return n, err
+}
+
+func startStdinPump(dst io.Writer, closeWrite func() error, closeConn func(), src io.Reader) *stdinPump {
+	p := &stdinPump{done: make(chan struct{})}
+	go func() {
+		defer close(p.done)
+		es := &errSource{r: src}
+		_, _ = io.Copy(dst, es)
+		if es.err != nil {
+			p.err = es.err
+			closeConn()
+			return
+		}
+		_ = closeWrite()
+	}()
+	return p
+}
+
+// wait joins the pump and returns the source's read error, if any. It is
+// safe on a nil pump and may be called repeatedly.
+func (p *stdinPump) wait() error {
+	if p == nil {
+		return nil
+	}
+	<-p.done
+	return p.err
 }
 
 // tailBuffer keeps the last max bytes written to it.

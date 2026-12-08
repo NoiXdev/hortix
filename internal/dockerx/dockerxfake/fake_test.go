@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -72,5 +73,29 @@ func TestFakeExecOnStoppedAndInjectedErrors(t *testing.T) {
 	f.EngineInfo.SwarmActive = true
 	if info, _ := f.Info(ctx); !info.SwarmActive {
 		t.Fatal("SwarmActive not returned")
+	}
+}
+
+func TestFakeConcurrentUse(t *testing.T) {
+	ctx := context.Background()
+	f := dockerxfake.New(dockerx.Container{ID: "a1", Name: "app", Running: true, Labels: map[string]string{"k": "v"}})
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = f.Stop(ctx, "app", time.Second)
+			_ = f.Start(ctx, "app")
+			_, _ = f.Exec(ctx, "app", []string{"true"}, nil, nil, io.Discard)
+			_, _ = f.RunHelper(ctx, dockerx.HelperSpec{VolumesFrom: "app"})
+			_ = f.ExecLog()
+			_ = f.HelperLog()
+			_ = f.CallLog()
+			f.ContainerSnapshot()[0].Labels["k"] = "changed" // a copy, must not race
+		}()
+	}
+	wg.Wait()
+	if got := f.ContainerSnapshot()[0].Labels["k"]; got != "v" {
+		t.Fatalf("snapshot aliases internal labels: %q", got)
 	}
 }

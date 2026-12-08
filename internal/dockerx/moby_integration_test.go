@@ -128,6 +128,18 @@ func TestMobyRoundTrip(t *testing.T) {
 	if err != nil || hres.ExitCode != 4 || hres.Stderr != "oops\n" {
 		t.Fatalf("RunHelper stdin = %+v, %v", hres, err)
 	}
+	hres, err = eng.RunHelper(ctx, dockerx.HelperSpec{Image: testImage, VolumesFrom: id, Cmd: []string{"sh", "-c", `test "$(cat /data/b)" = payload`}})
+	if err != nil || hres.ExitCode != 0 {
+		t.Fatalf("payload did not reach /data/b: %+v, %v", hres, err)
+	}
+
+	boom := errors.New("source broke")
+	if _, err := eng.RunHelper(ctx, dockerx.HelperSpec{
+		Image: testImage, VolumesFrom: id, Cmd: []string{"cat"}, Stdin: failingReader("partial", boom),
+	}); !errors.Is(err, boom) {
+		t.Fatalf("RunHelper with failing stdin = %v, want wrapped source error", err)
+	}
+
 	if _, err := eng.RunHelper(ctx, dockerx.HelperSpec{Image: "hortix-no-such-image:0", VolumesFrom: id}); err == nil ||
 		!strings.Contains(err.Error(), "helper image hortix-no-such-image:0 not found locally") {
 		t.Fatalf("missing image error = %v", err)
@@ -135,6 +147,9 @@ func TestMobyRoundTrip(t *testing.T) {
 
 	if err := eng.Start(ctx, id); err != nil {
 		t.Fatalf("Start: %v", err)
+	}
+	if _, err := eng.Exec(ctx, id, []string{"cat"}, nil, failingReader("partial", boom), io.Discard); !errors.Is(err, boom) {
+		t.Fatalf("Exec with failing stdin = %v, want wrapped source error", err)
 	}
 	if err := eng.Start(ctx, id); err != nil {
 		t.Fatalf("Start on running: %v", err)
@@ -181,3 +196,12 @@ func tarHas(t *testing.T, r io.Reader, want string) bool {
 		}
 	}
 }
+
+// failingReader yields data and then fails with err instead of io.EOF.
+func failingReader(data string, err error) io.Reader {
+	return io.MultiReader(strings.NewReader(data), errReader{err})
+}
+
+type errReader struct{ err error }
+
+func (e errReader) Read([]byte) (int, error) { return 0, e.err }
