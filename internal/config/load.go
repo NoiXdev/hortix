@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -109,15 +110,21 @@ func (l *loader) parse(data []byte) (File, []error) {
 		return File{}, l.errs
 	}
 
+	if errs := checkSchema(doc.Content[0], reflect.TypeOf(File{}), ""); len(errs) > 0 {
+		return File{}, errs
+	}
+
 	resolved, err := yaml.Marshal(doc.Content[0])
 	if err != nil {
 		return File{}, []error{errors.New("encode resolved config")}
 	}
+	// Backstop: checkSchema reports the user-facing errors. The decoder's own
+	// text echoes values (truncated), so it is never surfaced.
 	var f File
 	dec := yaml.NewDecoder(bytes.NewReader(resolved))
 	dec.KnownFields(true)
 	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
-		return File{}, []error{fmt.Errorf("parse config: %s", l.scrub(err.Error()))}
+		return File{}, []error{errors.New("parse config: invalid value")}
 	}
 	return f, nil
 }
@@ -192,8 +199,8 @@ func (l *loader) mapping(n *yaml.Node, path string) {
 			continue
 		}
 		kept = append(kept,
-			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: field},
-			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: secret})
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: field, Line: key.Line},
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: secret, Line: key.Line})
 	}
 	n.Content = kept
 }

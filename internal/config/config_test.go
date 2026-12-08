@@ -238,7 +238,21 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name: "unknown key rejected", yaml: "hub:\n  bogus: 1\n",
-			wantErr: []string{"bogus"},
+			wantErr: []string{"hub.bogus: unknown key (line 2)"},
+		},
+		{
+			name: "unknown key reports its original line", env: map[string]string{"X": "v"},
+			yaml:    "# c\nagent:\n  name: ${X}\n  hub_url: u\n\n\n# c\nhub:\n  listen: \":1\"\n  grpc_listen: \":2\"\n  data_dir: /d\n  bogus: 1\n",
+			wantErr: []string{"hub.bogus: unknown key (line 12)"},
+		},
+		{
+			name: "unknown nested key path", yaml: "targets:\n  - id: a\n    s3:\n      nope: 1\n",
+			wantErr: []string{"targets[0].s3.nope: unknown key (line 4)"},
+		},
+		{
+			name: "type mismatch reports path and line", yaml: "agent:\n  name: n\n  discovery_interval: soon\npolicies:\n  - id: p\n    retention: {keep_last: many}\n    default: maybe\n",
+			wantErr: []string{"agent.discovery_interval: must be a duration such as 60s (line 3)",
+				"policies[0].retention.keep_last: must be an integer (line 6)", "policies[0].default: must be true or false (line 7)"},
 		},
 		{
 			name: "notification keys are unknown", yaml: "notifications: {}\n",
@@ -328,8 +342,13 @@ func TestLoadErrorsNeverContainSecrets(t *testing.T) {
 				t.Fatal("want error")
 			}
 			for _, secret := range []string{s3SecretValue, pwValue, secretKeyValue} {
-				if strings.Contains(err.Error(), secret) {
-					t.Errorf("error leaks a secret: %v", err)
+				// No substring of 7 or more characters may survive (yaml.v3
+				// truncates echoed values to a prefix).
+				for i := 0; i+7 <= len(secret); i++ {
+					if strings.Contains(err.Error(), secret[i:i+7]) {
+						t.Errorf("error leaks part of a secret (%q): %v", secret[i:i+7], err)
+						break
+					}
 				}
 			}
 		})
