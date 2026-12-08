@@ -5,12 +5,18 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"filippo.io/age"
 	"github.com/robfig/cron/v3"
 )
 
 const minDiscoveryInterval = 10 * time.Second
+
+// MinPasswordLength is the shortest user password, in characters (runes, not
+// bytes). Validate enforces it for users[].password; the auth package holds
+// every password it stores to the same floor.
+const MinPasswordLength = 10
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
@@ -190,6 +196,9 @@ func (v *validator) users(us []User) {
 			v.errorf(p+".role", "must be admin or viewer")
 		}
 		v.required(p+".password", u.Password)
+		if u.Password != "" && utf8.RuneCountInString(u.Password) < MinPasswordLength {
+			v.errorf(p+".password", "must be at least %d characters", MinPasswordLength)
+		}
 	}
 }
 

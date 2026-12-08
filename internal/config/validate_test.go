@@ -11,7 +11,7 @@ func validFile() File {
 	f.Agent.DiscoveryInterval = 60e9
 	f.Targets = []Target{{ID: "main", Type: "s3", S3: &S3{Bucket: "b", AccessKey: "a", SecretKey: "s"}}}
 	f.Policies = []Policy{{ID: "nightly", Schedule: "0 3 * * *", Targets: []string{"main"}}}
-	f.Users = []User{{Username: "admin", Role: "admin", Password: "p"}}
+	f.Users = []User{{Username: "admin", Role: "admin", Password: "0123456789"}}
 	f.Credentials = []Credential{{ID: "db", User: "u", Password: "p"}}
 	return f
 }
@@ -73,6 +73,9 @@ func TestValidate(t *testing.T) {
 		{"user without name", func(f *File) { f.Users[0].Username = "" }, "users[0].username: required"},
 		{"duplicate user", func(f *File) { f.Users = append(f.Users, f.Users[0]) }, "users[1].username: duplicate"},
 		{"user without password", func(f *File) { f.Users[0].Password = "" }, "users[0].password: required"},
+		{"user password too short", func(f *File) { f.Users[0].Password = "012345678" }, "users[0].password: must be at least 10 characters"},
+		{"user password of ten runes", func(f *File) { f.Users[0].Password = "ääääääääää" }, ""},
+		{"user password of nine runes", func(f *File) { f.Users[0].Password = "äääääääää" }, "users[0].password: must be at least 10 characters"},
 		{"bad credential id", func(f *File) { f.Credentials[0].ID = "X" }, "credentials[0].id: must match"},
 		{"duplicate credential", func(f *File) { f.Credentials = append(f.Credentials, f.Credentials[0]) }, "credentials[1].id: duplicate"},
 		{"bad timezone", func(f *File) { f.Agent.Timezone = "Mars/Base" }, "agent.timezone:"},
