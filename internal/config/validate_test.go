@@ -72,6 +72,12 @@ func TestValidate(t *testing.T) {
 		{"bad role", func(f *File) { f.Users[0].Role = "root" }, `users[0].role: must be admin or viewer`},
 		{"user without name", func(f *File) { f.Users[0].Username = "" }, "users[0].username: required"},
 		{"duplicate user", func(f *File) { f.Users = append(f.Users, f.Users[0]) }, "users[1].username: duplicate"},
+		{"duplicate user in another case", func(f *File) {
+			f.Users = append(f.Users, User{Username: "Admin", Role: "viewer", Password: "0123456789"})
+		}, "users[1].username: duplicate"},
+		{"username with a space", func(f *File) { f.Users[0].Username = "the admin" }, "users[0].username: must be 1-64 characters of"},
+		{"username too long", func(f *File) { f.Users[0].Username = strings.Repeat("a", 65) }, "users[0].username: must be 1-64 characters of"},
+		{"username of allowed characters", func(f *File) { f.Users[0].Username = "ops.admin_1@example-org" }, ""},
 		{"user without password", func(f *File) { f.Users[0].Password = "" }, "users[0].password: required"},
 		{"user password too short", func(f *File) { f.Users[0].Password = "012345678" }, "users[0].password: must be at least 10 characters"},
 		{"user password of ten runes", func(f *File) { f.Users[0].Password = "ääääääääää" }, ""},

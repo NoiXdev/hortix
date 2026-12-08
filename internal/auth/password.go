@@ -9,7 +9,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -43,14 +42,11 @@ var (
 	// ErrPasswordTooShort means the password has fewer than
 	// config.MinPasswordLength characters.
 	ErrPasswordTooShort = fmt.Errorf("password must be at least %d characters", config.MinPasswordLength)
-	// ErrInvalidUsername means the username is not 1-64 characters of
-	// [A-Za-z0-9._@-].
-	ErrInvalidUsername = errors.New("username must be 1-64 characters of A-Z, a-z, 0-9, '.', '_', '@' or '-'")
+	// ErrInvalidUsername means the username breaks config.ValidUsername.
+	ErrInvalidUsername = errors.New("username must be " + config.UsernameRule)
 
 	errHashFormat = errors.New("unsupported password hash format")
 )
-
-var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9._@-]{1,64}$`)
 
 // params are argon2id parameters.
 type params struct {
@@ -135,9 +131,9 @@ func checkPasswordPolicy(pw string) error {
 	return nil
 }
 
-// checkUsername enforces the username pattern.
+// checkUsername enforces the username rule shared with the config file.
 func checkUsername(u string) error {
-	if !usernamePattern.MatchString(u) {
+	if !config.ValidUsername(u) {
 		return ErrInvalidUsername
 	}
 	return nil

@@ -24,7 +24,7 @@ func (h *hubProc) watchSignals(ctx context.Context) {
 				return
 			}
 			if _, err := h.reload(ctx); err != nil {
-				h.log.ErrorContext(ctx, "config reload failed; keeping the previous config", "error", err)
+				h.log.ErrorContext(ctx, "config reload failed", "error", err)
 			}
 		}
 	}
@@ -36,8 +36,18 @@ func (h *hubProc) watchSignals(ctx context.Context) {
 //
 // The error is shown to API callers: a config error (load, validation)
 // comes back verbatim, as it never holds a secret; any other failure is
-// logged and returned as errReloadFailed. On an error the previous config
-// stays current. The warnings are those of the catalog reconcile.
+// logged and returned as errReloadFailed. The warnings are those of the
+// catalog reconcile.
+//
+// What an error leaves behind depends on the step that failed:
+//   - load or validation, or the catalog reconcile (one transaction): nothing
+//     changed, the previous config stays current;
+//   - the user reconcile, which runs after the catalog committed: the
+//     catalog holds the new file's targets, policies and credentials, while
+//     the users and the current config (hub settings) are the previous ones;
+//   - keep_private_key or the policy push: the new config is already
+//     current and applied; only that step failed (agents still get their
+//     policy on the next push or reconnect).
 func (h *hubProc) reload(ctx context.Context) ([]string, error) {
 	h.reloadMu.Lock()
 	defer h.reloadMu.Unlock()

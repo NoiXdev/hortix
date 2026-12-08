@@ -105,9 +105,9 @@ func (s *Service) dummy() (string, error) {
 	return s.dummyHash, s.dummyErr
 }
 
-// CreateUser creates an unmanaged user. The username must be 1-64 characters
-// of [A-Za-z0-9._@-] and unique regardless of case; the password must have at
-// least config.MinPasswordLength characters.
+// CreateUser creates an unmanaged user. The username must pass
+// config.ValidUsername and be unique regardless of case; the password must
+// have at least config.MinPasswordLength characters.
 func (s *Service) CreateUser(ctx context.Context, username, pw string, role Role) (User, error) {
 	hash, err := s.prepareUser(username, pw, role)
 	if err != nil {

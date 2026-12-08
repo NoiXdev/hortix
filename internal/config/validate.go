@@ -18,7 +18,19 @@ const minDiscoveryInterval = 10 * time.Second
 // every password it stores to the same floor.
 const MinPasswordLength = 10
 
-var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+var (
+	idPattern       = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+	usernamePattern = regexp.MustCompile(`^[A-Za-z0-9._@-]{1,64}$`)
+)
+
+// UsernameRule describes the usernames ValidUsername accepts.
+const UsernameRule = "1-64 characters of A-Z, a-z, 0-9, '.', '_', '@' or '-'"
+
+// ValidUsername reports whether u is a valid username (see UsernameRule).
+// Usernames are unique regardless of case. Validate enforces it for
+// users[].username; the auth package holds every username it stores to the
+// same rule.
+func ValidUsername(u string) bool { return usernamePattern.MatchString(u) }
 
 // Validate checks everything that can be checked on a resolved File. The rule
 // that secrets must come from ${VAR} or <field>_file is enforced by Load on the
@@ -185,13 +197,16 @@ func (v *validator) users(us []User) {
 	names := map[string]bool{}
 	for i, u := range us {
 		p := fmt.Sprintf("users[%d]", i)
+		key := strings.ToLower(u.Username)
 		switch {
 		case u.Username == "":
 			v.errorf(p+".username", "required")
-		case names[u.Username]:
-			v.errorf(p+".username", "duplicate username %q", u.Username)
+		case !ValidUsername(u.Username):
+			v.errorf(p+".username", "must be %s", UsernameRule)
+		case names[key]:
+			v.errorf(p+".username", "duplicate username %q (usernames ignore case)", u.Username)
 		}
-		names[u.Username] = true
+		names[key] = true
 		if u.Role != "admin" && u.Role != "viewer" {
 			v.errorf(p+".role", "must be admin or viewer")
 		}
