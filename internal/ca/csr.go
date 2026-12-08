@@ -42,6 +42,13 @@ func checkCSR(csrPEM []byte) (*x509.CertificateRequest, error) {
 	return req, nil
 }
 
+// CheckCSR reports whether csrPEM would be accepted by SignAgentCSR, so
+// callers can refuse a bad request before spending a token on it.
+func CheckCSR(csrPEM []byte) error {
+	_, err := checkCSR(csrPEM)
+	return err
+}
+
 // SignAgentCSR issues an agent certificate for the key in csrPEM. The CSR's
 // subject and SANs are ignored: the CA sets CN "hortix-agent <name>", the URI
 // SAN urn:hortix:agent:<agentID>, 90 days of validity and the client-auth

@@ -1,0 +1,13 @@
+version: v2
+# The module= option makes the plugins compute the output path as the
+# go_package import path relative to the module path, so `cd proto && buf
+# generate` places the files flat in ../internal/agentpb.
+plugins:
+  - local: protoc-gen-go
+    out: ..
+    opt: module=github.com/noixdev/hortix
+  - local: protoc-gen-go-grpc
+    out: ..
+    opt:
+      - module=github.com/noixdev/hortix
+      - require_unimplemented_servers=false

@@ -218,8 +218,35 @@ func (c *CA) leaf(cn string, validity time.Duration, eku x509.ExtKeyUsage) (*x50
 	}, nil
 }
 
-// Pool is the trust pool for client verification.
-func (c *CA) Pool() *x509.CertPool { return c.pool }
+// Pool is the trust pool for client verification. It panics before Ensure:
+// a nil pool would make verification fail open or crash far from the cause.
+func (c *CA) Pool() *x509.CertPool {
+	if c.pool == nil {
+		panic("ca: Pool called before Ensure")
+	}
+	return c.pool
+}
+
+// VerifyClient verifies leaf against the root for client authentication at
+// the injected time and returns the agent id from its SAN. Every failure
+// wraps ErrBadIdentity.
+func (c *CA) VerifyClient(leaf *x509.Certificate) (uuid.UUID, error) {
+	if leaf == nil {
+		return uuid.Nil, fmt.Errorf("%w: no certificate", ErrBadIdentity)
+	}
+	if _, err := leaf.Verify(x509.VerifyOptions{
+		Roots:       c.Pool(),
+		CurrentTime: c.now(),
+		KeyUsages:   []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}); err != nil {
+		return uuid.Nil, fmt.Errorf("%w: verify certificate: %v", ErrBadIdentity, err)
+	}
+	return AgentIDFromCert(leaf)
+}
+
+// SerialHex is the canonical serial string stored in the registry: the
+// certificate serial in lowercase hex.
+func SerialHex(c *x509.Certificate) string { return c.SerialNumber.Text(16) }
 
 // CAPEM is the root certificate as PEM.
 func (c *CA) CAPEM() []byte { return pemCert(c.cert.Raw) }
@@ -230,14 +257,18 @@ func (c *CA) CAPEM() []byte { return pemCert(c.cert.Raw) }
 func (c *CA) Pin() [32]byte { return sha256.Sum256(c.cert.Raw) }
 
 // CheckAgentName reports whether name can go behind the "hortix-agent "
-// common-name prefix: 1-64 characters, no control characters.
+// common-name prefix: 1-64 characters of valid UTF-8, no control or format
+// characters (bidi overrides, zero-width).
 func CheckAgentName(name string) error {
+	if !utf8.ValidString(name) {
+		return fmt.Errorf("%w: agent name must be valid UTF-8", ErrInvalidInput)
+	}
 	if name == "" || utf8.RuneCountInString(name) > maxAgentNameRunes {
 		return fmt.Errorf("%w: agent name must be 1-%d characters", ErrInvalidInput, maxAgentNameRunes)
 	}
 	for _, r := range name {
-		if unicode.IsControl(r) {
-			return fmt.Errorf("%w: agent name must not contain control characters", ErrInvalidInput)
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return fmt.Errorf("%w: agent name must not contain control or format characters", ErrInvalidInput)
 		}
 	}
 	return nil

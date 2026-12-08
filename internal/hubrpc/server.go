@@ -1,0 +1,76 @@
+// Package hubrpc is the hub's gRPC surface for agents: enrollment, renewal
+// and the mTLS-authenticated AgentStream.
+package hubrpc
+
+import (
+	"context"
+	"crypto/tls"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+
+	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/ca"
+	"github.com/noixdev/hortix/internal/enroll"
+)
+
+// maxRecvMsgSize bounds one inbound message (inventories and run results
+// carry manifests).
+const maxRecvMsgSize = 16 << 20
+
+// StreamHandler serves one authenticated agent stream.
+type StreamHandler interface {
+	Serve(ctx context.Context, a enroll.Agent, s agentpb.AgentService_AgentStreamServer) error
+}
+
+// Deps are the collaborators of the server.
+type Deps struct {
+	CA     *ca.CA
+	Enroll *enroll.Service
+	Stream StreamHandler
+	// ServerNames are the DNS names and IPs the server certificate covers.
+	ServerNames []string
+	Now         func() time.Time
+}
+
+type service struct {
+	d Deps
+}
+
+// NewServer builds the gRPC server. The CA's Ensure must have run first:
+// NewServer panics otherwise (the CA's Pool does), so a mis-wired hub never
+// serves with an empty trust pool. The server certificate is fetched per
+// handshake, so rotation needs no restart.
+func NewServer(d Deps) *grpc.Server {
+	s := &service{d: d}
+	tlsCfg := &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		ClientAuth: tls.VerifyClientCertIfGiven,
+		ClientCAs:  d.CA.Pool(),
+		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+			c, err := d.CA.ServerCert(d.ServerNames)
+			if err != nil {
+				return nil, err
+			}
+			return &c, nil
+		},
+	}
+	srv := grpc.NewServer(
+		grpc.Creds(credentials.NewTLS(tlsCfg)),
+		grpc.MaxRecvMsgSize(maxRecvMsgSize),
+		grpc.UnaryInterceptor(s.authUnary),
+		grpc.StreamInterceptor(s.authStream),
+	)
+	agentpb.RegisterAgentServiceServer(srv, s)
+	return srv
+}
+
+// AgentStream hands the authenticated agent and stream to the handler.
+func (s *service) AgentStream(stream agentpb.AgentService_AgentStreamServer) error {
+	a, ok := AgentFrom(stream.Context())
+	if !ok {
+		return errUnauthenticated()
+	}
+	return s.d.Stream.Serve(stream.Context(), a, stream)
+}

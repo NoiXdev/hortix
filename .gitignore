@@ -4,3 +4,4 @@
 brand/tools/node_modules/
 *.age
 /scratch/
+/.bin/

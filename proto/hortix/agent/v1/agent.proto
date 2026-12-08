@@ -1,0 +1,200 @@
+syntax = "proto3";
+
+package hortix.agent.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/noixdev/hortix/internal/agentpb;agentpb";
+
+service AgentService {
+  // Enroll exchanges a one-time enrollment token and a certificate request
+  // for the agent's first client certificate. It is the only method callable
+  // without a client certificate.
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+  // Renew issues a fresh certificate for the calling agent's key. Identity
+  // comes from the client certificate; the previous serial is revoked in the
+  // same transaction.
+  rpc Renew(RenewRequest) returns (EnrollResponse);
+  // AgentStream is the agent's long-lived bidirectional stream.
+  rpc AgentStream(stream AgentMessage) returns (stream HubMessage);
+}
+
+message EnrollRequest {
+  string token = 1;
+  bytes csr_pem = 2; // PEM "CERTIFICATE REQUEST"
+  string name = 3;
+  string version = 4;
+}
+
+message EnrollResponse {
+  bytes cert_pem = 1;
+  bytes ca_pem = 2;
+  string agent_id = 3;
+}
+
+message RenewRequest {
+  bytes csr_pem = 1;
+}
+
+message AgentMessage {
+  oneof body {
+    Heartbeat heartbeat = 1;
+    Inventory inventory = 2;
+    RunStarted run_started = 3;
+    RunResult run_result = 4;
+    PolicyAck policy_ack = 5;
+  }
+}
+
+message HubMessage {
+  oneof body {
+    Policy policy = 1;
+    RunJob run_job = 2;
+    ResultAck result_ack = 3;
+  }
+}
+
+message Heartbeat {
+  string version = 1;
+  google.protobuf.Timestamp sent_at = 2;
+}
+
+message Inventory {
+  repeated InventoryJob jobs = 1;
+  repeated Problem orphans = 2;
+}
+
+message InventoryJob {
+  string name = 1;
+  repeated InventoryMember members = 2;
+  repeated Problem problems = 3;
+}
+
+message InventoryMember {
+  string service = 1;
+  string container = 2;
+  repeated string what = 3;
+  string credential = 4; // hortix.db.credential value, "" if none
+}
+
+message Problem {
+  string container = 1;
+  string label = 2;
+  string message = 3;
+}
+
+enum Trigger {
+  TRIGGER_UNSPECIFIED = 0;
+  TRIGGER_SCHEDULE = 1;
+  TRIGGER_MANUAL = 2;
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_OK = 1;
+  STATUS_FAILED = 2;
+  STATUS_PARTIAL = 3;
+  STATUS_SKIPPED_BUSY = 4;
+}
+
+message RunStarted {
+  string run_id = 1;
+  string job = 2;
+  Trigger trigger = 3;
+  google.protobuf.Timestamp started_at = 4;
+}
+
+message Step {
+  string name = 1;
+  bool ok = 2;
+  string message = 3;
+  int64 duration_ms = 4;
+}
+
+message TargetOutcome {
+  string target_id = 1;
+  bool uploaded = 2;
+  int32 deleted_count = 3;
+  string error = 4;
+}
+
+message RunResult {
+  string run_id = 1;
+  string job = 2;
+  Trigger trigger = 3;
+  Status status = 4;
+  google.protobuf.Timestamp started_at = 5;
+  google.protobuf.Timestamp finished_at = 6;
+  string archive_name = 7;
+  int64 size_bytes = 8;
+  repeated Step steps = 9;
+  repeated TargetOutcome targets = 10;
+  repeated string warnings = 11;
+  repeated Problem problems = 12;
+  bytes manifest_json = 13;
+  string error = 14;
+}
+
+message PolicyAck {
+  int64 revision = 1;
+}
+
+message Policy {
+  int64 revision = 1;
+  bytes payload = 2; // marshalled EffectivePolicy
+}
+
+message RunJob {
+  string job = 1;
+  string request_id = 2;
+}
+
+message ResultAck {
+  string run_id = 1;
+}
+
+message EffectivePolicy {
+  int64 revision = 1;
+  repeated string recipients = 2;
+  string timezone = 3;
+  repeated TargetSpec targets = 4;
+  repeated PolicySpec policies = 5;
+  string default_policy_id = 6;
+  map<string, string> assignments = 7; // job -> policy id
+  repeated CredentialSpec credentials = 8;
+}
+
+message TargetSpec {
+  string id = 1;
+  string name = 2;
+  string type = 3;
+  S3Spec s3 = 4;
+}
+
+message S3Spec {
+  string endpoint = 1;
+  string region = 2;
+  string bucket = 3;
+  string prefix = 4;
+  string access_key = 5;
+  string secret_key = 6;
+  bool path_style = 7;
+  bool insecure = 8;
+}
+
+message PolicySpec {
+  string id = 1;
+  string name = 2;
+  string schedule = 3;
+  repeated string target_ids = 4;
+  int32 keep_last = 5;
+  int32 keep_daily = 6;
+  int32 keep_weekly = 7;
+  int32 keep_monthly = 8;
+}
+
+message CredentialSpec {
+  string id = 1;
+  string user = 2;
+  string password = 3;
+}

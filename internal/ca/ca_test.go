@@ -11,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"math/big"
 	"strings"
 	"testing"
 	"time"
@@ -156,6 +157,9 @@ func TestSignAgentCSR(t *testing.T) {
 		{"empty name", csrFor(t, p256), "", true},
 		{"long name", csrFor(t, p256), strings.Repeat("a", 65), true},
 		{"control char name", csrFor(t, p256), "a\nb", true},
+		{"invalid utf8 name", csrFor(t, p256), "a\xffb", true},
+		{"bidi override name", csrFor(t, p256), "a\u202eb", true},
+		{"zero-width name", csrFor(t, p256), "a\u200bb", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -252,4 +256,78 @@ func TestServerCert(t *testing.T) {
 		}
 		prev = got.Leaf.SerialNumber
 	}
+}
+
+func TestVerifyClient(t *testing.T) {
+	cur := t0
+	c := newCA(t, newMem(), func() time.Time { return cur })
+	other := newCA(t, newMem(), func() time.Time { return cur })
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	id := uuid.New()
+	_, leaf, err := c.SignAgentCSR(csrFor(t, key), id, "web-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, foreign, err := other.SignAgentCSR(csrFor(t, key), id, "web-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := c.ServerCert([]string{"hub.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name string
+		cert *x509.Certificate
+		at   time.Duration
+		ok   bool
+	}{
+		{"valid", leaf, 0, true},
+		{"expired", leaf, 91 * 24 * time.Hour, false},
+		{"foreign CA", foreign, 0, false},
+		{"server cert", srv.Leaf, 0, false},
+		{"no agent SAN", &x509.Certificate{}, 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cur = t0.Add(tt.at)
+			got, err := c.VerifyClient(tt.cert)
+			if tt.ok {
+				if err != nil || got != id {
+					t.Fatalf("VerifyClient = %v, %v", got, err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrBadIdentity) {
+				t.Fatalf("err = %v, want ErrBadIdentity", err)
+			}
+		})
+	}
+}
+
+func TestSerialHex(t *testing.T) {
+	cert := &x509.Certificate{SerialNumber: big.NewInt(0xABCDEF)}
+	if got := SerialHex(cert); got != "abcdef" {
+		t.Errorf("SerialHex = %q", got)
+	}
+}
+
+func TestCheckCSR(t *testing.T) {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err := CheckCSR(csrFor(t, key)); err != nil {
+		t.Errorf("valid CSR: %v", err)
+	}
+	if err := CheckCSR([]byte("nope")); !errors.Is(err, ErrBadCSR) {
+		t.Errorf("garbage: %v", err)
+	}
+}
+
+func TestPoolPanicsBeforeEnsure(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("Pool before Ensure must panic")
+		}
+	}()
+	New(newMem(), secretbox.New([32]byte{1}), func() time.Time { return t0 }).Pool()
 }
