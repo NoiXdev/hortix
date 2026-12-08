@@ -484,3 +484,92 @@ func TestSendAfterCloseIsOffline(t *testing.T) {
 		t.Error("closed stream still sent")
 	}
 }
+
+// doneHandler reports how Serve ended.
+type doneHandler struct {
+	inner StreamHandler
+	done  chan error
+}
+
+func (d doneHandler) Serve(ctx context.Context, a enroll.Agent, s agentpb.AgentService_AgentStreamServer) error {
+	err := d.inner.Serve(ctx, a, s)
+	d.done <- err
+	return err
+}
+
+// fillWindow pushes 1 MiB policies to an agent that never reads until one
+// Push blocks, and returns a channel with that Push's result.
+func fillWindow(t *testing.T, se *streamEnv) <-chan error {
+	t.Helper()
+	payload := make([]byte, 1<<20)
+	blocked := make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		for {
+			ch := make(chan error, 1)
+			go func() {
+				ch <- se.reg.Push(se.id, &agentpb.HubMessage{Body: &agentpb.HubMessage_Policy{Policy: &agentpb.Policy{Payload: payload}}})
+			}()
+			select {
+			case err := <-ch:
+				if err != nil {
+					result <- err
+					close(blocked)
+					return
+				}
+			case <-time.After(500 * time.Millisecond):
+				close(blocked)
+				result <- <-ch
+				return
+			}
+		}
+	}()
+	select {
+	case <-blocked:
+	case <-time.After(20 * time.Second):
+		t.Fatal("no Push ever blocked")
+	}
+	return result
+}
+
+func TestCutEndsStreamWithBlockedPush(t *testing.T) {
+	se := newStreamEnv(t, newFakeSink())
+	dh := doneHandler{inner: se.handler, done: make(chan error, 1)}
+	se.sw.set(dh)
+	_ = se.connected(t) // never Recv
+	fillWindow(t, se)
+	se.reg.Cut(se.id)
+	select {
+	case err := <-dh.done:
+		if status.Code(err) != codes.Unauthenticated {
+			t.Fatalf("Serve returned %v, want Unauthenticated", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve did not return within 5s of Cut: stuck behind a blocked Send")
+	}
+}
+
+func TestPushTimesOutOnStuckAgent(t *testing.T) {
+	se := newStreamEnv(t, newFakeSink())
+	se.reg.pushTimeout = 300 * time.Millisecond
+	dh := doneHandler{inner: se.handler, done: make(chan error, 1)}
+	se.sw.set(dh)
+	_ = se.connected(t) // never Recv
+	result := fillWindow(t, se)
+	select {
+	case err := <-result:
+		if !errors.Is(err, ErrAgentOffline) {
+			t.Fatalf("blocked Push = %v, want ErrAgentOffline", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Push did not time out")
+	}
+	select {
+	case err := <-dh.done:
+		if status.Code(err) != codes.ResourceExhausted || status.Convert(err).Message() != "agent not reading" {
+			t.Fatalf("Serve returned %v, want ResourceExhausted \"agent not reading\"", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve did not end after the Push timeout")
+	}
+}

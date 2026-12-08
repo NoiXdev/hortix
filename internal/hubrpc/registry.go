@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
@@ -17,12 +19,17 @@ import (
 // reconnects before the hub noticed the old connection die briefly has two.
 const maxStreamsPerAgent = 2
 
+// pushTimeout bounds one Push: an agent that stops reading fills its HTTP/2
+// window and would block the send forever.
+const pushTimeout = 10 * time.Second
+
 // ErrAgentOffline means the agent has no live stream.
 var ErrAgentOffline = errors.New("agent offline")
 
 var (
 	errSuperseded = status.Error(codes.ResourceExhausted, "superseded by a newer stream")
 	errRevoked    = status.Error(codes.Unauthenticated, "agent revoked")
+	errNotReading = status.Error(codes.ResourceExhausted, "agent not reading")
 )
 
 // liveStream is one registered agent stream. gRPC's ServerStream.Send is not
@@ -31,37 +38,40 @@ type liveStream struct {
 	srv    agentpb.AgentService_AgentStreamServer
 	cancel context.CancelCauseFunc
 	sendMu sync.Mutex
-	closed bool // guarded by sendMu: set once Serve is returning
+	closed atomic.Bool // set once Serve is returning
 }
 
 // send serialises hub-to-agent sends. Once the stream is closed it returns
 // ErrAgentOffline without touching the transport.
 func (l *liveStream) send(m *agentpb.HubMessage) error {
+	if l.closed.Load() {
+		return ErrAgentOffline
+	}
 	l.sendMu.Lock()
 	defer l.sendMu.Unlock()
-	if l.closed {
+	if l.closed.Load() {
 		return ErrAgentOffline
 	}
 	return l.srv.Send(m)
 }
 
-// close makes every later send fail. Serve calls it before returning, so no
-// send races with the handler's return; it waits for a send in flight.
-func (l *liveStream) close() {
-	l.sendMu.Lock()
-	defer l.sendMu.Unlock()
-	l.closed = true
-}
+// close makes every later send fail. It never waits for a send in flight: a
+// send blocked on a stuck agent is only released by the transport context,
+// which gRPC cancels once Serve returns.
+func (l *liveStream) close() { l.closed.Store(true) }
 
 // Registry tracks the live streams of agents: at most two per agent, oldest
 // first.
 type Registry struct {
-	mu      sync.Mutex
-	streams map[uuid.UUID][]*liveStream
+	mu          sync.Mutex
+	streams     map[uuid.UUID][]*liveStream
+	pushTimeout time.Duration // bounds one Push; tests shorten it
 }
 
 // NewRegistry returns an empty registry.
-func NewRegistry() *Registry { return &Registry{streams: map[uuid.UUID][]*liveStream{}} }
+func NewRegistry() *Registry {
+	return &Registry{streams: map[uuid.UUID][]*liveStream{}, pushTimeout: pushTimeout}
+}
 
 // register adds a stream for the agent and returns it with a context that is
 // cancelled (with a status error as cause) when the stream is superseded or
@@ -113,13 +123,24 @@ func (r *Registry) Push(agentID uuid.UUID, m *agentpb.HubMessage) error {
 	}
 	newest := live[len(live)-1]
 	r.mu.Unlock()
-	if err := newest.send(m); err != nil {
-		if errors.Is(err, ErrAgentOffline) {
+	// The send runs on its own goroutine so a stuck agent cannot hold the
+	// caller (Task 10 pushes agent by agent). On timeout the stream is
+	// cancelled; Serve then returns and the transport context releases the
+	// blocked Send, so the goroutine does not outlive the stream.
+	res := make(chan error, 1)
+	go func() { res <- newest.send(m) }()
+	timer := time.NewTimer(r.pushTimeout)
+	defer timer.Stop()
+	select {
+	case err := <-res:
+		if err == nil || errors.Is(err, ErrAgentOffline) {
 			return err
 		}
 		return fmt.Errorf("push to agent: %w", err)
+	case <-timer.C:
+		newest.cancel(errNotReading)
+		return ErrAgentOffline
 	}
-	return nil
 }
 
 // Online reports whether the agent has at least one live stream.
