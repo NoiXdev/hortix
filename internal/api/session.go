@@ -1,0 +1,193 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/noixdev/hortix/internal/auth"
+)
+
+// sessionMaxAge is the session cookie's Max-Age; the server slides the
+// session itself (auth.Service.Session).
+const sessionMaxAge = 12 * time.Hour
+
+type setupStatusOutput struct {
+	Body struct {
+		Needed bool `json:"needed" doc:"No user exists yet, so the first admin must be created"`
+	}
+}
+
+type setupInput struct {
+	Body struct {
+		Token    string `json:"token" doc:"The setup token the hub logged at start"`
+		Username string `json:"username" maxLength:"64"`
+		Password string `json:"password" maxLength:"1024"`
+	}
+}
+
+type loginInput struct {
+	Body struct {
+		Username string `json:"username" maxLength:"64"`
+		Password string `json:"password" maxLength:"1024"`
+	}
+	secure bool
+}
+
+// Resolve records whether the request came over TLS, for the cookie.
+func (in *loginInput) Resolve(ctx huma.Context) []error {
+	in.secure = ctx.TLS() != nil
+	return nil
+}
+
+// sessionView is the signed-in user.
+type sessionView struct {
+	Username string `json:"username"`
+	Role     string `json:"role" enum:"admin,viewer"`
+}
+
+type sessionOutput struct {
+	SetCookie http.Cookie `header:"Set-Cookie"`
+	Body      sessionView
+}
+
+type getSessionOutput struct {
+	Body sessionView
+}
+
+type logoutInput struct {
+	Session string `cookie:"hortix_session"`
+	secure  bool
+}
+
+// Resolve records whether the request came over TLS, for the cookie.
+func (in *logoutInput) Resolve(ctx huma.Context) []error {
+	in.secure = ctx.TLS() != nil
+	return nil
+}
+
+type logoutOutput struct {
+	SetCookie http.Cookie `header:"Set-Cookie"`
+}
+
+func (s *server) sessionRoutes() {
+	route(s, public, huma.Operation{
+		OperationID: "get-setup-status", Method: http.MethodGet, Path: "/setup/status",
+		Summary: "Whether the first admin must still be created",
+	}, s.setupStatus)
+	route(s, public, huma.Operation{
+		OperationID: "complete-setup", Method: http.MethodPost, Path: "/setup", DefaultStatus: http.StatusNoContent,
+		Summary: "Create the first admin with the setup token",
+	}, s.completeSetupOp)
+	route(s, public, huma.Operation{
+		OperationID: "login", Method: http.MethodPost, Path: "/session",
+		Summary: "Sign in; sets the session cookie",
+	}, s.loginOp)
+	route(s, viewer, huma.Operation{
+		OperationID: "get-session", Method: http.MethodGet, Path: "/session",
+		Summary: "The signed-in user",
+	}, s.getSession)
+	route(s, viewer, huma.Operation{
+		OperationID: "logout", Method: http.MethodDelete, Path: "/session", DefaultStatus: http.StatusNoContent,
+		Summary: "Sign out; expires the session cookie",
+	}, s.logoutOp)
+}
+
+func (s *server) setupStatus(ctx context.Context, _ *struct{}) (*setupStatusOutput, error) {
+	needed, err := s.d.Setup.NeedsSetup(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &setupStatusOutput{}
+	out.Body.Needed = needed
+	return out, nil
+}
+
+func (s *server) completeSetupOp(ctx context.Context, in *setupInput) (*struct{}, error) {
+	release, err := s.acquireHashSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	err = s.completeSetup(ctx, in.Body.Token, in.Body.Username, in.Body.Password)
+	release()
+	switch {
+	case errors.Is(err, auth.ErrBadSetupToken):
+		return nil, huma.Error403Forbidden("invalid setup token")
+	case errors.Is(err, auth.ErrSetupDone):
+		return nil, huma.Error409Conflict("setup already completed")
+	case errors.Is(err, auth.ErrInvalidUsername):
+		return nil, huma.Error422UnprocessableEntity(auth.ErrInvalidUsername.Error())
+	case errors.Is(err, auth.ErrPasswordTooShort):
+		return nil, huma.Error422UnprocessableEntity(auth.ErrPasswordTooShort.Error())
+	case err != nil:
+		return nil, err
+	}
+	s.audit(ctx, "system", "setup.complete", in.Body.Username, nil)
+	return nil, nil
+}
+
+func (s *server) loginOp(ctx context.Context, in *loginInput) (*sessionOutput, error) {
+	release, err := s.acquireHashSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	token, u, err := s.login(ctx, in.Body.Username, in.Body.Password)
+	release()
+	if errors.Is(err, auth.ErrBadCredentials) {
+		s.audit(ctx, "anonymous", "session.login_failed", in.Body.Username, nil)
+		return nil, huma.Error401Unauthorized("invalid username or password")
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.audit(ctx, u.Username, "session.login", u.Username, nil)
+	out := &sessionOutput{SetCookie: s.sessionCookie(token, int(sessionMaxAge.Seconds()), in.secure)}
+	out.Body = sessionView{Username: u.Username, Role: string(u.Role)}
+	return out, nil
+}
+
+func (s *server) getSession(ctx context.Context, _ *struct{}) (*getSessionOutput, error) {
+	u, _ := auth.UserFrom(ctx)
+	return &getSessionOutput{Body: sessionView{Username: u.Username, Role: string(u.Role)}}, nil
+}
+
+func (s *server) logoutOp(ctx context.Context, in *logoutInput) (*logoutOutput, error) {
+	if err := s.d.Auth.Logout(ctx, in.Session); err != nil {
+		return nil, err
+	}
+	who := actor(ctx)
+	s.audit(ctx, who, "session.logout", who, nil)
+	return &logoutOutput{SetCookie: s.sessionCookie("", -1, in.secure)}, nil
+}
+
+// sessionCookie returns the session cookie; maxAge < 0 expires it. It is
+// Secure on TLS requests and when the public URL is https.
+func (s *server) sessionCookie(token string, maxAge int, tls bool) http.Cookie {
+	// Secure is conditional on purpose: a hub served over plain http (behind
+	// no TLS proxy) must still be able to sign in.
+	return http.Cookie{ //nolint:gosec // G124: HttpOnly and SameSite are set; Secure follows the transport
+		Name: auth.SessionCookie, Value: token, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Secure: tls || strings.HasPrefix(s.d.PublicURL, "https://"),
+	}
+}
+
+// acquireHashSlot waits up to slotWait for one of the password-hash slots,
+// which bound the memory argon2 uses. It returns the release function, or a
+// 429 with Retry-After when no slot frees up in time.
+func (s *server) acquireHashSlot(ctx context.Context) (func(), error) {
+	t := time.NewTimer(s.slotWait)
+	defer t.Stop()
+	select {
+	case s.hashSlots <- struct{}{}:
+		return func() { <-s.hashSlots }, nil
+	case <-t.C:
+		return nil, tooBusy()
+	case <-ctx.Done():
+		return nil, tooBusy()
+	}
+}

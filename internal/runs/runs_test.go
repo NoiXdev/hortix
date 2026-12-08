@@ -182,6 +182,9 @@ func TestListFilters(t *testing.T) {
 		{"one job of every agent", Filter{Job: "blog"}, []string{tieLow, tieHigh, other, older}},
 		{"agent and job", Filter{AgentID: &b, Job: "blog"}, []string{other}},
 		{"before is exclusive", Filter{Before: t0}, []string{other, older}},
+		{"cursor resumes inside a tie", Filter{Before: t0, BeforeID: uuid.MustParse(tieLow)}, []string{tieHigh, other, older}},
+		{"cursor after the last tie", Filter{Before: t0, BeforeID: uuid.MustParse(tieHigh)}, []string{other, older}},
+		{"cursor without tie", Filter{Before: t0.Add(time.Hour), BeforeID: uuid.MustParse(shop)}, []string{tieLow, tieHigh, other, older}},
 		{"limit", Filter{Limit: 2}, []string{shop, tieLow}},
 		{"no match", Filter{Job: "wiki"}, nil},
 	}

@@ -2,7 +2,9 @@ package auth
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
 )
 
 func TestAudit(t *testing.T) {
@@ -41,5 +43,78 @@ func TestAudit(t *testing.T) {
 				t.Errorf("audit row = %d %q %q %q %q", at, actor, action, object, js)
 			}
 		})
+	}
+}
+
+func TestListAudit(t *testing.T) {
+	ctx := context.Background()
+	s, _, clk := newService(t)
+	for i := range 3 {
+		if err := s.Audit(ctx, "alice", "job.run", fmt.Sprintf("obj-%d", i), map[string]int{"n": i}); err != nil {
+			t.Fatal(err)
+		}
+		clk.Add(time.Minute)
+	}
+	// Two entries share the last instant: the later id comes first.
+	clk.Add(-time.Minute)
+	if err := s.Audit(ctx, "bob", "agent.revoke", "obj-3", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name   string
+		limit  int
+		before time.Time
+		want   []string
+	}{
+		{"newest first", 0, time.Time{}, []string{"obj-3", "obj-2", "obj-1", "obj-0"}},
+		{"limit", 2, time.Time{}, []string{"obj-3", "obj-2"}},
+		{"before is exclusive", 0, t0.Add(2 * time.Minute), []string{"obj-1", "obj-0"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := s.ListAudit(ctx, tt.limit, tt.before)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var objects []string
+			for _, e := range got {
+				objects = append(objects, e.Object)
+			}
+			if fmt.Sprint(objects) != fmt.Sprint(tt.want) {
+				t.Errorf("objects = %v, want %v", objects, tt.want)
+			}
+		})
+	}
+
+	got, err := s.ListAudit(ctx, 0, time.Time{})
+	if err != nil || len(got) == 0 {
+		t.Fatalf("ListAudit = %v, %v", got, err)
+	}
+	last := got[len(got)-1]
+	if last.Actor != "alice" || last.Action != "job.run" || !last.At.Equal(t0) || string(last.Detail) != `{"n":0}` || last.ID == 0 {
+		t.Errorf("oldest entry = %+v", last)
+	}
+}
+
+func TestListAuditCapsLimit(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newService(t)
+	for range 505 {
+		if err := s.Audit(ctx, "alice", "job.run", "x", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct {
+		limit, want int
+	}{{0, 50}, {-3, 50}, {7, 7}, {1000, 500}}
+	for _, tt := range tests {
+		got, err := s.ListAudit(ctx, tt.limit, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != tt.want {
+			t.Errorf("ListAudit(limit %d) = %d entries, want %d", tt.limit, len(got), tt.want)
+		}
 	}
 }

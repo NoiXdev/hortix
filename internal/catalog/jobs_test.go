@@ -7,6 +7,8 @@ import (
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/noixdev/hortix/internal/agentpb"
 )
 
 func TestListJobs(t *testing.T) {
@@ -100,6 +102,72 @@ func TestAssignPolicy(t *testing.T) {
 				t.Fatalf("policy = %q, want none", *j.PolicyID)
 			case tt.want != nil && (j.PolicyID == nil || *j.PolicyID != *tt.want):
 				t.Fatalf("policy = %v, want %q", j.PolicyID, *tt.want)
+			}
+		})
+	}
+}
+
+func TestJobPresent(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	web := f.addAgent(t, "web")
+	f.inventory(t, web, job("shop"), job("blog"))
+	f.inventory(t, web, job("shop"))
+
+	tests := []struct {
+		job  string
+		want bool
+	}{
+		{"shop", true},
+		{"blog", false},
+	}
+	jobs, err := f.cat.ListJobs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for _, j := range jobs {
+		listed[j.Name] = j.Present
+	}
+	for _, tt := range tests {
+		t.Run(tt.job, func(t *testing.T) {
+			if got := listed[tt.job]; got != tt.want {
+				t.Errorf("ListJobs: %s present = %v, want %v", tt.job, got, tt.want)
+			}
+			j, err := f.cat.GetJob(ctx, web, tt.job)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if j.Present != tt.want {
+				t.Errorf("GetJob: %s present = %v, want %v", tt.job, j.Present, tt.want)
+			}
+		})
+	}
+}
+
+func TestJobProblems(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	web := f.addAgent(t, "web")
+	shop := job("shop")
+	shop.Problems = []*agentpb.Problem{{Container: "c", Label: "hortix.paths", Message: "path does not exist"}}
+	f.inventory(t, web, shop, job("blog"))
+
+	tests := []struct {
+		job  string
+		want *agentpb.InventoryJob
+	}{
+		{"shop", shop},
+		{"blog", job("blog")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.job, func(t *testing.T) {
+			j, err := f.cat.GetJob(ctx, web, tt.job)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !proto.Equal(j.Inventory, tt.want) {
+				t.Errorf("inventory = %v, want %v", j.Inventory, tt.want)
 			}
 		})
 	}

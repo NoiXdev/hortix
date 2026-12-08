@@ -77,11 +77,17 @@ type JobKey struct {
 
 // Filter selects runs for List. Zero fields do not filter. Limit defaults to
 // 50 and is capped at 500; Before is exclusive.
+//
+// BeforeID makes Before a keyset cursor: with both set, List returns the runs
+// after the run (Before, BeforeID) in List's order, so runs sharing a
+// millisecond are neither skipped nor repeated across pages. BeforeID is
+// ignored without Before.
 type Filter struct {
-	AgentID *uuid.UUID
-	Job     string
-	Limit   int
-	Before  time.Time
+	AgentID  *uuid.UUID
+	Job      string
+	Limit    int
+	Before   time.Time
+	BeforeID uuid.UUID
 }
 
 // selectRun lists the columns scanRun reads, in its order.
@@ -95,16 +101,21 @@ func (s *Service) List(ctx context.Context, f Filter) ([]Run, error) {
 		limit = defaultLimit
 	}
 	limit = min(limit, maxLimit)
-	var agent, before any
+	var agent, before, beforeID any
 	if f.AgentID != nil {
 		agent = f.AgentID.String()
 	}
 	if !f.Before.IsZero() {
 		before = f.Before.UTC().UnixMilli()
+		if f.BeforeID != uuid.Nil {
+			beforeID = f.BeforeID.String()
+		}
 	}
+	// The cursor condition mirrors the order: started_at DESC, then id.
 	rows, err := s.DB.QueryContext(ctx, selectRun+` FROM runs
-		WHERE (?1 IS NULL OR agent_id = ?1) AND (?2 = '' OR job = ?2) AND (?3 IS NULL OR started_at < ?3)
-		ORDER BY started_at DESC, id LIMIT ?4`, agent, f.Job, before, limit)
+		WHERE (?1 IS NULL OR agent_id = ?1) AND (?2 = '' OR job = ?2)
+		  AND (?3 IS NULL OR started_at < ?3 OR (?5 IS NOT NULL AND started_at = ?3 AND id > ?5))
+		ORDER BY started_at DESC, id LIMIT ?4`, agent, f.Job, before, limit, beforeID)
 	if err != nil {
 		return nil, fmt.Errorf("list runs: %w", err)
 	}

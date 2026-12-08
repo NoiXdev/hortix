@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -13,9 +14,11 @@ import (
 	"github.com/noixdev/hortix/internal/agentpb"
 )
 
-// Job is a discovered job with its policy assignment. PolicyID is nil when
+// Job is a discovered job with its policy assignment. Inventory is the job as
+// the agent last reported it, problems included. PolicyID is nil when
 // the job uses the default policy. Jobs that left their agent's inventory are
-// listed too, with LastSeen frozen.
+// listed too, with LastSeen frozen and Present false; Present is true for the
+// jobs of the agent's latest inventory (see hub.Inventory).
 type Job struct {
 	AgentID         uuid.UUID
 	AgentName, Name string
@@ -23,11 +26,16 @@ type Job struct {
 	Inventory       *agentpb.InventoryJob
 	FirstSeen       time.Time
 	LastSeen        time.Time
+	Present         bool
 }
 
-const jobSelect = `SELECT j.agent_id, a.name, j.name, jp.policy_id, j.inventory_json, j.first_seen, j.last_seen
+// jobSelect applies the present rule of hub.Inventory: a job is present when
+// its last_seen equals its agent's orphans.updated_at.
+const jobSelect = `SELECT j.agent_id, a.name, j.name, jp.policy_id, j.inventory_json, j.problems_json, j.first_seen, j.last_seen,
+	COALESCE(o.updated_at = j.last_seen, 0)
 	FROM jobs j
 	JOIN agents a ON a.id = j.agent_id
+	LEFT JOIN orphans o ON o.agent_id = j.agent_id
 	LEFT JOIN job_policies jp ON jp.agent_id = j.agent_id AND jp.job = j.name`
 
 // ListJobs returns every job ordered by agent name and job name.
@@ -102,10 +110,11 @@ func scanJob(s scanner) (Job, error) {
 	var (
 		j                   Job
 		agentID, invJSON    string
+		problemsJSON        string
 		policy              sql.NullString
 		firstSeen, lastSeen int64
 	)
-	if err := s.Scan(&agentID, &j.AgentName, &j.Name, &policy, &invJSON, &firstSeen, &lastSeen); err != nil {
+	if err := s.Scan(&agentID, &j.AgentName, &j.Name, &policy, &invJSON, &problemsJSON, &firstSeen, &lastSeen, &j.Present); err != nil {
 		return Job{}, fmt.Errorf("scan job: %w", err)
 	}
 	id, err := uuid.Parse(agentID)
@@ -120,8 +129,29 @@ func scanJob(s scanner) (Job, error) {
 	if err := protojson.Unmarshal([]byte(invJSON), j.Inventory); err != nil {
 		return Job{}, fmt.Errorf("decode stored job: %w", err)
 	}
+	if j.Inventory.Problems, err = decodeProblems(problemsJSON); err != nil {
+		return Job{}, err
+	}
 	j.FirstSeen, j.LastSeen = fromMillis(firstSeen), fromMillis(lastSeen)
 	return j, nil
+}
+
+// decodeProblems reads a JSON array of protojson problems, as hub.Inventory
+// stores them.
+func decodeProblems(raw string) ([]*agentpb.Problem, error) {
+	var items []json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &items); err != nil {
+		return nil, fmt.Errorf("decode stored problems: %w", err)
+	}
+	var out []*agentpb.Problem
+	for _, item := range items {
+		p := &agentpb.Problem{}
+		if err := protojson.Unmarshal(item, p); err != nil {
+			return nil, fmt.Errorf("decode stored problem: %w", err)
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // presentJob is a job of its agent's latest inventory.

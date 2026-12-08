@@ -254,3 +254,34 @@ func (s *Service) Revoked(ctx context.Context, agentID uuid.UUID) (bool, error) 
 	}
 	return revoked.Valid, nil
 }
+
+// ListAgents returns every agent, revoked ones included, ordered by name and
+// then id.
+func (s *Service) ListAgents(ctx context.Context) ([]Agent, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, name, version, last_seen_at, revoked_at FROM agents ORDER BY name, id`)
+	if err != nil {
+		return nil, fmt.Errorf("list agents: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Agent
+	for rows.Next() {
+		var (
+			a                 Agent
+			id                string
+			lastSeen, revoked sql.NullInt64
+		)
+		if err := rows.Scan(&id, &a.Name, &a.Version, &lastSeen, &revoked); err != nil {
+			return nil, fmt.Errorf("list agents: scan: %w", err)
+		}
+		if a.ID, err = uuid.Parse(id); err != nil {
+			return nil, fmt.Errorf("list agents: parse agent id: %w", err)
+		}
+		a.LastSeenAt, a.RevokedAt = millis(lastSeen), millis(revoked)
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list agents: %w", err)
+	}
+	return out, nil
+}
