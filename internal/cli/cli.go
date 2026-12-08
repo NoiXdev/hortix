@@ -83,8 +83,9 @@ func (r *registry) usage(w io.Writer) {
 	_, _ = io.WriteString(w, b.String())
 }
 
-// defaultRegistry backs Run and Register. Commands are added at startup from
-// main (never from init), so the process-wide table is written once, early.
+// defaultRegistry backs Run and Register. The built-in commands (version) are
+// registered by its constructor; later commands are added through Register
+// during process startup, before Run is called (never from init).
 var defaultRegistry = newDefaultRegistry()
 
 func newDefaultRegistry() *registry {
@@ -93,7 +94,9 @@ func newDefaultRegistry() *registry {
 	return r
 }
 
-// Register adds a subcommand to the dispatcher used by Run. It panics on an
+// Register adds a subcommand to the dispatcher used by Run. It must be called
+// before Run, during startup, and is not meant for use once commands are
+// being dispatched. It panics on an
 // empty name, a nil Run, or a duplicate name: those are programming errors.
 func Register(name string, cmd Command) { defaultRegistry.register(name, cmd) }
 

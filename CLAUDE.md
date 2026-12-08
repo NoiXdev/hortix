@@ -12,7 +12,9 @@ Everything in the repo is English (code, comments, commits, specs, plans).
 
 - Domain packages depend on small interfaces; constructor injection.
 - No package-level mutable state and no `init()` side effects (the CLI command
-  table is the one documented exception; commands are registered from `main`).
+  table `cli.defaultRegistry` is the one documented exception: `version` is
+  registered by its constructor and every other command is added via
+  `cli.Register` at startup, before `cli.Run` is called, never from `init()`).
 - Time and randomness are injected (clock interface) wherever behaviour depends on them.
 - Wrap errors with context: `fmt.Errorf("verb thing: %w", err)`.
 - Unexported by default; one responsibility per file (~400 lines is a split signal).
