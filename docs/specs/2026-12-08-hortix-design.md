@@ -186,6 +186,28 @@ Jobs are scoped per host: `hostA/shop` and `hostB/shop` are different jobs.
   (service, mount destination).
 - **Storage layout:** `<prefix>/<agent-id>/<job>/<job>-<UTC timestamp>.tar.zst.age`.
 
+### 5.4 Configuration as code (owner requirement, 2026-12-08)
+
+Hub and agent must be fully configurable without the UI, so tools like Ansible can roll out
+targets and policies that apply by default — a new host needs no clicking.
+
+- **Config file** (YAML, path from `HORTIX_CONFIG`, default `/etc/hortix/hortix.yml`) declares:
+  `targets` (S3/rsync), `policies` (schedule, targets, retention, notifications; exactly one may
+  be `default: true`), `notifications`, `encryption.recipients`, `users` (bootstrap admin), and
+  hub/agent settings (listen addresses, data dir, hub URL, enrollment token).
+- **Env vars:** every scalar setting is also settable as `HORTIX_<PATH>` (e.g.
+  `HORTIX_HUB_URL`); env wins over the file.
+- **Secrets never inline:** secret fields accept `${ENV_VAR}` expansion or a `*_file` variant
+  pointing at a file (Docker/Ansible secrets).
+- **Applied on start and on reload** (SIGHUP and `POST /api/config/reload`): provisioned
+  resources are created/updated by their stable `id` from the file; renaming in the file
+  keeps the id.
+- **Managed resources** (`id` comes from the file) are marked "managed by config" in the UI.
+  Their behaviour in the UI is an open owner decision (read-only vs. editable seed), see §16.
+- **Standalone agent:** an agent started with a config file and no hub URL runs the declared
+  default policy and targets locally (same file format), so Ansible-only fleets work without a hub.
+- `hortix config validate <file>` checks a file offline (schema, references, secrets resolvable).
+
 ## 6. Backup run
 
 1. Scheduler (on the agent) fires, or the hub sends "run now".
@@ -276,6 +298,10 @@ Pages (v1):
   archives per target, "run now", "restore".
 - **Restore wizard** (§7), **Targets**, **Policies**, **Notifications**, **Agents** (enroll, revoke),
   **Users**, **Encryption key**, **Audit log**.
+- **Targets and policies have full management:** create, edit, rename, duplicate, delete.
+  Delete is refused while a job or policy still references the item (the UI lists them).
+  References use stable ids, so a rename changes nothing for jobs. Config-managed items
+  follow §5.4.
 
 **Auth:** local users (argon2id), session cookie, optional TOTP. Roles: `admin` (everything)
 and `viewer` (read-only). The first admin is created at first start (setup screen). OIDC is a later addition.
@@ -385,6 +411,10 @@ UI type: JetBrains Mono for IDs/values, Inter for copy.
 | All Go + React SPA (approach A) | owner |
 | No Swarm in v1, backlog | owner |
 | Agent-side retention (no immutable targets in v1) | owner |
+| `hortix.stop` stays opt-in; by default no container is stopped during a backup | owner |
+| Targets/policies: full CRUD incl. rename in the UI | owner |
+| Hub and agent fully configurable via config file/env (Ansible), standalone agent mode | owner |
+| Config-managed resources in the UI: read-only vs. editable seed | **open** |
 | Agent connects out, mTLS + gRPC stream, Pulsix pattern | Claude |
 | Data goes agent → target directly; agent schedules locally with cached policy | Claude |
 | Dumps via `docker exec` in the DB container; one dump per database | Claude |
