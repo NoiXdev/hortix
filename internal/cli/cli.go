@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -83,7 +84,7 @@ func (r *registry) usage(w io.Writer) {
 	_, _ = io.WriteString(w, b.String())
 }
 
-// defaultRegistry backs Run and Register. The built-in commands (version) are
+// defaultRegistry backs Run and Register. The built-in commands (version, helper) are
 // registered by its constructor; later commands are added through Register
 // during process startup, before Run is called (never from init).
 var defaultRegistry = newDefaultRegistry()
@@ -91,6 +92,7 @@ var defaultRegistry = newDefaultRegistry()
 func newDefaultRegistry() *registry {
 	r := newRegistry()
 	r.register("version", versionCommand())
+	r.register("helper", helperCommand(os.Stdin))
 	return r
 }
 
