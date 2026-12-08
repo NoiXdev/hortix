@@ -41,7 +41,9 @@ type ExecResult struct {
 // HelperSpec describes a throw-away helper container that mounts the volumes
 // of VolumesFrom, has no network and is removed after it exits. The image's
 // entrypoint is cleared, so Cmd is the complete argv (for example
-// ["/usr/local/bin/hortix", "helper", ...]).
+// ["/usr/local/bin/hortix", "helper", ...]). Stdin must be finite or unblock
+// its Read when the connection is closed: RunHelper waits for the source
+// reader before returning.
 type HelperSpec struct {
 	Image, VolumesFrom string
 	Cmd                []string
@@ -54,6 +56,8 @@ type Engine interface {
 	// ListContainers returns containers in all states, fully inspected.
 	ListContainers(ctx context.Context) ([]Container, error)
 	// Exec runs cmd with extra env in a running container; ErrNotRunning if it is not.
+	// A non-nil stdin must be finite or unblock its Read when the connection
+	// is closed: Exec waits for the source reader before returning.
 	Exec(ctx context.Context, id string, cmd, env []string, stdin io.Reader, stdout io.Writer) (ExecResult, error)
 	// CopyFrom returns a tar stream of path; it works on stopped containers.
 	CopyFrom(ctx context.Context, id, path string) (io.ReadCloser, error)

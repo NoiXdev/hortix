@@ -213,9 +213,13 @@ func (m *moby) RunHelper(ctx context.Context, h HelperSpec) (ExecResult, error) 
 		if err != nil {
 			return ExecResult{}, fmt.Errorf("attach helper stdin: %w", err)
 		}
-		defer att.Close()
 		pump = startStdinPump(att.Conn, att.CloseWrite, att.Close, h.Stdin)
-		defer func() { _ = pump.wait() }() // never leave the pump reading after return
+		// Close the connection first so a pump blocked in a write returns,
+		// then join it.
+		defer func() {
+			att.Close()
+			_ = pump.wait()
+		}()
 	}
 	if _, err := m.cli.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
 		return ExecResult{}, fmt.Errorf("start helper container: %w", err)

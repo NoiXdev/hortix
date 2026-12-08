@@ -140,6 +140,17 @@ func TestMobyRoundTrip(t *testing.T) {
 		t.Fatalf("RunHelper with failing stdin = %v, want wrapped source error", err)
 	}
 
+	cctx, ccancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer ccancel()
+	began := time.Now()
+	_, err = eng.RunHelper(cctx, dockerx.HelperSpec{Image: testImage, VolumesFrom: id, Cmd: []string{"sleep", "60"}, Stdin: zeroReader{}})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("RunHelper with blocked stdin and cancelled ctx = %v, want deadline exceeded", err)
+	}
+	if d := time.Since(began); d > 10*time.Second {
+		t.Fatalf("RunHelper took %v after cancel", d)
+	}
+
 	if _, err := eng.RunHelper(ctx, dockerx.HelperSpec{Image: "hortix-no-such-image:0", VolumesFrom: id}); err == nil ||
 		!strings.Contains(err.Error(), "helper image hortix-no-such-image:0 not found locally") {
 		t.Fatalf("missing image error = %v", err)
@@ -205,3 +216,9 @@ func failingReader(data string, err error) io.Reader {
 type errReader struct{ err error }
 
 func (e errReader) Read([]byte) (int, error) { return 0, e.err }
+
+// zeroReader never ends and never blocks, so a pump copying it blocks in
+// the connection write once the buffers fill.
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }
