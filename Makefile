@@ -20,4 +20,4 @@ build:
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/hortix ./cmd/hortix
 
 image:
-	docker build -t hortix:dev .
+	docker build --build-arg VERSION=$(VERSION) -t hortix:dev .
