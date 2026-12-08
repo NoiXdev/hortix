@@ -95,6 +95,11 @@ func (s *service) authenticate(ctx context.Context, method string) (context.Cont
 	if agent.ID != id {
 		return reject("agent id mismatch", "serial", serial, "agent_id", id.String())
 	}
+	// First use of a certificate supersedes the agent's older ones (see
+	// enroll.Service.Renew).
+	if err := s.d.Enroll.Confirm(ctx, agent.ID, serial); err != nil {
+		return ctx, s.internal(ctx, method, "authentication failed", err, "serial", serial, "agent_id", id.String())
+	}
 	return context.WithValue(ctx, identityKey{}, identity{agent: agent, serial: serial}), nil
 }
 

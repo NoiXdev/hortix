@@ -240,20 +240,36 @@ func TestRegisterCertUnknownAgent(t *testing.T) {
 	}
 }
 
-func TestRenewRevokesOldSerial(t *testing.T) {
+func TestRenewKeepsOldSerialUntilConfirmed(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := newService(t)
 	notAfter := t0.Add(90 * 24 * time.Hour)
 	id := enrolled(t, s, "aa01", notAfter)
+	other := enrolled(t, s, "dd04", notAfter)
 
 	if err := s.Renew(ctx, id, "aa01", "bb02", notAfter.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
+	for _, serial := range []string{"aa01", "bb02"} {
+		if a, err := s.AgentBySerial(ctx, serial); err != nil || a.ID != id {
+			t.Errorf("after Renew, %s: %+v, %v", serial, a, err)
+		}
+	}
+
+	if err := s.Confirm(ctx, id, "bb02"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.AgentBySerial(ctx, "aa01"); !errors.Is(err, ErrUnknownAgent) {
-		t.Errorf("old serial still resolves: %v", err)
+		t.Errorf("old serial still resolves after Confirm: %v", err)
 	}
 	if a, err := s.AgentBySerial(ctx, "bb02"); err != nil || a.ID != id {
 		t.Errorf("new serial: %+v, %v", a, err)
+	}
+	if _, err := s.AgentBySerial(ctx, "dd04"); err != nil {
+		t.Errorf("Confirm touched another agent's certificate: %v", err)
+	}
+	if err := s.Confirm(ctx, id, "bb02"); err != nil {
+		t.Errorf("Confirm with nothing to revoke: %v", err)
 	}
 
 	t.Run("renewing the revoked serial again fails and adds nothing", func(t *testing.T) {
@@ -265,7 +281,6 @@ func TestRenewRevokesOldSerial(t *testing.T) {
 		}
 	})
 	t.Run("serial of another agent", func(t *testing.T) {
-		other := enrolled(t, s, "dd04", notAfter)
 		if err := s.Renew(ctx, other, "bb02", "ee05", notAfter); !errors.Is(err, ErrUnknownAgent) {
 			t.Fatalf("err = %v", err)
 		}

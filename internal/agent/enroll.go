@@ -160,7 +160,10 @@ func parseCACert(caPEM []byte) (*x509.Certificate, error) {
 }
 
 // Renew asks the hub (over an authenticated conn) for a new certificate for
-// the same key and swaps it in, on disk and in memory.
+// the same key and swaps it in, on disk and in memory. Callers must redial
+// afterwards: existing connections keep presenting the old certificate, and
+// once the hub has seen the new one (first use) the old one is revoked, so
+// RPCs on those connections fail.
 func Renew(ctx context.Context, conn *grpc.ClientConn, id *Identity) error {
 	csr, err := makeCSR(id.key, id.name)
 	if err != nil {

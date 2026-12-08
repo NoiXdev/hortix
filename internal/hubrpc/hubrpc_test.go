@@ -305,18 +305,38 @@ func TestRenewSwapsSerial(t *testing.T) {
 	if ca.SerialHex(newCert.Leaf) == ca.SerialHex(oldCert.Leaf) {
 		t.Fatal("serial did not change")
 	}
-	if code := status.Code(streamErr(t, e.dial(t, oldCert))); code != codes.Unauthenticated {
-		t.Fatalf("old cert: code = %v", code)
-	}
-	if got := e.rec.served(); len(got) != 0 {
-		t.Fatalf("old cert reached the handler: %+v", got)
-	}
+	// First use of the new cert confirms it and supersedes the old one.
 	if err := streamErr(t, e.dial(t, newCert)); !errors.Is(err, io.EOF) {
 		t.Fatalf("new cert stream: %v", err)
 	}
 	got := e.rec.served()
 	if len(got) != 1 || got[0].ID.String() != resp.GetAgentId() {
 		t.Fatalf("new cert served = %+v", got)
+	}
+	if code := status.Code(streamErr(t, e.dial(t, oldCert))); code != codes.Unauthenticated {
+		t.Fatalf("old cert after first use of the new one: code = %v", code)
+	}
+	if got := e.rec.served(); len(got) != 1 {
+		t.Fatalf("old cert reached the handler: %+v", got)
+	}
+}
+
+func TestRenewResponseLostKeepsOldCert(t *testing.T) {
+	e := newEnv(t)
+	_, resp, oldCert := e.enrolled(t, "web-1")
+	_, csr := newCSR(t)
+	// The agent renews but never sees (or never uses) the response.
+	if _, err := e.dial(t, oldCert).Renew(context.Background(), &agentpb.RenewRequest{CsrPem: csr}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := streamErr(t, e.dial(t, oldCert)); !errors.Is(err, io.EOF) {
+			t.Fatalf("old cert after a lost renew response: %v", err)
+		}
+	}
+	got := e.rec.served()
+	if len(got) != 2 || got[0].ID.String() != resp.GetAgentId() {
+		t.Fatalf("old cert served = %+v", got)
 	}
 }
 

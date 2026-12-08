@@ -134,33 +134,33 @@ func (s *Service) RegisterCert(ctx context.Context, agentID uuid.UUID, serial st
 	return nil
 }
 
-// Renew revokes oldSerial and registers newSerial in one transaction. The old
-// serial must belong to agentID and be unrevoked.
+// Renew registers newSerial for agentID in one transaction. The old serial
+// must belong to agentID and be unrevoked. It is NOT revoked here: if the
+// response is lost the agent still holds only the old certificate. Confirm
+// revokes superseded certificates once the new one is used.
 func (s *Service) Renew(ctx context.Context, agentID uuid.UUID, oldSerial, newSerial string, notAfter time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO agent_certs(serial, agent_id, not_after)
+		 SELECT ?, c.agent_id, ? FROM agent_certs c JOIN agents a ON a.id = c.agent_id
+		 WHERE c.serial = ? AND c.agent_id = ? AND c.revoked_at IS NULL AND a.revoked_at IS NULL`,
+		newSerial, notAfter.UnixMilli(), oldSerial, agentID.String())
 	if err != nil {
-		return fmt.Errorf("begin renew: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	now := s.now().UnixMilli()
-	res, err := tx.ExecContext(ctx,
-		`UPDATE agent_certs SET revoked_at = ?
-		 WHERE serial = ? AND agent_id = ? AND revoked_at IS NULL
-		   AND EXISTS (SELECT 1 FROM agents WHERE id = ? AND revoked_at IS NULL)`,
-		now, oldSerial, agentID.String(), agentID.String())
-	if err != nil {
-		return fmt.Errorf("revoke old certificate: %w", err)
+		return fmt.Errorf("insert new certificate: %w", err)
 	}
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
 		return ErrUnknownAgent
 	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO agent_certs(serial, agent_id, not_after) VALUES(?, ?, ?)`,
-		newSerial, agentID.String(), notAfter.UnixMilli()); err != nil {
-		return fmt.Errorf("insert new certificate: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit renew: %w", err)
+	return nil
+}
+
+// Confirm records that the agent authenticated with serial and revokes every
+// other unrevoked certificate of that agent. It is a no-op when there are none.
+func (s *Service) Confirm(ctx context.Context, agentID uuid.UUID, serial string) error {
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE agent_certs SET revoked_at = ?
+		 WHERE agent_id = ? AND serial <> ? AND revoked_at IS NULL`,
+		s.now().UnixMilli(), agentID.String(), serial); err != nil {
+		return fmt.Errorf("revoke superseded certificates: %w", err)
 	}
 	return nil
 }
