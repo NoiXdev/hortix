@@ -38,12 +38,9 @@ function layout(text) {
   return { glyphs, width: x - TRACK };
 }
 const wm = layout('hortix');
-const capH = font.tables.os2.sCapHeight * scale;        // cap height
-const xH = font.tables.os2.sxHeight * scale;
-const asc = 0.80 * SIZE;                                 // 'l' ascender approx (measured below)
-const lBox = font.charToGlyph('h').getPath(0, 0, SIZE).getBoundingBox();
-const pBox = font.charToGlyph('x').getPath(0, 0, SIZE).getBoundingBox();
-const top = lBox.y1, bottom = pBox.y2;                   // negative top (y up), positive descender
+// vertical ink extent over every glyph (i dot, t/o overshoot), y down
+const boxes = [...new Set('hortix')].map(ch => font.charToGlyph(ch).getPath(0, 0, SIZE).getBoundingBox());
+const top = Math.min(...boxes.map(b => b.y1)), bottom = Math.max(...boxes.map(b => b.y2));
 const wordmarkPaths = (fg, ac) =>
   wm.glyphs.map(g => `<path d="${g.path}" fill="${g.ch === 'x' ? ac : fg}"/>`).join('\n  ');
 // trim: measure actual ink bounds
@@ -81,7 +78,7 @@ const banner = () => {
   const bh = inkH * bs, bms = bh / MARK_H;   // mark scale for full ink height
   const bTop = (320 - bh) / 2;           // vertically centred
   const bmw = 64 * bms;
-  const wx = bx + bmw + 0.22 * SIZE * bs;
+  const wx = bx + bmw + gap * bs;
   const baseline = bTop - top * bs;
   return svg(1000, 320,
     `  <rect width="1000" height="320" fill="${T.ink}"/>\n` +
