@@ -101,6 +101,9 @@ func (c *Catalog) DeletePolicy(ctx context.Context, id string) error {
 		if len(refs) > 0 {
 			return ErrInUse{Refs: refs}
 		}
+		if _, err := tx.ExecContext(ctx, releaseRevokedAssignments, id); err != nil {
+			return fmt.Errorf("drop assignments of revoked agents: %w", err)
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM policies WHERE id = ?`, id); err != nil {
 			return fmt.Errorf("delete row: %w", err)
 		}
@@ -265,20 +268,6 @@ func listPolicies(ctx context.Context, q querier) ([]Policy, error) {
 		}
 	}
 	return out, nil
-}
-
-// policyRefs returns "default" when the policy is the default plus
-// "<agent name>/<job>" for each job assigned to it.
-func policyRefs(ctx context.Context, q querier, id string) ([]string, error) {
-	refs, err := queryStrings(ctx, q,
-		`SELECT a.name || '/' || jp.job FROM job_policies jp JOIN agents a ON a.id = jp.agent_id
-		 WHERE jp.policy_id = ?
-		 UNION ALL
-		 SELECT 'default' FROM policies WHERE id = ? AND is_default = 1`, id, id)
-	if err != nil {
-		return nil, fmt.Errorf("find policy references: %w", err)
-	}
-	return sortedRefs(refs), nil
 }
 
 // insertPolicy stores p (never as the default) and makes it the default when

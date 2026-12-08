@@ -105,13 +105,13 @@ func (r *reconciler) run(ctx context.Context, f config.File) error {
 	for _, rm := range []removal{
 		{"policy", `SELECT id FROM policies WHERE managed = 1 ORDER BY id`,
 			`UPDATE policies SET config_removed = 1, updated_at = ? WHERE id = ? AND config_removed = 0`,
-			`DELETE FROM policies WHERE id = ?`, policyRefs, keepP, &pn, r.policyName},
+			releaseRevokedAssignments, `DELETE FROM policies WHERE id = ?`, policyRefs, keepP, &pn, r.policyName},
 		{"target", `SELECT id FROM targets WHERE managed = 1 ORDER BY id`,
 			`UPDATE targets SET config_removed = 1, updated_at = ? WHERE id = ? AND config_removed = 0`,
-			`DELETE FROM targets WHERE id = ?`, targetRefs, keepT, &tn, r.targetName},
+			"", `DELETE FROM targets WHERE id = ?`, targetRefs, keepT, &tn, r.targetName},
 		{"credential", `SELECT id FROM credentials WHERE managed = 1 ORDER BY id`,
 			`UPDATE credentials SET config_removed = 1, updated_at = ? WHERE id = ? AND config_removed = 0`,
-			`DELETE FROM credentials WHERE id = ?`, credentialRefs, keepC, nil, nil},
+			"", `DELETE FROM credentials WHERE id = ?`, credentialRefs, keepC, nil, nil},
 	} {
 		if err := r.remove(ctx, rm); err != nil {
 			return err
@@ -213,6 +213,7 @@ func (r *reconciler) credential(ctx context.Context, fc config.Credential) error
 type removal struct {
 	kind              string
 	listManaged, flag string
+	release           string // optional: run before del, drops rows that are no reference
 	del               string
 	refs              func(context.Context, querier, string) ([]string, error)
 	keep              map[string]bool
@@ -234,6 +235,11 @@ func (r *reconciler) remove(ctx context.Context, rm removal) error {
 			return err
 		}
 		if len(refs) == 0 {
+			if rm.release != "" {
+				if _, err := r.tx.ExecContext(ctx, rm.release, id); err != nil {
+					return fmt.Errorf("release removed %s: %w", rm.kind, err)
+				}
+			}
 			if _, err := r.tx.ExecContext(ctx, rm.del, id); err != nil {
 				return fmt.Errorf("delete removed %s: %w", rm.kind, err)
 			}

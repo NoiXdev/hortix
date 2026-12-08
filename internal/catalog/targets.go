@@ -246,16 +246,6 @@ func targetSecrets(ctx context.Context, q querier, id string) (access, secret []
 	return access, secret, nil
 }
 
-// targetRefs returns the names of the policies that use the target.
-func targetRefs(ctx context.Context, q querier, id string) ([]string, error) {
-	refs, err := queryStrings(ctx, q,
-		`SELECT p.name FROM policy_targets pt JOIN policies p ON p.id = pt.policy_id WHERE pt.target_id = ?`, id)
-	if err != nil {
-		return nil, fmt.Errorf("find target references: %w", err)
-	}
-	return sortedRefs(refs), nil
-}
-
 // insertTarget stores t, sealing its secrets under t.ID.
 func (c *Catalog) insertTarget(ctx context.Context, tx *sql.Tx, t Target, managed bool) error {
 	ak, err := c.seal(t.S3.AccessKey, aadTarget(t.ID, "access_key"))

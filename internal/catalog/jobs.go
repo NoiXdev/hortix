@@ -162,12 +162,13 @@ type presentJob struct {
 
 // presentJobs returns the present jobs (see hub.Inventory: jobs.last_seen
 // equals the agent's orphans.updated_at) of one agent, or of every agent when
-// agentID is "".
+// agentID is "". A revoked agent has no present jobs: it never runs one
+// again, and its last inventory must not pin the credentials it used.
 func presentJobs(ctx context.Context, q querier, agentID string) ([]presentJob, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT a.name, j.inventory_json FROM jobs j
 		 JOIN orphans o ON o.agent_id = j.agent_id AND o.updated_at = j.last_seen
-		 JOIN agents a ON a.id = j.agent_id
+		 JOIN agents a ON a.id = j.agent_id AND a.revoked_at IS NULL
 		 WHERE ? = '' OR j.agent_id = ?`, agentID, agentID)
 	if err != nil {
 		return nil, fmt.Errorf("read present jobs: %w", err)

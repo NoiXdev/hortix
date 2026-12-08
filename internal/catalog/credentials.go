@@ -148,13 +148,6 @@ func sealedPassword(ctx context.Context, q querier, id string) ([]byte, error) {
 	return sealed, nil
 }
 
-// credentialRefs returns "<agent name>/<job>" for each present job with a
-// member that uses the credential.
-func credentialRefs(ctx context.Context, q querier, id string) ([]string, error) {
-	all, err := credentialUsedBy(ctx, q)
-	return all[id], err
-}
-
 func (c *Catalog) insertCredential(ctx context.Context, tx *sql.Tx, id, user, password string, managed bool) error {
 	sealed, err := c.seal(password, aadCredential(id))
 	if err != nil {
