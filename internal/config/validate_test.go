@@ -1,0 +1,78 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func validFile() File {
+	f := File{}
+	f.Agent.Timezone = "UTC"
+	f.Agent.DiscoveryInterval = 60e9
+	f.Targets = []Target{{ID: "main", Type: "s3", S3: &S3{Bucket: "b", AccessKey: "a", SecretKey: "s"}}}
+	f.Policies = []Policy{{ID: "nightly", Schedule: "0 3 * * *", Targets: []string{"main"}}}
+	f.Users = []User{{Username: "admin", Role: "admin", Password: "p"}}
+	f.Credentials = []Credential{{ID: "db", User: "u", Password: "p"}}
+	return f
+}
+
+func TestValidate(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(f *File)
+		want   string // substring of one error; "" means valid
+	}{
+		{"valid", func(*File) {}, ""},
+		{"bad target id", func(f *File) { f.Targets[0].ID = "Bad ID" }, "targets[0].id: must match"},
+		{"empty target id", func(f *File) { f.Targets[0].ID = "" }, "targets[0].id: must match"},
+		{"duplicate target id", func(f *File) { f.Targets = append(f.Targets, f.Targets[0]) }, `targets[1].id: duplicate id "main"`},
+		{"rsync target", func(f *File) { f.Targets[0].Type = "rsync" }, "targets[0].type: type rsync is not supported yet"},
+		{"unknown target type", func(f *File) { f.Targets[0].Type = "gcs" }, `targets[0].type: unknown type "gcs"`},
+		{"s3 block missing", func(f *File) { f.Targets[0].S3 = nil }, "targets[0].s3: required for type s3"},
+		{"s3 bucket missing", func(f *File) { f.Targets[0].S3.Bucket = "" }, "targets[0].s3.bucket: required"},
+		{"s3 secret missing", func(f *File) { f.Targets[0].S3.SecretKey = "" }, "targets[0].s3.secret_key: required"},
+		{"bad policy id", func(f *File) { f.Policies[0].ID = "-x" }, "policies[0].id: must match"},
+		{"duplicate policy id", func(f *File) { f.Policies = append(f.Policies, f.Policies[0]) }, "policies[1].id: duplicate"},
+		{"policy target unknown", func(f *File) { f.Policies[0].Targets = []string{"ghost"} }, `policies[0].targets[0]: unknown target "ghost"`},
+		{"schedule invalid", func(f *File) { f.Policies[0].Schedule = "every day" }, "policies[0].schedule:"},
+		{"schedule six fields", func(f *File) { f.Policies[0].Schedule = "0 0 3 * * *" }, "policies[0].schedule:"},
+		{"schedule descriptor ok", func(f *File) { f.Policies[0].Schedule = "@daily" }, ""},
+		{"schedule tz prefix", func(f *File) { f.Policies[0].Schedule = "CRON_TZ=Europe/Berlin 0 3 * * *" }, "policies[0].schedule: timezone prefixes are not supported; set agent.timezone"},
+		{"two defaults", func(f *File) {
+			f.Policies[0].Default = true
+			f.Policies = append(f.Policies, Policy{ID: "p2", Schedule: "@daily", Default: true})
+		}, "policies[1].default: only one policy may be the default"},
+		{"negative retention", func(f *File) { f.Policies[0].Retention.KeepLast = -1 }, "policies[0].retention.keep_last: must not be negative"},
+		{"bad recipient", func(f *File) { f.Encryption.Recipients = []string{"nonsense"} }, "encryption.recipients[0]:"},
+		{"good recipient", func(f *File) {
+			f.Encryption.Recipients = []string{"age1gteuvz0fhznm2sp6qlaysdje4twtg3064xa2vprj40fl5u3nj3nswmdg92"}
+		}, ""},
+		{"bad role", func(f *File) { f.Users[0].Role = "root" }, `users[0].role: must be admin or viewer`},
+		{"user without name", func(f *File) { f.Users[0].Username = "" }, "users[0].username: required"},
+		{"duplicate user", func(f *File) { f.Users = append(f.Users, f.Users[0]) }, "users[1].username: duplicate"},
+		{"user without password", func(f *File) { f.Users[0].Password = "" }, "users[0].password: required"},
+		{"bad credential id", func(f *File) { f.Credentials[0].ID = "X" }, "credentials[0].id: must match"},
+		{"duplicate credential", func(f *File) { f.Credentials = append(f.Credentials, f.Credentials[0]) }, "credentials[1].id: duplicate"},
+		{"bad timezone", func(f *File) { f.Agent.Timezone = "Mars/Base" }, "agent.timezone:"},
+		{"interval too small", func(f *File) { f.Agent.DiscoveryInterval = 5e9 }, "agent.discovery_interval: must be at least 10s"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := validFile()
+			tt.mutate(&f)
+			errs := Validate(f)
+			if tt.want == "" {
+				if len(errs) != 0 {
+					t.Fatalf("errors = %v, want none", errs)
+				}
+				return
+			}
+			for _, e := range errs {
+				if strings.Contains(e.Error(), tt.want) {
+					return
+				}
+			}
+			t.Fatalf("errors = %v, want one containing %q", errs, tt.want)
+		})
+	}
+}
