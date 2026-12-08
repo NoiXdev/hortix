@@ -69,9 +69,8 @@ func newPolicyEnv(t *testing.T, online ...uuid.UUID) *policyEnv {
 		cat: cat, reg: reg,
 		pusher: &PolicyPusher{
 			DB: db, Catalog: cat, Registry: reg,
-			Recipients:  func(context.Context) ([]string, error) { return []string{"age1x"}, nil },
-			Timezone:    func(uuid.UUID) string { return "" },
-			Undelivered: hubrpc.Undelivered,
+			Recipients: func(context.Context) ([]string, error) { return []string{"age1x"}, nil },
+			Timezone:   func(uuid.UUID) string { return "" },
 		},
 	}
 }
@@ -285,5 +284,21 @@ func TestPushAllCollectsErrors(t *testing.T) {
 	}
 	if !errors.Is(err, e.reg.pushErr) {
 		t.Fatalf("PushAll error = %v", err)
+	}
+}
+
+func TestOnConnectToleratesUndeliveredPush(t *testing.T) {
+	ctx := context.Background()
+	for _, pushErr := range []error{hubrpc.ErrAgentOffline, hubrpc.ErrPushTimeout} {
+		t.Run(pushErr.Error(), func(t *testing.T) {
+			e := newPolicyEnv(t)
+			e.seed(t)
+			id := addAgent(t, e.pusher.DB)
+			e.reg.online[id] = true
+			e.reg.pushErr = pushErr
+			if err := e.pusher.OnConnect(ctx, id); err != nil {
+				t.Fatalf("OnConnect = %v, want nil (an error would end the stream)", err)
+			}
+		})
 	}
 }

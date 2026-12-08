@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/delivery"
 )
 
 // maxStreamsPerAgent bounds the live streams of one agent: an agent that
@@ -23,11 +24,13 @@ const maxStreamsPerAgent = 2
 // window and would block the send forever.
 const pushTimeout = 10 * time.Second
 
-// ErrPushTimeout means a Push timed out: delivery is unknown.
-var ErrPushTimeout = errors.New("push timed out, delivery unknown")
+// ErrPushTimeout means a Push timed out: delivery is unknown. It is the same
+// value as delivery.ErrPushTimeout.
+var ErrPushTimeout = delivery.ErrPushTimeout
 
-// ErrAgentOffline means the agent has no live stream.
-var ErrAgentOffline = errors.New("agent offline")
+// ErrAgentOffline means the agent has no live stream. It is the same value as
+// delivery.ErrAgentOffline.
+var ErrAgentOffline = delivery.ErrAgentOffline
 
 var (
 	errSuperseded = status.Error(codes.ResourceExhausted, "superseded by a newer stream")
@@ -210,11 +213,4 @@ func (r *Registry) Cut(agentID uuid.UUID) {
 	for _, l := range live {
 		l.cancel(errRevoked)
 	}
-}
-
-// Undelivered reports whether a Push error means the message did not reach the
-// agent: it was offline, or the push timed out and delivery is unknown. Either
-// way the agent catches up on its next connect.
-func Undelivered(err error) bool {
-	return errors.Is(err, ErrAgentOffline) || errors.Is(err, ErrPushTimeout)
 }

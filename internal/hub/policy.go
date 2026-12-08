@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/delivery"
 )
 
 // This package cannot import catalog or hubrpc (their tests import it), so the
@@ -42,10 +43,6 @@ type PolicyPusher struct {
 	Recipients func(ctx context.Context) ([]string, error)
 	// Timezone returns the agent's schedule timezone ("" = the default).
 	Timezone func(agentID uuid.UUID) string
-	// Undelivered reports that a Push error means the agent did not get the
-	// message (offline, timed out): not a failure, the agent receives the
-	// policy on its next OnConnect. Wire it to hubrpc.Undelivered.
-	Undelivered func(err error) bool
 }
 
 // OnConnect pushes the current policy whatever the agent acked before: it may
@@ -149,7 +146,9 @@ func (p *PolicyPusher) push(ctx context.Context, agentID uuid.UUID, force bool) 
 	}
 	err = p.Registry.Push(agentID, &agentpb.HubMessage{Body: &agentpb.HubMessage_Policy{
 		Policy: &agentpb.Policy{Revision: eff.GetRevision(), Payload: payload}}})
-	if err != nil && p.Undelivered != nil && p.Undelivered(err) {
+	// Offline or timed out: not a failure; the agent receives the policy on
+	// its next OnConnect. An error from OnConnect would end a healthy stream.
+	if errors.Is(err, delivery.ErrAgentOffline) || errors.Is(err, delivery.ErrPushTimeout) {
 		return nil
 	}
 	if err != nil {
