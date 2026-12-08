@@ -1,0 +1,17 @@
+/* Hortix brand tokens · dark-first. Gold is brand only, never a status colour. */
+:root {
+  --hx-ink: #0E1117;
+  --hx-surface: #161B26;
+  --hx-border: #1E2336;
+  --hx-text: #F2F4F8;
+  --hx-muted: #6B7280;
+  --hx-paper: #F6F4EF;
+  --hx-accent: #FFB020;
+  --hx-accent-dim: #C98400;
+  --hx-ok: #34D399;
+  --hx-warn: #FB923C;
+  --hx-fail: #F87171;
+  --hx-unknown: #6B7280;
+  --hx-font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, Menlo, monospace;
+  --hx-font-sans: Inter, system-ui, sans-serif;
+}
