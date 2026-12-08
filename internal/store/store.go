@@ -136,3 +136,32 @@ func (s *Store) CreateSetting(ctx context.Context, key string, v []byte) (bool, 
 	}
 	return n == 1, nil
 }
+
+// SwapSetting replaces the value under key with replacement only if it currently
+// equals old. It reports whether the swap happened.
+func (s *Store) SwapSetting(ctx context.Context, key string, old, replacement []byte) (bool, error) {
+	if old == nil {
+		old = []byte{}
+	}
+	if replacement == nil {
+		replacement = []byte{}
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE settings SET value = ? WHERE key = ? AND value = ?`, replacement, key, old)
+	if err != nil {
+		return false, fmt.Errorf("swap setting %q: %w", key, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("swap setting %q: rows affected: %w", key, err)
+	}
+	return n == 1, nil
+}
+
+// DeleteSetting removes key. Deleting an absent key is not an error.
+func (s *Store) DeleteSetting(ctx context.Context, key string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM settings WHERE key = ?`, key); err != nil {
+		return fmt.Errorf("delete setting %q: %w", key, err)
+	}
+	return nil
+}

@@ -284,3 +284,55 @@ func TestCreateSetting(t *testing.T) {
 		})
 	}
 }
+
+func TestSwapSetting(t *testing.T) {
+	ctx := context.Background()
+	for _, tt := range []struct {
+		name    string
+		seed    *string
+		old     string
+		want    bool
+		wantVal string
+	}{
+		{"matching old swaps", ptr("a"), "a", true, "b"},
+		{"different old is left unchanged", ptr("x"), "a", false, "x"},
+		{"absent key does not swap", nil, "a", false, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := openTemp(t)
+			if tt.seed != nil {
+				if err := s.PutSetting(ctx, "k", []byte(*tt.seed)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			swapped, err := s.SwapSetting(ctx, "k", []byte(tt.old), []byte("b"))
+			if err != nil || swapped != tt.want {
+				t.Fatalf("swapped = %v, err = %v, want %v", swapped, err, tt.want)
+			}
+			got, ok, err := s.Setting(ctx, "k")
+			if err != nil || ok != (tt.seed != nil) || string(got) != tt.wantVal {
+				t.Errorf("stored = %q, %v, %v, want %q", got, ok, err, tt.wantVal)
+			}
+		})
+	}
+}
+
+func TestDeleteSetting(t *testing.T) {
+	ctx := context.Background()
+	s := openTemp(t)
+	if err := s.PutSetting(ctx, "k", []byte("v")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"present key is removed", "absent key is not an error"} {
+		t.Run(name, func(t *testing.T) {
+			if err := s.DeleteSetting(ctx, "k"); err != nil {
+				t.Fatalf("DeleteSetting: %v", err)
+			}
+			if _, ok, err := s.Setting(ctx, "k"); err != nil || ok {
+				t.Errorf("after delete: ok = %v, err = %v", ok, err)
+			}
+		})
+	}
+}
+
+func ptr(s string) *string { return &s }
