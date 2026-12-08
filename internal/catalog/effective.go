@@ -2,18 +2,16 @@ package catalog
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
 	"sort"
 
 	"github.com/google/uuid"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/policyrev"
 )
 
 // Effective builds the policy the hub pushes to one agent:
@@ -27,8 +25,8 @@ import (
 // use DefaultPolicyId. Repeated fields are sorted by id, a policy's target ids
 // keep their order, and recipients and timezone pass through unchanged.
 // Secrets are in plain text: the result must only travel over the agent's
-// mTLS stream and never be logged. Revision is the hex SHA-256 of the
-// deterministic marshal with Revision empty.
+// mTLS stream and never be logged. Revision is policyrev.Revision, the same
+// one a standalone agent computes.
 func (c *Catalog) Effective(ctx context.Context, agentID uuid.UUID, recipients []string, timezone string) (*agentpb.EffectivePolicy, error) {
 	ep := &agentpb.EffectivePolicy{Recipients: recipients, Timezone: timezone}
 	if err := c.tx(ctx, func(tx *sql.Tx) error {
@@ -36,12 +34,11 @@ func (c *Catalog) Effective(ctx context.Context, agentID uuid.UUID, recipients [
 	}); err != nil {
 		return nil, fmt.Errorf("build effective policy: %w", err)
 	}
-	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(ep)
+	rev, err := policyrev.Revision(ep)
 	if err != nil {
-		return nil, fmt.Errorf("marshal effective policy: %w", err)
+		return nil, fmt.Errorf("compute policy revision: %w", err)
 	}
-	sum := sha256.Sum256(raw)
-	ep.Revision = hex.EncodeToString(sum[:])
+	ep.Revision = rev
 	return ep, nil
 }
 
