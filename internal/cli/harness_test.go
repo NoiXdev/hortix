@@ -132,11 +132,12 @@ func (h *harness) mustRun(args ...string) string {
 	return out
 }
 
-// keygen creates an identity file and returns its path and recipient.
-func (h *harness) keygen() (path, recipient string) {
+// keygen creates an identity file and returns its path and recipient; extra
+// is passed to the command (for example --post-quantum).
+func (h *harness) keygen(extra ...string) (path, recipient string) {
 	h.t.Helper()
 	path = filepath.Join(h.t.TempDir(), "key.txt")
-	recipient = strings.TrimSpace(h.mustRun("keygen", "--out", path))
+	recipient = strings.TrimSpace(h.mustRun(append([]string{"keygen", "--out", path}, extra...)...))
 	return path, recipient
 }
 

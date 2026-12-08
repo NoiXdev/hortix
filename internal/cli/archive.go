@@ -52,7 +52,7 @@ func archiveList(ctx context.Context, d Deps, args []string, out, errOut io.Writ
 	if *job == "" {
 		return usagef("--job is required")
 	}
-	s, err := openSession(ctx, d, false, false)
+	s, err := openSession(ctx, d, false, agentIDRequired)
 	if err != nil {
 		return err
 	}
@@ -108,7 +108,7 @@ func archiveInspect(ctx context.Context, d Deps, args []string, out, errOut io.W
 	var targets []target.Target
 	scratch := ""
 	if fi, statErr := os.Stat(pos[0]); statErr != nil || !fi.Mode().IsRegular() {
-		s, err := openSession(ctx, d, false, false)
+		s, err := openSession(ctx, d, false, agentIDOptional)
 		if err != nil {
 			return err
 		}

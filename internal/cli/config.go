@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -33,10 +34,28 @@ type Config struct {
 // ScratchDir is where archives are built.
 func (c Config) ScratchDir() string { return filepath.Join(c.DataDir, "scratch") }
 
-// loadConfig reads the environment. createAgentID says whether a missing agent
-// id may be generated and persisted (backup, restore) or is an error
-// (read-only commands).
-func loadConfig(d Deps, createAgentID bool) (Config, error) {
+// agentIDUse says how a command needs the agent id.
+type agentIDUse int
+
+const (
+	// agentIDOptional: used when present, never created, not an error when
+	// missing (archive inspect names keys in full).
+	agentIDOptional agentIDUse = iota
+	// agentIDRequired: must exist already (archive list).
+	agentIDRequired
+	// agentIDCreate: generated and persisted when missing (backup, restore).
+	agentIDCreate
+)
+
+// agentIDRE: the id becomes a storage path component.
+var agentIDRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+func validAgentID(id string) bool {
+	return agentIDRE.MatchString(id) && !strings.Contains(id, "..")
+}
+
+// loadConfig reads the environment; use says how the agent id is needed.
+func loadConfig(d Deps, use agentIDUse) (Config, error) {
 	get := d.Getenv
 	c := Config{
 		DataDir:     get("HORTIX_DATA_DIR"),
@@ -77,8 +96,13 @@ func loadConfig(d Deps, createAgentID bool) (Config, error) {
 			return Config{}, fmt.Errorf("HORTIX_S3_ENDPOINT is set but %s is missing", strings.Join(missing, ", "))
 		}
 	}
-	if c.AgentID == "" {
-		if c.AgentID, err = persistedAgentID(c.DataDir, createAgentID); err != nil {
+	switch {
+	case c.AgentID != "":
+		if !validAgentID(c.AgentID) {
+			return Config{}, usagef("invalid value for HORTIX_AGENT_ID: %q (1-64 letters, digits, '.', '_' or '-', starting with a letter or digit, no \"..\")", c.AgentID)
+		}
+	default:
+		if c.AgentID, err = persistedAgentID(c.DataDir, use); err != nil {
 			return Config{}, err
 		}
 	}
@@ -102,18 +126,25 @@ func envBool(get func(string) string, name string) (bool, error) {
 	return b, nil
 }
 
-// persistedAgentID reads <dataDir>/agent-id; with create it generates a random
-// UUID when the file is absent.
-func persistedAgentID(dataDir string, create bool) (string, error) {
+// persistedAgentID reads <dataDir>/agent-id. When the file is absent it
+// generates and persists a random UUID (agentIDCreate), returns "" without an
+// error (agentIDOptional) or fails (agentIDRequired).
+func persistedAgentID(dataDir string, use agentIDUse) (string, error) {
 	path := filepath.Join(dataDir, "agent-id")
 	if b, err := os.ReadFile(path); err == nil { //nolint:gosec // path derived from configuration
 		if id := strings.TrimSpace(string(b)); id != "" {
+			if !validAgentID(id) {
+				return "", fmt.Errorf("invalid agent id in %s", path)
+			}
 			return id, nil
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("read agent id: %w", err)
 	}
-	if !create {
+	switch use {
+	case agentIDOptional:
+		return "", nil
+	case agentIDRequired:
 		return "", errors.New("no agent id on this host yet; run a backup first or set HORTIX_AGENT_ID")
 	}
 	id, err := newUUID()

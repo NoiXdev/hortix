@@ -25,9 +25,18 @@ func TestKeygen(t *testing.T) {
 		t.Errorf("mode = %v, want 0600", fi.Mode().Perm())
 	}
 	body, _ := os.ReadFile(path) //nolint:gosec // test path
-	if !strings.Contains(string(body), "AGE-SECRET-KEY-PQ-") {
-		t.Errorf("identity is not a hybrid key: %.20q", body)
+	if !strings.Contains(string(body), "AGE-SECRET-KEY-1") || strings.HasPrefix(recipient, "age1pq") {
+		t.Errorf("default identity is not X25519: %.20q, recipient %.10q", body, recipient)
 	}
+
+	t.Run("post-quantum on request", func(t *testing.T) {
+		pq := filepath.Join(t.TempDir(), "pq.txt")
+		rec := strings.TrimSpace(h.mustRun("keygen", "--out", pq, "--post-quantum"))
+		b, _ := os.ReadFile(pq) //nolint:gosec // test path
+		if !strings.HasPrefix(rec, "age1pq") || !strings.Contains(string(b), "AGE-SECRET-KEY-PQ-") {
+			t.Errorf("not a hybrid key: recipient %.10q", rec)
+		}
+	})
 
 	t.Run("refuses to overwrite", func(t *testing.T) {
 		code, _, errOut := h.run("keygen", "--out", path)

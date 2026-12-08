@@ -46,7 +46,7 @@ func backupCommand(d Deps) Command {
 			if err := checkRecipientKinds(rcpts); err != nil {
 				return err
 			}
-			s, err := openSession(ctx, d, true, true)
+			s, err := openSession(ctx, d, true, agentIDCreate)
 			if err != nil {
 				return err
 			}

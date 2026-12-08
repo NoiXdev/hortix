@@ -57,7 +57,7 @@ func restoreCommand(d Deps) Command {
 			if err != nil {
 				return err
 			}
-			s, err := openSession(ctx, d, true, true)
+			s, err := openSession(ctx, d, true, agentIDCreate)
 			if err != nil {
 				return err
 			}

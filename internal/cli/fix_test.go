@@ -150,7 +150,7 @@ func TestAgentIDHandling(t *testing.T) {
 	data := filepath.Join(t.TempDir(), "data")
 	env := map[string]string{"HORTIX_DATA_DIR": data}
 
-	cfg, err := loadConfig(deps(env), true)
+	cfg, err := loadConfig(deps(env), agentIDCreate)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,12 +165,12 @@ func TestAgentIDHandling(t *testing.T) {
 	if fi == nil || fi.Mode().Perm() != 0o600 || di.Mode().Perm() != 0o700 {
 		t.Errorf("agent-id mode %v, data dir mode %v", fi, di)
 	}
-	again, err := loadConfig(deps(env), false)
+	again, err := loadConfig(deps(env), agentIDRequired)
 	if err != nil || again.AgentID != cfg.AgentID {
 		t.Errorf("re-read id = %q, %v; want %q", again.AgentID, err, cfg.AgentID)
 	}
 	env["HORTIX_AGENT_ID"], env["HORTIX_AGENT_NAME"] = "explicit", "named"
-	cfg, err = loadConfig(deps(env), false)
+	cfg, err = loadConfig(deps(env), agentIDRequired)
 	if err != nil || cfg.AgentID != "explicit" || cfg.AgentName != "named" {
 		t.Errorf("env override: %+v, %v", cfg, err)
 	}
@@ -180,15 +180,17 @@ func TestReadOnlyCommandsDoNotCreateAgentID(t *testing.T) {
 	want := "no agent id on this host yet; run a backup first or set HORTIX_AGENT_ID"
 	h := newHarness(t, true, appContainer())
 	id, rec := h.keygen()
+	h.mustRun("backup", "--job", "shop", "--recipient", rec) // with HORTIX_AGENT_ID: no agent-id file
+	key := h.fake.Keys()[0]
 	delete(h.env, "HORTIX_AGENT_ID")
-	for _, args := range [][]string{
-		{"archive", "list", "--job", "shop"},
-		{"archive", "inspect", "agent-1/shop/x.tar.zst.age", "--identity", id},
-	} {
-		code, _, errOut := h.run(args...)
-		if code != 1 || !strings.Contains(errOut, want) {
-			t.Errorf("%v: code=%d stderr=%q", args, code, errOut)
-		}
+
+	code, _, errOut := h.run("archive", "list", "--job", "shop")
+	if code != 1 || !strings.Contains(errOut, want) {
+		t.Errorf("archive list: code=%d stderr=%q", code, errOut)
+	}
+	// inspect names the key in full: it needs no agent id
+	if out := h.mustRun("archive", "inspect", key, "--identity", id); !strings.Contains(out, "Job:      shop") {
+		t.Errorf("archive inspect output %q", out)
 	}
 	if _, err := os.Stat(filepath.Join(h.data, "agent-id")); err == nil {
 		t.Fatal("read-only command created agent-id")
@@ -199,12 +201,43 @@ func TestReadOnlyCommandsDoNotCreateAgentID(t *testing.T) {
 	}
 }
 
+func TestAgentIDValidation(t *testing.T) {
+	tests := []struct {
+		id string
+		ok bool
+	}{
+		{"agent-1", true},
+		{"0f1e2d3c-4b5a-4968-8776-655443322110", true},
+		{"host.example_1", true},
+		{strings.Repeat("a", 64), true},
+		{strings.Repeat("a", 65), false},
+		{"../evil", false},
+		{"a..b", false},
+		{".hidden", false},
+		{"with/slash", false},
+		{"with space", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.id, func(t *testing.T) {
+			h := newHarness(t, true, appContainer())
+			h.env["HORTIX_AGENT_ID"] = tt.id
+			code, _, errOut := h.run("archive", "list", "--job", "shop")
+			if tt.ok && code != 0 {
+				t.Fatalf("code=%d stderr=%q", code, errOut)
+			}
+			if !tt.ok && (code != 2 || !strings.Contains(errOut, "HORTIX_AGENT_ID")) {
+				t.Fatalf("code=%d stderr=%q, want usage error naming HORTIX_AGENT_ID", code, errOut)
+			}
+		})
+	}
+}
+
 func TestS3Config(t *testing.T) {
 	d := func(env map[string]string) Deps {
 		return Deps{Getenv: func(k string) string { return env[k] }, Hostname: func() (string, error) { return "h", nil }}
 	}
 	base := map[string]string{"HORTIX_AGENT_ID": "a", "HORTIX_DATA_DIR": t.TempDir()}
-	cfg, err := loadConfig(d(base), false)
+	cfg, err := loadConfig(d(base), agentIDRequired)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +250,7 @@ func TestS3Config(t *testing.T) {
 			"HORTIX_S3_BUCKET": "b", "HORTIX_S3_ACCESS_KEY": "ak", "HORTIX_S3_SECRET_KEY": s3Secret,
 		}
 		delete(env, missing)
-		_, err := loadConfig(d(env), false)
+		_, err := loadConfig(d(env), agentIDRequired)
 		if err == nil || !strings.Contains(err.Error(), missing) || strings.Contains(err.Error(), s3Secret) {
 			t.Errorf("missing %s: err = %v", missing, err)
 		}
@@ -226,7 +259,7 @@ func TestS3Config(t *testing.T) {
 		"HORTIX_AGENT_ID": "a", "HORTIX_DATA_DIR": base["HORTIX_DATA_DIR"], "HORTIX_S3_ENDPOINT": "s3.example.com",
 		"HORTIX_S3_BUCKET": "b", "HORTIX_S3_ACCESS_KEY": "ak", "HORTIX_S3_SECRET_KEY": "sk",
 	}
-	cfg, err = loadConfig(d(env), false)
+	cfg, err = loadConfig(d(env), agentIDRequired)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +315,7 @@ func TestMixedRecipientKindsRefused(t *testing.T) {
 	const want = "cannot mix post-quantum (age1pq"
 	t.Run("backup", func(t *testing.T) {
 		h := newHarness(t, false, appContainer())
-		_, rec := h.keygen()
+		_, rec := h.keygen("--post-quantum")
 		code, _, errOut := h.run("backup", "--job", "shop", "--recipient", rec, "--recipient", x.Recipient().String())
 		if code != 1 || !strings.Contains(errOut, want) {
 			t.Fatalf("code=%d stderr=%q", code, errOut)
@@ -293,7 +326,7 @@ func TestMixedRecipientKindsRefused(t *testing.T) {
 	})
 	t.Run("restore checks identity plus extra recipient before the prompt", func(t *testing.T) {
 		h := newHarness(t, false, appContainer())
-		id, rec := h.keygen()
+		id, rec := h.keygen("--post-quantum")
 		arch := h.backupLocal("shop", rec)
 		code, out, errOut := h.run("restore", "--job", "shop", "--archive", arch, "--identity", id, "--recipient", x.Recipient().String())
 		if code != 1 || !strings.Contains(errOut, want) {

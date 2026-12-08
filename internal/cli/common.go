@@ -27,9 +27,9 @@ type session struct {
 }
 
 // openSession loads the configuration and targets; with needEngine it also
-// connects to Docker, with createAgentID it may create the agent id.
-func openSession(ctx context.Context, d Deps, needEngine, createAgentID bool) (*session, error) {
-	cfg, err := loadConfig(d, createAgentID)
+// connects to Docker. use says how the agent id is needed.
+func openSession(ctx context.Context, d Deps, needEngine bool, use agentIDUse) (*session, error) {
+	cfg, err := loadConfig(d, use)
 	if err != nil {
 		return nil, err
 	}
@@ -65,11 +65,10 @@ func findJob(jobs []discovery.Job, name string) (discovery.Job, error) {
 	return discovery.Job{}, fmt.Errorf("no job %q found on this host", name)
 }
 
-// parseAgeRecipients accepts any age recipient, X25519 included: archives
-// made for existing keys must stay possible even though keygen only creates
-// post-quantum hybrid keys.
+// parseAgeRecipients accepts both kinds keygen creates: X25519 (the default)
+// and post-quantum hybrid recipients.
 func parseAgeRecipients(r io.Reader) ([]age.Recipient, error) {
-	return age.ParseRecipients(r) //nolint:staticcheck // deliberate: also accept classic X25519 recipients
+	return age.ParseRecipients(r) //nolint:staticcheck // deliberate: X25519 recipients are the default kind
 }
 
 // parseRecipients reads recipients from literal values and recipient files.
