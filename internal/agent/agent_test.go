@@ -5,16 +5,22 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"errors"
 	"math/big"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/test/bufconn"
+
+	"github.com/noixdev/hortix/internal/ca"
 	"github.com/noixdev/hortix/internal/enroll"
 )
 
@@ -224,6 +230,20 @@ func TestRenewReplacesCert(t *testing.T) {
 	certBefore := readFile(t, filepath.Join(dir, "agent", "agent.crt"))
 	cacheBefore := id.CacheKey()
 
+	// Captured before the renewal: it must hand out the new cert afterwards.
+	cfg := id.TLSConfig(hubName)
+	if cfg.GetClientCertificate == nil {
+		t.Fatal("TLSConfig must resolve the client cert lazily (GetClientCertificate)")
+	}
+	serial := func() string {
+		c, err := cfg.GetClientCertificate(&tls.CertificateRequestInfo{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ca.SerialHex(c.Leaf)
+	}
+	serialBefore := serial()
+
 	conn, err := Dial(ctx, hubAddr, id, h.dialer())
 	if err != nil {
 		t.Fatal(err)
@@ -231,6 +251,9 @@ func TestRenewReplacesCert(t *testing.T) {
 	defer func() { _ = conn.Close() }()
 	if err := Renew(ctx, conn, id); err != nil {
 		t.Fatal(err)
+	}
+	if serial() == serialBefore {
+		t.Fatal("an existing TLS config still presents the old certificate after Renew")
 	}
 
 	certAfter := readFile(t, filepath.Join(dir, "agent", "agent.crt"))
@@ -247,8 +270,7 @@ func TestRenewReplacesCert(t *testing.T) {
 	if err != nil || re.AgentID() != id.AgentID() {
 		t.Fatalf("reload after renew: %v", err)
 	}
-	// A new connection presents the new cert (the hub only accepts the latest
-	// serial for a renewal), so a second renewal must work without rebuilding.
+	// A fresh connection authenticates with the renewed identity.
 	conn2, err := Dial(ctx, hubAddr, id, h.dialer())
 	if err != nil {
 		t.Fatal(err)
@@ -262,16 +284,36 @@ func TestRenewReplacesCert(t *testing.T) {
 func TestDialTrustsOnlyStoredCA(t *testing.T) {
 	h := newHub(t)
 	id, _ := h.enrolled(t, "alpha")
-	other := newHub(t) // a hub with a different CA
-	conn, err := Dial(context.Background(), hubAddr, id, other.dialer())
+	// A plain TLS server (no client-cert requirement) whose certificate comes
+	// from a different CA: only the agent's server verification can reject it.
+	foreign := newHub(t)
+	cert, err := foreign.ca.ServerCert([]string{hubName})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lis := bufconn.Listen(1 << 20)
+	tlsLis := tls.NewListener(lis, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13})
+	t.Cleanup(func() { _ = tlsLis.Close() })
+	go func() {
+		for {
+			c, err := tlsLis.Accept()
+			if err != nil {
+				return
+			}
+			go func() { _ = c.(*tls.Conn).Handshake(); _ = c.Close() }()
+		}
+	}()
+	dialer := grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return lis.Dial() })
+	conn, err := Dial(context.Background(), hubAddr, id, dialer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := Renew(ctx, conn, id); err == nil {
-		t.Fatal("renewal against a hub with a different CA succeeded")
+	err = Renew(ctx, conn, id)
+	if err == nil || !strings.Contains(err.Error(), "certificate signed by unknown authority") {
+		t.Fatalf("want an unknown-authority failure, got %v", err)
 	}
 }
 
