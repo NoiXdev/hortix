@@ -31,7 +31,7 @@ type Engine struct {
 	// Containers are the fake containers; Stop/Start mutate Running.
 	Containers []dockerx.Container
 	// Err injects an error per method name: "info", "list", "exec", "copy",
-	// "stop", "start", "helper".
+	// "stop", "start", "helper", "image".
 	Err map[string]error
 
 	// ExecFunc, CopyFromFunc and RunHelperFunc script the respective calls.
@@ -41,11 +41,13 @@ type Engine struct {
 	RunHelperFunc func(h dockerx.HelperSpec) (dockerx.ExecResult, error)
 
 	// Calls records every call as "<method> <container name>" ("copy" adds
-	// the path, "helper" uses the VolumesFrom value). Execs and Helpers hold
-	// the details.
+	// the path, "helper" uses the VolumesFrom value, "image" the image
+	// reference). Execs and Helpers hold the details.
 	Calls   []string
 	Execs   []ExecCall
 	Helpers []dockerx.HelperSpec
+
+	missingImages map[string]bool
 }
 
 var _ dockerx.Engine = (*Engine)(nil)
@@ -62,6 +64,17 @@ func (e *Engine) SetRunning(name string, running bool) {
 	if i := e.find(name); i >= 0 {
 		e.Containers[i].Running = running
 	}
+}
+
+// SetImageMissing makes ImageExists report ref as absent; every other image
+// is present.
+func (e *Engine) SetImageMissing(ref string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.missingImages == nil {
+		e.missingImages = map[string]bool{}
+	}
+	e.missingImages[ref] = true
 }
 
 // CallLog returns a copy of Calls.
@@ -238,4 +251,16 @@ func (e *Engine) RunHelper(_ context.Context, h dockerx.HelperSpec) (dockerx.Exe
 		return dockerx.ExecResult{}, nil
 	}
 	return fn(h)
+}
+
+// ImageExists records the call; images are present unless SetImageMissing
+// was called for them.
+func (e *Engine) ImageExists(_ context.Context, ref string) (bool, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.Calls = append(e.Calls, "image "+ref)
+	if err := e.Err["image"]; err != nil {
+		return false, err
+	}
+	return !e.missingImages[ref], nil
 }

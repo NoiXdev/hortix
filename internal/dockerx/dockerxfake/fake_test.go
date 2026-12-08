@@ -99,3 +99,26 @@ func TestFakeConcurrentUse(t *testing.T) {
 		t.Fatalf("snapshot aliases internal labels: %q", got)
 	}
 }
+
+func TestFakeImageExists(t *testing.T) {
+	ctx := context.Background()
+	f := dockerxfake.New()
+	if ok, err := f.ImageExists(ctx, "noixdev/hortix:1"); !ok || err != nil {
+		t.Fatalf("default image = %v, %v; want present", ok, err)
+	}
+	f.SetImageMissing("noixdev/hortix:1")
+	if ok, err := f.ImageExists(ctx, "noixdev/hortix:1"); ok || err != nil {
+		t.Fatalf("missing image = %v, %v; want absent", ok, err)
+	}
+	if ok, _ := f.ImageExists(ctx, "other:1"); !ok {
+		t.Fatal("other image should stay present")
+	}
+	boom := errors.New("daemon gone")
+	f.Err["image"] = boom
+	if _, err := f.ImageExists(ctx, "other:1"); !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want injected", err)
+	}
+	if got, want := f.CallLog(), []string{"image noixdev/hortix:1", "image noixdev/hortix:1", "image other:1", "image other:1"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls = %q, want %q", got, want)
+	}
+}

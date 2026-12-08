@@ -181,6 +181,16 @@ func (m *moby) Start(ctx context.Context, id string) error {
 	return nil
 }
 
+func (m *moby) ImageExists(ctx context.Context, ref string) (bool, error) {
+	if _, err := m.cli.ImageInspect(ctx, ref); err != nil {
+		if cerrdefs.IsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("inspect image %s: %w", ref, err)
+	}
+	return true, nil
+}
+
 func (m *moby) RunHelper(ctx context.Context, h HelperSpec) (ExecResult, error) {
 	if _, err := m.cli.ImageInspect(ctx, h.Image); err != nil {
 		if cerrdefs.IsNotFound(err) {

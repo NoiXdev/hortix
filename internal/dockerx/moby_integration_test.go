@@ -151,6 +151,12 @@ func TestMobyRoundTrip(t *testing.T) {
 		t.Fatalf("RunHelper took %v after cancel", d)
 	}
 
+	if ok, err := eng.ImageExists(ctx, testImage); !ok || err != nil {
+		t.Fatalf("ImageExists(%s) = %v, %v; want present", testImage, ok, err)
+	}
+	if ok, err := eng.ImageExists(ctx, "hortix-no-such-image:0"); ok || err != nil {
+		t.Fatalf("ImageExists(missing) = %v, %v; want absent without error", ok, err)
+	}
 	if _, err := eng.RunHelper(ctx, dockerx.HelperSpec{Image: "hortix-no-such-image:0", VolumesFrom: id}); err == nil ||
 		!strings.Contains(err.Error(), "helper image hortix-no-such-image:0 not found locally") {
 		t.Fatalf("missing image error = %v", err)

@@ -68,6 +68,9 @@ type Engine interface {
 	// RunHelper runs a helper container to completion and removes it. The
 	// image must already exist locally.
 	RunHelper(ctx context.Context, h HelperSpec) (ExecResult, error)
+	// ImageExists reports whether image ref is present locally; a missing
+	// image is (false, nil).
+	ImageExists(ctx context.Context, ref string) (bool, error)
 }
 
 // ErrNotRunning is returned by Exec when the container is not running.
