@@ -56,6 +56,9 @@ func NewServer(d Deps) *grpc.Server {
 		MinVersion: tls.VersionTLS13,
 		ClientAuth: tls.VerifyClientCertIfGiven,
 		ClientCAs:  d.CA.Pool(),
+		// Client chains are verified at the injected time, like the CA's own
+		// checks; nil means the wall clock.
+		Time: d.Now,
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 			c, err := d.CA.ServerCert(d.ServerNames)
 			if err != nil {

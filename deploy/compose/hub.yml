@@ -1,0 +1,45 @@
+# Hortix hub: web UI and API on 8080, agent gateway on 8443.
+#
+# Put the web UI behind your reverse proxy for TLS. Port 8443 carries gRPC
+# with the hub's own CA and mutual TLS: publish it directly (no TLS
+# termination in front of it) at the address in hub.grpc_public_addr.
+#
+#   HORTIX_SECRET_KEY=$(openssl rand -hex 32)   # keep it safe: it seals every stored secret
+#   docker compose -f hub.yml up -d
+#
+# On first start without users the hub logs a setup token: open
+# <public_url>/setup to create the first admin, or declare users in the
+# config file. Create an enrollment token for each agent:
+#
+#   docker compose -f hub.yml exec hub hortix token create
+
+services:
+  hub:
+    image: noixdev/hortix:latest
+    command: hub
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+      - "8443:8443"
+    environment:
+      HORTIX_SECRET_KEY: ${HORTIX_SECRET_KEY}
+      HORTIX_HUB_GRPC_PUBLIC_ADDR: ${HORTIX_GRPC_PUBLIC_ADDR:-hortix.example.com:8443}
+      HORTIX_HUB_PUBLIC_URL: ${HORTIX_PUBLIC_URL:-https://hortix.example.com}
+      # Secrets referenced from the config file.
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      SHOP_DB_PASSWORD: ${SHOP_DB_PASSWORD}
+    volumes:
+      - ./hortix.example.yml:/etc/hortix/hortix.yml:ro
+      - hortix-data:/var/lib/hortix
+    secrets:
+      - s3_secret_key
+      - hortix_admin_password
+
+secrets:
+  s3_secret_key:
+    file: ./secrets/s3_secret_key
+  hortix_admin_password:
+    file: ./secrets/hortix_admin_password
+
+volumes:
+  hortix-data:

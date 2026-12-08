@@ -1,0 +1,36 @@
+# Hortix agent for an additional host, connected to a hub.
+#
+# Create a token on the hub (`hortix token create`, or Agents > Enroll in the
+# UI) and start the agent with it once:
+#
+#   HORTIX_ENROLL_TOKEN=hxa1.... docker compose -f agent.yml up -d
+#
+# The agent stores its identity in the data volume; later starts need no
+# token. It keeps the last policy cached, so scheduled backups keep running
+# while the hub is unreachable and their results are delivered afterwards.
+#
+# Backup data goes from the agent straight to the targets, never through the
+# hub. The docker socket is effectively root on this host.
+#
+# Containers are picked up through labels, e.g. on your application:
+#
+#   labels:
+#     hortix.job: shop
+#     hortix.volumes: uploads
+
+services:
+  agent:
+    image: noixdev/hortix:latest
+    command: agent
+    restart: unless-stopped
+    environment:
+      HORTIX_HUB_URL: ${HORTIX_HUB_URL:-hortix.example.com:8443}
+      HORTIX_ENROLL_TOKEN: ${HORTIX_ENROLL_TOKEN:-}
+      HORTIX_AGENT_NAME: ${HORTIX_AGENT_NAME:-}   # empty: the container hostname
+      HORTIX_AGENT_TIMEZONE: ${HORTIX_AGENT_TIMEZONE:-UTC}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - hortix-agent-data:/var/lib/hortix
+
+volumes:
+  hortix-agent-data:

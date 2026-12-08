@@ -24,6 +24,19 @@ const (
 // errors; shorter ones would mangle unrelated text such as line numbers.
 const minRedact = 4
 
+// DefaultPath is where the configuration is read from when HORTIX_CONFIG is
+// not set; a missing file there is not an error.
+const DefaultPath = "/etc/hortix/hortix.yml"
+
+// LoadEnv loads the file HORTIX_CONFIG names (a missing file is an error) or,
+// without it, DefaultPath (a missing file yields the empty configuration).
+func LoadEnv(getenv func(string) string, readFile func(string) ([]byte, error)) (File, error) {
+	if path := getenv("HORTIX_CONFIG"); path != "" {
+		return Load(path, true, getenv, readFile)
+	}
+	return Load(DefaultPath, false, getenv, readFile)
+}
+
 // Load reads the configuration at path. A missing file is an error when
 // explicit is set (HORTIX_CONFIG was given) and otherwise yields an empty
 // configuration, which the environment and the defaults can still fill. The

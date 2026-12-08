@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -44,9 +45,8 @@ func Enroll(ctx context.Context, hubAddr, token, name, version, dir string, opts
 	if err != nil {
 		return nil, fmt.Errorf("parse hub address: %w", err)
 	}
-	base := filepath.Join(dir, identityDir)
-	if _, err := os.Stat(filepath.Join(base, metaFile)); err == nil {
-		return nil, fmt.Errorf("agent already enrolled in %s", base)
+	if err := checkNotEnrolled(dir); err != nil {
+		return nil, err
 	}
 	key, err := generateKey()
 	if err != nil {
@@ -85,7 +85,13 @@ func Enroll(ctx context.Context, hubAddr, token, name, version, dir string, opts
 	if sha256.Sum256(caCert.Raw) != tok.CAPin {
 		return nil, errors.New("hub CA does not match the pinned hash")
 	}
-	if _, _, err := parseCert(resp.GetCertPem(), key); err != nil {
+	return persistIdentity(dir, id, name, key, resp.GetCertPem(), resp.GetCaPem())
+}
+
+// persistIdentity checks that certPEM belongs to key and writes the identity
+// under dir; agent.json goes last, as it marks the enrollment complete.
+func persistIdentity(dir string, id uuid.UUID, name string, key *ecdsa.PrivateKey, certPEM, caPEM []byte) (*Identity, error) {
+	if _, _, err := parseCert(certPEM, key); err != nil {
 		return nil, err
 	}
 	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
@@ -96,14 +102,14 @@ func Enroll(ctx context.Context, hubAddr, token, name, version, dir string, opts
 	if err != nil {
 		return nil, fmt.Errorf("encode %s: %w", metaFile, err)
 	}
-	// agent.json goes last: it marks the enrollment complete.
+	base := filepath.Join(dir, identityDir)
 	for _, f := range []struct {
 		name    string
 		content []byte
 	}{
 		{keyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})},
-		{certFile, resp.GetCertPem()},
-		{caFile, resp.GetCaPem()},
+		{certFile, certPEM},
+		{caFile, caPEM},
 		{metaFile, metaJSON},
 	} {
 		if err := writeFileAtomic(base, f.name, f.content, 0o600); err != nil {
@@ -111,6 +117,15 @@ func Enroll(ctx context.Context, hubAddr, token, name, version, dir string, opts
 		}
 	}
 	return LoadIdentity(dir)
+}
+
+// checkNotEnrolled refuses to overwrite a completed enrollment under dir.
+func checkNotEnrolled(dir string) error {
+	base := filepath.Join(dir, identityDir)
+	if _, err := os.Stat(filepath.Join(base, metaFile)); err == nil {
+		return fmt.Errorf("agent already enrolled in %s", base)
+	}
+	return nil
 }
 
 // pinnedConfig trusts exactly the CA whose DER hashes to pin. Standard
@@ -177,4 +192,34 @@ func Renew(ctx context.Context, conn *grpc.ClientConn, id *Identity) error {
 		return errors.New("renew certificate: hub answered for another agent")
 	}
 	return id.swapCert(resp.GetCertPem())
+}
+
+// LocalSigner issues the first certificate for csrPEM in-process: it
+// registers the agent named name and returns its id, the certificate and the
+// hub CA, all PEM.
+type LocalSigner func(ctx context.Context, csrPEM []byte, name string) (agentID uuid.UUID, certPEM, caPEM []byte, err error)
+
+// EnrollLocal creates and persists an identity under dir without a token or
+// a network round trip; the all-in-one hub enrolls its embedded agent this
+// way.
+func EnrollLocal(ctx context.Context, name, dir string, sign LocalSigner) (*Identity, error) {
+	if err := ca.CheckAgentName(name); err != nil {
+		return nil, fmt.Errorf("check agent name: %w", err)
+	}
+	if err := checkNotEnrolled(dir); err != nil {
+		return nil, err
+	}
+	key, err := generateKey()
+	if err != nil {
+		return nil, fmt.Errorf("generate agent key: %w", err)
+	}
+	csr, err := makeCSR(key, name)
+	if err != nil {
+		return nil, err
+	}
+	id, certPEM, caPEM, err := sign(ctx, csr, name)
+	if err != nil {
+		return nil, fmt.Errorf("sign agent certificate: %w", err)
+	}
+	return persistIdentity(dir, id, name, key, certPEM, caPEM)
 }

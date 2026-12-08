@@ -1,0 +1,125 @@
+package hubserver
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+	"google.golang.org/grpc"
+
+	"github.com/noixdev/hortix/internal/api"
+	"github.com/noixdev/hortix/internal/hub"
+	"github.com/noixdev/hortix/internal/hubrpc"
+)
+
+// shutdownTimeout bounds the graceful shutdown of each server. Agent streams
+// are long-lived, so gRPC falls back to a hard stop after it.
+const shutdownTimeout = 10 * time.Second
+
+// serve listens, serves until ctx ends and shuts down.
+func (h *hubProc) serve(ctx context.Context) error {
+	f := h.cfg.Load()
+	grpcLis, err := net.Listen("tcp", f.Hub.GRPCListen)
+	if err != nil {
+		return fmt.Errorf("listen for gRPC on %s: %w", f.Hub.GRPCListen, err)
+	}
+	httpLis, err := net.Listen("tcp", f.Hub.Listen)
+	if err != nil {
+		_ = grpcLis.Close()
+		return fmt.Errorf("listen for HTTP on %s: %w", f.Hub.Listen, err)
+	}
+	grpcSrv := h.grpcServer(f.Hub.GRPCPublicAddr)
+	httpSrv := &http.Server{Handler: h.apiHandler(f.Hub.PublicURL), ReadHeaderTimeout: 10 * time.Second}
+
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		if err := grpcSrv.Serve(grpcLis); err != nil {
+			return fmt.Errorf("serve gRPC: %w", err)
+		}
+		return nil
+	})
+	g.Go(func() error {
+		if err := httpSrv.Serve(httpLis); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("serve HTTP: %w", err)
+		}
+		return nil
+	})
+	g.Go(func() error {
+		<-gctx.Done()
+		h.shutdown(gctx, httpSrv, grpcSrv)
+		return nil
+	})
+	g.Go(func() error {
+		h.watchSignals(gctx)
+		return nil
+	})
+	h.log.InfoContext(ctx, "hub listening", "http", httpLis.Addr().String(), "grpc", grpcLis.Addr().String(), "version", h.d.Version)
+	if h.d.Ready != nil {
+		h.d.Ready(httpLis.Addr(), grpcLis.Addr())
+	}
+	if h.d.Local != nil {
+		g.Go(func() error {
+			err := h.d.Local(gctx, Local{GRPCAddr: grpcLis.Addr(), Sign: h.signLocal})
+			if err != nil && gctx.Err() == nil {
+				return fmt.Errorf("embedded agent: %w", err)
+			}
+			return nil
+		})
+	}
+	return g.Wait()
+}
+
+func (h *hubProc) grpcServer(publicAddr string) *grpc.Server {
+	stream := hubrpc.NewStreamHandler(hubrpc.StreamDeps{
+		Registry: h.reg,
+		Sink:     &hub.Sink{Inventories: h.inv, Policies: h.pusher, Runs: h.runs},
+		Now:      h.d.Now,
+		Revoked:  h.enroll.Revoked,
+		Log:      h.log,
+	})
+	return hubrpc.NewServer(hubrpc.Deps{
+		CA: h.ca, Enroll: h.enroll, Stream: stream,
+		ServerNames: serverNames(publicAddr), Now: h.d.Now, Log: h.log,
+	})
+}
+
+func (h *hubProc) apiHandler(publicURL string) http.Handler {
+	return api.New(api.Deps{
+		Auth: h.auth, Setup: h.setup, Enroll: h.enroll, Catalog: h.catalog, Runs: h.runs,
+		Registry: h.reg, Pusher: h.pusher, HubKey: h.keys, Reload: h.reload,
+		CAPin: h.ca.Pin, PublicURL: publicURL, Version: h.d.Version, Now: h.d.Now, Log: h.log,
+	})
+}
+
+// shutdown stops both servers, each within shutdownTimeout.
+func (h *hubProc) shutdown(ctx context.Context, httpSrv *http.Server, grpcSrv *grpc.Server) {
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if err := httpSrv.Shutdown(sctx); err != nil {
+			h.log.WarnContext(sctx, "HTTP shutdown", "error", err)
+			_ = httpSrv.Close()
+		}
+	})
+	wg.Go(func() {
+		stopped := make(chan struct{})
+		go func() {
+			grpcSrv.GracefulStop()
+			close(stopped)
+		}()
+		select {
+		case <-stopped:
+		case <-sctx.Done():
+			grpcSrv.Stop()
+			<-stopped
+		}
+	})
+	wg.Wait()
+	h.log.InfoContext(sctx, "hub stopped")
+}

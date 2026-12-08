@@ -1,0 +1,72 @@
+# Example Hortix configuration ("configuration as code").
+#
+# Mount it at /etc/hortix/hortix.yml (or point HORTIX_CONFIG at it). Items
+# declared here are managed by the file: the web UI shows them read-only, and
+# `docker kill -s HUP <hub>` or "Reload config" applies changes.
+#
+# Secrets never appear literally: every secret field takes ${VAR} (expanded
+# from the environment) or a <field>_file variant naming a file, for example
+# a Docker secret under /run/secrets. A literal secret fails validation.
+# Check the file with: hortix config validate hortix.example.yml
+#
+# Any scalar key can also be set from the environment as HORTIX_<PATH>,
+# e.g. hub.public_url as HORTIX_HUB_PUBLIC_URL; the environment wins.
+
+hub:
+  listen: ":8080"                      # web UI and API
+  grpc_listen: ":8443"                 # gRPC gateway for agents (internal CA, mTLS)
+  grpc_public_addr: hortix.example.com:8443  # what remote agents dial; the server cert names this host
+  public_url: https://hortix.example.com     # behind your reverse proxy; https makes the session cookie Secure
+  data_dir: /var/lib/hortix
+  secret_key: ${HORTIX_SECRET_KEY}     # 64 hex characters: openssl rand -hex 32
+
+agent:
+  # name: web-1                        # defaults to the hostname ("local" in all-in-one)
+  # hub_url: hortix.example.com:8443   # set on remote agents; unset = standalone
+  # enroll_token_file: /run/secrets/hortix_enroll_token
+  timezone: Europe/Berlin              # cron schedules are evaluated in this zone
+  discovery_interval: 1m
+
+encryption:
+  # Extra age recipients every archive is encrypted to, next to the hub's own
+  # key. Keep the matching identities offline.
+  recipients:
+    - age1replace-with-your-recipient
+  # false: the hub forgets its private key once it was shown in the UI;
+  # restores then need your saved copy.
+  keep_private_key: true
+
+targets:
+  - id: offsite
+    name: Off-site S3
+    type: s3
+    s3:
+      endpoint: s3.eu-central-1.amazonaws.com
+      region: eu-central-1
+      bucket: my-backups
+      prefix: hortix
+      access_key: ${S3_ACCESS_KEY}
+      secret_key_file: /run/secrets/s3_secret_key
+
+policies:
+  - id: nightly
+    name: Nightly
+    default: true                      # jobs without an assignment use it
+    schedule: "0 3 * * *"
+    targets: [offsite]
+    retention:
+      keep_last: 3
+      keep_daily: 7
+      keep_weekly: 4
+      keep_monthly: 6
+
+users:
+  - username: admin
+    role: admin
+    password_file: /run/secrets/hortix_admin_password
+
+# Database logins referenced by the label hortix.db.credential: <id>.
+credentials:
+  - id: shop-db
+    user: backup
+    password: ${SHOP_DB_PASSWORD}

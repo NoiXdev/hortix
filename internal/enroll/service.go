@@ -113,14 +113,34 @@ func (s *Service) Claim(ctx context.Context, t Token, name string) (uuid.UUID, e
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
 		return uuid.Nil, ErrTokenInvalid
 	}
-	id := uuid.New()
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO agents(id, name, version, enrolled_at) VALUES(?, ?, '', ?)`,
-		id.String(), name, now.UnixMilli()); err != nil {
-		return uuid.Nil, fmt.Errorf("insert agent: %w", err)
+	id, err := insertAgent(ctx, tx, name, now)
+	if err != nil {
+		return uuid.Nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return uuid.Nil, fmt.Errorf("commit claim: %w", err)
+	}
+	return id, nil
+}
+
+// RegisterLocal registers an agent without a token: the all-in-one hub
+// enrolls its embedded agent in-process. The name is checked as in Claim.
+func (s *Service) RegisterLocal(ctx context.Context, name string) (uuid.UUID, error) {
+	if err := ca.CheckAgentName(name); err != nil {
+		return uuid.Nil, fmt.Errorf("register local agent: %w", err)
+	}
+	return insertAgent(ctx, s.db, name, s.now())
+}
+
+// insertAgent adds a new agent row under a fresh UUIDv4.
+func insertAgent(ctx context.Context, db interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}, name string, now time.Time) (uuid.UUID, error) {
+	id := uuid.New()
+	if _, err := db.ExecContext(ctx,
+		`INSERT INTO agents(id, name, version, enrolled_at) VALUES(?, ?, '', ?)`,
+		id.String(), name, now.UnixMilli()); err != nil {
+		return uuid.Nil, fmt.Errorf("insert agent: %w", err)
 	}
 	return id, nil
 }

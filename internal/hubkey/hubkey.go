@@ -157,3 +157,14 @@ func load(ctx context.Context, st *store.Store, box *secretbox.Box) (*age.X25519
 	}
 	return id, nil
 }
+
+// Shown reports whether RevealOnce has handed out the private key. Only then
+// may keep_private_key: false forget it: the operator had their one chance
+// to save it.
+func Shown(ctx context.Context, st *store.Store) (bool, error) {
+	v, _, err := st.Setting(ctx, keyShown)
+	if err != nil {
+		return false, fmt.Errorf("load hub key state: %w", err)
+	}
+	return string(v) == string(valueTrue), nil
+}

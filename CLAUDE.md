@@ -21,6 +21,44 @@ Everything in the repo is English (code, comments, commits, specs, plans).
 - Unexported by default; one responsibility per file (~400 lines is a split signal).
 - Table-driven tests.
 
+## Package map
+
+Process modes (`internal/cli`): `hub`, `agent` (with a hub or standalone),
+`all-in-one` (hub plus embedded agent), plus the Plan 1 commands.
+
+- `agent` - agent runtime: enrollment, identity, scheduler, executor, outbox, policy cache, hub session
+- `agentpb` - generated protobuf/gRPC code of the agent-hub protocol (`proto/`)
+- `api` - hub REST API under `/api/v1` (huma), session auth, problem JSON
+- `archive` - the archive format (tar + zstd + age, manifest)
+- `auth` - hub users, argon2id, sessions, first-run setup, config users, audit log
+- `backup` - one job into one encrypted archive (hooks, dumps, volumes, paths, stop)
+- `buildinfo` - version stamped at build time
+- `ca` - hub's internal CA: agent client certs, gRPC server cert
+- `catalog` - targets, policies, credentials, assignments, config reconcile, effective policy
+- `cli` - subcommand dispatch and the hub/agent/all-in-one wiring of the agent side
+- `config` - YAML config: load, `${VAR}`/`*_file` secrets, env overrides, validation
+- `dbcreds` - database credentials of a labeled container
+- `delivery` - sentinel errors of a hub-to-agent push
+- `discovery` - labeled containers grouped into jobs
+- `dockerx` (+`dockerxfake`) - narrow Docker engine adapter
+- `dump` - database dumps/restores via docker exec
+- `enroll` - enrollment tokens, agents and their certificates
+- `exclude` - `hortix.exclude` glob matching
+- `extract` - safe tar extraction
+- `hub` - hub domain services: inventory, policy pusher, stream sink
+- `hubkey` - the hub's own age key
+- `hubrpc` - hub gRPC surface: enroll, renew, agent stream, registry
+- `hubserver` - hub process wiring: startup, listeners, reload, shutdown
+- `jobrun` - backup, upload to every target, retention
+- `labels` - `hortix.*` label parsing
+- `policyrev` - revision hash of an effective policy
+- `restore` - restore planning and execution
+- `retention` - GFS keep selection
+- `runs` - run ingestion, listing and run-now
+- `secretbox` - AES-256-GCM sealing under `HORTIX_SECRET_KEY`
+- `store` - hub SQLite store and migrations
+- `target` (+`targetfake`) - remote archive storage (S3)
+
 ## Workflow
 
 - TDD: failing test first, watch it fail for the right reason, then implement.

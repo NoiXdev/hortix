@@ -2,17 +2,13 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/noixdev/hortix/internal/ca"
 	"github.com/noixdev/hortix/internal/enroll"
-	"github.com/noixdev/hortix/internal/secretbox"
-	"github.com/noixdev/hortix/internal/store"
+	"github.com/noixdev/hortix/internal/hubserver"
 )
 
 const createUsage = "usage: hortix token create [--max-uses N] [--ttl 24h]"
@@ -45,27 +41,17 @@ func tokenCommand(d Deps) Command {
 }
 
 func createToken(ctx context.Context, d Deps, maxUses int, ttl time.Duration, out, errOut io.Writer) error {
-	cfg, err := loadFileConfig(d)
-	if err != nil {
-		return fmt.Errorf("load config: %w", errors.Join(splitErrors(err)...))
-	}
-	if cfg.Hub.SecretKey == "" {
-		return errors.New("hub.secret_key (HORTIX_SECRET_KEY) is required")
-	}
-	key, err := secretbox.ParseHexKey(cfg.Hub.SecretKey)
+	cfg, err := loadProcessConfig(d)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(cfg.Hub.DataDir, 0o700); err != nil {
-		return fmt.Errorf("create data dir: %w", err)
-	}
-	st, err := store.Open(ctx, filepath.Join(cfg.Hub.DataDir, "hub.db"))
+	st, box, err := hubserver.OpenStore(ctx, cfg)
 	if err != nil {
-		return fmt.Errorf("open hub store: %w", err)
+		return err
 	}
 	defer func() { _ = st.Close() }()
 
-	authority := ca.New(st, secretbox.New(key), d.Now)
+	authority := ca.New(st, box, d.Now)
 	if err := authority.Ensure(ctx); err != nil {
 		return fmt.Errorf("ensure CA: %w", err)
 	}

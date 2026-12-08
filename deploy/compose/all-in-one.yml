@@ -1,0 +1,41 @@
+# Hortix on a single server: the hub plus an embedded agent for this host.
+#
+#   HORTIX_SECRET_KEY=$(openssl rand -hex 32)   # keep it safe: it seals every stored secret
+#   docker compose -f all-in-one.yml up -d
+#
+# Only the web UI is published: the embedded agent talks to the hub over
+# loopback inside the container. Publish 8443 as well (and set
+# hub.grpc_public_addr) if agents on other hosts should connect.
+#
+# Put the web UI behind your reverse proxy for TLS. The docker socket is
+# effectively root on this host: restrict who can reach the UI.
+
+services:
+  hortix:
+    image: noixdev/hortix:latest
+    command: all-in-one
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      HORTIX_SECRET_KEY: ${HORTIX_SECRET_KEY}
+      HORTIX_HUB_PUBLIC_URL: ${HORTIX_PUBLIC_URL:-https://hortix.example.com}
+      # Secrets referenced from the config file.
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      SHOP_DB_PASSWORD: ${SHOP_DB_PASSWORD}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./hortix.example.yml:/etc/hortix/hortix.yml:ro
+      - hortix-data:/var/lib/hortix
+    secrets:
+      - s3_secret_key
+      - hortix_admin_password
+
+secrets:
+  s3_secret_key:
+    file: ./secrets/s3_secret_key
+  hortix_admin_password:
+    file: ./secrets/hortix_admin_password
+
+volumes:
+  hortix-data:

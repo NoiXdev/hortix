@@ -1,0 +1,143 @@
+package hubserver
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"github.com/google/uuid"
+
+	"github.com/noixdev/hortix/internal/auth"
+	"github.com/noixdev/hortix/internal/ca"
+	"github.com/noixdev/hortix/internal/catalog"
+	"github.com/noixdev/hortix/internal/config"
+	"github.com/noixdev/hortix/internal/enroll"
+	"github.com/noixdev/hortix/internal/hub"
+	"github.com/noixdev/hortix/internal/hubkey"
+	"github.com/noixdev/hortix/internal/hubrpc"
+	"github.com/noixdev/hortix/internal/runs"
+	"github.com/noixdev/hortix/internal/secretbox"
+	"github.com/noixdev/hortix/internal/store"
+)
+
+// hubProc is one running hub: its services and the current config file.
+type hubProc struct {
+	d   Deps
+	log *slog.Logger
+	cfg atomic.Pointer[config.File]
+
+	st      *store.Store
+	box     *secretbox.Box
+	ca      *ca.CA
+	enroll  *enroll.Service
+	catalog *catalog.Catalog
+	auth    *auth.Service
+	setup   *auth.Setup
+	runs    *runs.Service
+	reg     *hubrpc.Registry
+	inv     *hub.Inventory
+	pusher  *hub.PolicyPusher
+	keys    *hubKeys
+
+	// reloadMu serializes reloads (SIGHUP and the API).
+	reloadMu sync.Mutex
+}
+
+// newHub builds the services over st; every one of them uses d.Now.
+func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc {
+	h := &hubProc{d: d, log: d.Log, st: st, box: box}
+	h.cfg.Store(&f)
+	db := st.DB()
+	h.ca = ca.New(st, box, d.Now)
+	h.enroll = enroll.New(db, d.Now)
+	h.catalog = catalog.New(db, box, d.Now)
+	h.auth = &auth.Service{DB: db, Now: d.Now, Log: d.Log}
+	h.setup = &auth.Setup{Store: st, Service: h.auth}
+	h.runs = &runs.Service{DB: db, Now: d.Now, Log: d.Log}
+	h.reg = hubrpc.NewRegistry()
+	h.enroll.SetRevokeHook(h.reg.Cut)
+	h.keys = &hubKeys{st: st, box: box, cfg: h.cfg.Load, log: d.Log}
+	h.pusher = &hub.PolicyPusher{
+		DB: db, Catalog: h.catalog, Registry: h.reg,
+		Recipients: h.keys.Recipients,
+		// Ruling R1: the hub sends no zone; agents use their agent.timezone.
+		Timezone: func(uuid.UUID) string { return "" },
+	}
+	h.inv = &hub.Inventory{DB: db, Now: d.Now, OnChange: func(ctx context.Context, agentID uuid.UUID) {
+		if err := h.pusher.PushAgent(ctx, agentID); err != nil {
+			h.log.WarnContext(ctx, "push policy after inventory change", "agent_id", agentID.String(), "error", err)
+		}
+	}}
+	return h
+}
+
+// prepare runs the startup steps before the listeners open.
+func (h *hubProc) prepare(ctx context.Context) error {
+	if err := h.ca.Ensure(ctx); err != nil {
+		return fmt.Errorf("ensure CA: %w", err)
+	}
+	if _, err := hubkey.Ensure(ctx, h.st, h.box); err != nil {
+		return fmt.Errorf("ensure hub key: %w", err)
+	}
+	if err := h.keys.applyPolicy(ctx); err != nil {
+		return fmt.Errorf("apply keep_private_key: %w", err)
+	}
+	if _, err := h.apply(ctx, *h.cfg.Load()); err != nil {
+		return fmt.Errorf("apply config: %w", err)
+	}
+	return h.logSetupToken(ctx)
+}
+
+// apply makes the file's targets, policies, credentials and users the
+// managed items. Reconcile warnings are logged and returned.
+func (h *hubProc) apply(ctx context.Context, f config.File) ([]string, error) {
+	warnings, err := h.catalog.Reconcile(ctx, f)
+	if err != nil {
+		return nil, fmt.Errorf("reconcile catalog: %w", err)
+	}
+	for _, w := range warnings {
+		h.log.WarnContext(ctx, "config", "warning", w)
+	}
+	if err := h.auth.ReconcileUsers(ctx, f.Users); err != nil {
+		return nil, err
+	}
+	return warnings, nil
+}
+
+// logSetupToken logs the setup token while no user exists. It is the one
+// secret the hub ever logs: it is how the first admin is created.
+func (h *hubProc) logSetupToken(ctx context.Context) error {
+	need, err := h.setup.NeedsSetup(ctx)
+	if err != nil {
+		return fmt.Errorf("check setup: %w", err)
+	}
+	if !need {
+		return nil
+	}
+	tok, err := h.setup.SetupToken(ctx)
+	if err != nil {
+		return fmt.Errorf("setup token: %w", err)
+	}
+	url := strings.TrimRight(h.cfg.Load().Hub.PublicURL, "/") + "/setup"
+	h.log.WarnContext(ctx, "no users yet: open "+url+" and create the first admin with the setup token", "setup_token", tok)
+	return nil
+}
+
+// signLocal enrolls the embedded agent in-process (Local.Sign).
+func (h *hubProc) signLocal(ctx context.Context, csrPEM []byte, name string) (uuid.UUID, []byte, []byte, error) {
+	id, err := h.enroll.RegisterLocal(ctx, name)
+	if err != nil {
+		return uuid.Nil, nil, nil, err
+	}
+	certPEM, cert, err := h.ca.SignAgentCSR(csrPEM, id, name)
+	if err != nil {
+		return uuid.Nil, nil, nil, fmt.Errorf("sign local agent certificate: %w", err)
+	}
+	if err := h.enroll.RegisterCert(ctx, id, ca.SerialHex(cert), cert.NotAfter); err != nil {
+		return uuid.Nil, nil, nil, fmt.Errorf("register local agent certificate: %w", err)
+	}
+	return id, certPEM, h.ca.CAPEM(), nil
+}
