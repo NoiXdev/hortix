@@ -170,7 +170,7 @@ func (h *streamHandler) dispatch(ctx context.Context, id uuid.UUID, ls *liveStre
 		if err := h.sink.RunResult(ctx, id, b.RunResult); err != nil {
 			return err
 		}
-		return ls.send(&agentpb.HubMessage{Body: &agentpb.HubMessage_ResultAck{ResultAck: &agentpb.ResultAck{RunId: b.RunResult.GetRunId()}}})
+		return ls.send(&agentpb.HubMessage{Body: &agentpb.HubMessage_ResultAck{ResultAck: &agentpb.ResultAck{RunId: b.RunResult.GetRunId()}}}, h.reg.pushTimeout)
 	case *agentpb.AgentMessage_PolicyAck:
 		return h.sink.PolicyAck(ctx, id, b.PolicyAck.GetRevision())
 	}

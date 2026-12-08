@@ -445,10 +445,15 @@ func TestNewStreamHandlerPanicsWithoutDeps(t *testing.T) {
 // fakeServer is a stream whose sends are counted.
 type fakeServer struct {
 	agentpb.AgentService_AgentStreamServer
-	sent atomic.Int32
+	sent  atomic.Int32
+	delay time.Duration // each Send takes this long but completes
 }
 
-func (f *fakeServer) Send(*agentpb.HubMessage) error { f.sent.Add(1); return nil }
+func (f *fakeServer) Send(*agentpb.HubMessage) error {
+	time.Sleep(f.delay)
+	f.sent.Add(1)
+	return nil
+}
 
 func TestPushAfterCutIsOffline(t *testing.T) {
 	r := NewRegistry()
@@ -477,7 +482,7 @@ func TestSendAfterCloseIsOffline(t *testing.T) {
 	srv := &fakeServer{}
 	ls, _ := r.register(context.Background(), id, srv)
 	ls.close()
-	if err := ls.send(&agentpb.HubMessage{}); !errors.Is(err, ErrAgentOffline) {
+	if err := ls.send(&agentpb.HubMessage{}, time.Second); !errors.Is(err, ErrAgentOffline) {
 		t.Fatalf("send on a closed stream = %v, want ErrAgentOffline", err)
 	}
 	if srv.sent.Load() != 0 {
@@ -558,8 +563,8 @@ func TestPushTimesOutOnStuckAgent(t *testing.T) {
 	result := fillWindow(t, se)
 	select {
 	case err := <-result:
-		if !errors.Is(err, ErrAgentOffline) {
-			t.Fatalf("blocked Push = %v, want ErrAgentOffline", err)
+		if !errors.Is(err, ErrPushTimeout) {
+			t.Fatalf("blocked Push = %v, want ErrPushTimeout", err)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Push did not time out")
@@ -571,5 +576,62 @@ func TestPushTimesOutOnStuckAgent(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Serve did not end after the Push timeout")
+	}
+}
+
+func TestCutEndsStreamBlockedInResultAck(t *testing.T) {
+	se := newStreamEnv(t, newFakeSink())
+	dh := doneHandler{inner: se.handler, done: make(chan error, 1)}
+	se.sw.set(dh)
+	s := se.connected(t) // never Recv
+	fillWindow(t, se)
+	if err := s.Send(&agentpb.AgentMessage{Body: &agentpb.AgentMessage_RunResult{RunResult: &agentpb.RunResult{RunId: "r1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-se.sink.got:
+	case <-time.After(wait):
+		t.Fatal("RunResult not dispatched")
+	}
+	time.Sleep(200 * time.Millisecond) // let Serve reach its ResultAck send
+	se.reg.Cut(se.id)
+	select {
+	case err := <-dh.done:
+		if status.Code(err) != codes.Unauthenticated {
+			t.Fatalf("Serve returned %v, want Unauthenticated", err)
+		}
+	case <-time.After(wait):
+		t.Fatal("Serve stuck after Cut: handler blocked in its own ResultAck send")
+	}
+}
+
+func TestQueuedPushesDoNotCancelHealthyStream(t *testing.T) {
+	r := NewRegistry()
+	r.pushTimeout = 200 * time.Millisecond
+	id := uuid.New()
+	srv := &fakeServer{delay: 150 * time.Millisecond} // slow but completing
+	_, ctx := r.register(context.Background(), id, srv)
+	errs := make(chan error, 4)
+	for range 4 {
+		go func() { errs <- r.Push(id, &agentpb.HubMessage{}) }()
+	}
+	var timeouts int
+	for range 4 {
+		switch err := <-errs; {
+		case err == nil:
+		case errors.Is(err, ErrPushTimeout):
+			timeouts++
+		default:
+			t.Fatalf("Push = %v", err)
+		}
+	}
+	if timeouts == 0 {
+		t.Error("no Push timed out while queued; the test does not exercise the wait bound")
+	}
+	if ctx.Err() != nil {
+		t.Fatalf("a Push that only waited cancelled the stream: %v", context.Cause(ctx))
+	}
+	if !r.Online(id) {
+		t.Error("stream no longer registered")
 	}
 }

@@ -23,6 +23,9 @@ const maxStreamsPerAgent = 2
 // window and would block the send forever.
 const pushTimeout = 10 * time.Second
 
+// ErrPushTimeout means a Push timed out: delivery is unknown.
+var ErrPushTimeout = errors.New("push timed out, delivery unknown")
+
 // ErrAgentOffline means the agent has no live stream.
 var ErrAgentOffline = errors.New("agent offline")
 
@@ -36,23 +39,85 @@ var (
 // safe for concurrent use, so every hub-to-agent send goes through send.
 type liveStream struct {
 	srv    agentpb.AgentService_AgentStreamServer
+	ctx    context.Context // the stream's context (cancelled on supersede, cut, end)
 	cancel context.CancelCauseFunc
 	sendMu sync.Mutex
 	closed atomic.Bool // set once Serve is returning
 }
 
-// send serialises hub-to-agent sends. Once the stream is closed it returns
-// ErrAgentOffline without touching the transport.
-func (l *liveStream) send(m *agentpb.HubMessage) error {
+// Send phases: a send is pending while it waits for sendMu, acquired once it
+// owns the lock and is about to call Send, abandoned if the caller gave up
+// first (the send then never touches the transport).
+const (
+	sendPending int32 = iota
+	sendAcquired
+	sendAbandoned
+)
+
+// send delivers m, serialised with the stream's other sends, and never blocks
+// its caller beyond the stream's life or timeout. The Send runs on its own
+// goroutine; the caller waits for its result, the stream context and a timer.
+//
+//   - ErrAgentOffline: definitely not sent (stream closed or ended first).
+//   - ErrPushTimeout: delivery unknown. Only a send stuck inside Send for
+//     timeout also cancels the stream ("agent not reading"); one that merely
+//     waited for sendMu that long is abandoned without touching the stream.
+//
+// A Send blocked on a full window is released by the transport context, which
+// gRPC cancels once Serve returns, so the goroutine ends with the stream.
+func (l *liveStream) send(m *agentpb.HubMessage, timeout time.Duration) error {
 	if l.closed.Load() {
 		return ErrAgentOffline
 	}
-	l.sendMu.Lock()
-	defer l.sendMu.Unlock()
-	if l.closed.Load() {
-		return ErrAgentOffline
+	var state atomic.Int32
+	acquired := make(chan struct{})
+	res := make(chan error, 1)
+	go func() {
+		l.sendMu.Lock()
+		defer l.sendMu.Unlock()
+		if l.closed.Load() || !state.CompareAndSwap(sendPending, sendAcquired) {
+			res <- ErrAgentOffline
+			return
+		}
+		close(acquired)
+		res <- l.srv.Send(m)
+	}()
+
+	wait := time.NewTimer(timeout)
+	defer wait.Stop()
+	select {
+	case err := <-res:
+		return sendResult(err)
+	case <-acquired:
+	case <-l.ctx.Done():
+		if state.CompareAndSwap(sendPending, sendAbandoned) {
+			return ErrAgentOffline
+		}
+	case <-wait.C:
+		if state.CompareAndSwap(sendPending, sendAbandoned) {
+			return ErrPushTimeout
+		}
 	}
-	return l.srv.Send(m)
+
+	// The goroutine owns the lock and is in (or past) Send.
+	stuck := time.NewTimer(timeout)
+	defer stuck.Stop()
+	select {
+	case err := <-res:
+		return sendResult(err)
+	case <-l.ctx.Done():
+		return ErrPushTimeout
+	case <-stuck.C:
+		l.cancel(errNotReading)
+		return ErrPushTimeout
+	}
+}
+
+func sendResult(err error) error {
+	if err == nil || errors.Is(err, ErrAgentOffline) {
+		return err
+	}
+	return fmt.Errorf("push to agent: %w", err)
 }
 
 // close makes every later send fail. It never waits for a send in flight: a
@@ -78,7 +143,7 @@ func NewRegistry() *Registry {
 // cut. A third stream supersedes the oldest.
 func (r *Registry) register(ctx context.Context, agentID uuid.UUID, srv agentpb.AgentService_AgentStreamServer) (*liveStream, context.Context) {
 	ctx, cancel := context.WithCancelCause(ctx)
-	l := &liveStream{srv: srv, cancel: cancel}
+	l := &liveStream{srv: srv, ctx: ctx, cancel: cancel}
 	r.mu.Lock()
 	live := append(r.streams[agentID], l)
 	var dropped []*liveStream
@@ -113,7 +178,9 @@ func (r *Registry) deregister(agentID uuid.UUID, l *liveStream) {
 }
 
 // Push sends m to the agent's newest stream. It returns ErrAgentOffline when
-// the agent has no live stream.
+// the message was definitely not sent (no live stream, or the stream closed or
+// ended first) and ErrPushTimeout when delivery is unknown. It never blocks
+// longer than twice the push timeout.
 func (r *Registry) Push(agentID uuid.UUID, m *agentpb.HubMessage) error {
 	r.mu.Lock()
 	live := r.streams[agentID]
@@ -123,24 +190,7 @@ func (r *Registry) Push(agentID uuid.UUID, m *agentpb.HubMessage) error {
 	}
 	newest := live[len(live)-1]
 	r.mu.Unlock()
-	// The send runs on its own goroutine so a stuck agent cannot hold the
-	// caller (Task 10 pushes agent by agent). On timeout the stream is
-	// cancelled; Serve then returns and the transport context releases the
-	// blocked Send, so the goroutine does not outlive the stream.
-	res := make(chan error, 1)
-	go func() { res <- newest.send(m) }()
-	timer := time.NewTimer(r.pushTimeout)
-	defer timer.Stop()
-	select {
-	case err := <-res:
-		if err == nil || errors.Is(err, ErrAgentOffline) {
-			return err
-		}
-		return fmt.Errorf("push to agent: %w", err)
-	case <-timer.C:
-		newest.cancel(errNotReading)
-		return ErrAgentOffline
-	}
+	return newest.send(m, r.pushTimeout)
 }
 
 // Online reports whether the agent has at least one live stream.
