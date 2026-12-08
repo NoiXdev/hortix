@@ -202,8 +202,14 @@ targets and policies that apply by default — a new host needs no clicking.
 - **Applied on start and on reload** (SIGHUP and `POST /api/config/reload`): provisioned
   resources are created/updated by their stable `id` from the file; renaming in the file
   keeps the id.
-- **Managed resources** (`id` comes from the file) are marked "managed by config" in the UI.
-  Their behaviour in the UI is an open owner decision (read-only vs. editable seed), see §16.
+- **Managed resources are read-only in the UI** (owner decision): a target or policy whose `id`
+  comes from the file is shown as "managed by config" and cannot be edited, renamed or deleted
+  in the UI or API (the API answers 409 with a pointer to the file). The file is the single
+  source of truth, so a config run never overwrites hand edits. Duplicating a managed resource
+  is allowed and yields a normal, UI-owned copy; UI-owned resources keep full CRUD (§8).
+- **Removal from the file** (builder's call): on reload a managed resource that is no longer in
+  the file is deleted if nothing references it; if it is still referenced it stays, read-only,
+  flagged "removed from config, still in use", and the reload reports a warning.
 - **Standalone agent:** an agent started with a config file and no hub URL runs the declared
   default policy and targets locally (same file format), so Ansible-only fleets work without a hub.
 - `hortix config validate <file>` checks a file offline (schema, references, secrets resolvable).
@@ -414,7 +420,7 @@ UI type: JetBrains Mono for IDs/values, Inter for copy.
 | `hortix.stop` stays opt-in; by default no container is stopped during a backup | owner |
 | Targets/policies: full CRUD incl. rename in the UI | owner |
 | Hub and agent fully configurable via config file/env (Ansible), standalone agent mode | owner |
-| Config-managed resources in the UI: read-only vs. editable seed | **open** |
+| Config-managed resources in the UI | **read-only** ("managed by config"); duplicate yields an editable UI-owned copy |
 | Agent connects out, mTLS + gRPC stream, Pulsix pattern | Claude |
 | Data goes agent → target directly; agent schedules locally with cached policy | Claude |
 | Dumps via `docker exec` in the DB container; one dump per database | Claude |
