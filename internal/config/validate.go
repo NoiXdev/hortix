@@ -75,11 +75,30 @@ func (v *validator) agent(a Agent) {
 }
 
 func (v *validator) targets(ts []Target) map[string]bool {
-	ids := map[string]bool{}
+	ids, names := map[string]bool{}, map[string]bool{}
 	for i, t := range ts {
-		v.target(fmt.Sprintf("targets[%d]", i), t, ids)
+		p := fmt.Sprintf("targets[%d]", i)
+		v.target(p, t, ids)
+		v.uniqueName(p+".name", EffectiveName(t.Name, t.ID), names)
 	}
 	return ids
+}
+
+// EffectiveName is the name an item is stored under: its name, or its id
+// when the name is empty.
+func EffectiveName(name, id string) string {
+	if name == "" {
+		return id
+	}
+	return name
+}
+
+// uniqueName reports a name already used within one list.
+func (v *validator) uniqueName(path, name string, seen map[string]bool) {
+	if seen[name] {
+		v.errorf(path, "duplicate name %q", name)
+	}
+	seen[name] = true
 }
 
 func (v *validator) target(p string, t Target, seen map[string]bool) {
@@ -105,11 +124,12 @@ func (v *validator) s3(p string, s *S3) {
 }
 
 func (v *validator) policies(ps []Policy, targets map[string]bool) {
-	ids := map[string]bool{}
+	ids, names := map[string]bool{}, map[string]bool{}
 	haveDefault := false
 	for i, pol := range ps {
 		p := fmt.Sprintf("policies[%d]", i)
 		v.policy(p, pol, targets, ids)
+		v.uniqueName(p+".name", EffectiveName(pol.Name, pol.ID), names)
 		if pol.Default {
 			if haveDefault {
 				v.errorf(p+".default", "only one policy may be the default")

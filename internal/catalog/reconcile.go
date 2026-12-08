@@ -99,7 +99,7 @@ func (r *reconciler) run(ctx context.Context, f config.File) error {
 }
 
 func (r *reconciler) target(ctx context.Context, path string, ft config.Target) error {
-	want := Target{ID: ft.ID, Name: nameOr(ft.Name, ft.ID), Type: ft.Type, S3: S3Settings{
+	want := Target{ID: ft.ID, Name: config.EffectiveName(ft.Name, ft.ID), Type: ft.Type, S3: S3Settings{
 		Endpoint: ft.S3.Endpoint, Region: ft.S3.Region, Bucket: ft.S3.Bucket, Prefix: ft.S3.Prefix,
 		PathStyle: ft.S3.PathStyle, Insecure: ft.S3.Insecure, AccessKey: ft.S3.AccessKey, SecretKey: ft.S3.SecretKey,
 	}}
@@ -141,7 +141,7 @@ func (r *reconciler) target(ctx context.Context, path string, ft config.Target) 
 }
 
 func (r *reconciler) policy(ctx context.Context, path string, fp config.Policy) error {
-	want := Policy{ID: fp.ID, Name: nameOr(fp.Name, fp.ID), Schedule: fp.Schedule, TargetIDs: fp.Targets,
+	want := Policy{ID: fp.ID, Name: config.EffectiveName(fp.Name, fp.ID), Schedule: fp.Schedule, TargetIDs: fp.Targets,
 		Retention: retention.Policy{KeepLast: fp.Retention.KeepLast, KeepDaily: fp.Retention.KeepDaily,
 			KeepWeekly: fp.Retention.KeepWeekly, KeepMonthly: fp.Retention.KeepMonthly}}
 	cur, err := getPolicy(ctx, r.tx, fp.ID)

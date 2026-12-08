@@ -26,6 +26,28 @@ func TestValidate(t *testing.T) {
 		{"bad target id", func(f *File) { f.Targets[0].ID = "Bad ID" }, "targets[0].id: must match"},
 		{"empty target id", func(f *File) { f.Targets[0].ID = "" }, "targets[0].id: must match"},
 		{"duplicate target id", func(f *File) { f.Targets = append(f.Targets, f.Targets[0]) }, `targets[1].id: duplicate id "main"`},
+		{"duplicate target name", func(f *File) {
+			f.Targets[0].Name = "Main"
+			f.Targets = append(f.Targets, Target{ID: "b", Name: "Main", Type: "s3", S3: &S3{Bucket: "b", AccessKey: "a", SecretKey: "s"}})
+		}, `targets[1].name: duplicate name "Main"`},
+		{"target name equals another target's defaulted name", func(f *File) {
+			f.Targets = append(f.Targets, Target{ID: "b", Name: "main", Type: "s3", S3: &S3{Bucket: "b", AccessKey: "a", SecretKey: "s"}})
+		}, `targets[1].name: duplicate name "main"`},
+		{"distinct target names", func(f *File) {
+			f.Targets[0].Name = "Main"
+			f.Targets = append(f.Targets, Target{ID: "b", Name: "B", Type: "s3", S3: &S3{Bucket: "b", AccessKey: "a", SecretKey: "s"}})
+		}, ""},
+		{"duplicate policy name", func(f *File) {
+			f.Policies[0].Name = "Nightly"
+			f.Policies = append(f.Policies, Policy{ID: "p2", Name: "Nightly", Schedule: "@daily"})
+		}, `policies[1].name: duplicate name "Nightly"`},
+		{"policy defaulted name equals another name", func(f *File) {
+			f.Policies = append(f.Policies, Policy{Schedule: "@daily", ID: "p2", Name: "nightly"})
+		}, `policies[1].name: duplicate name "nightly"`},
+		{"target and policy may share a name", func(f *File) {
+			f.Targets[0].Name = "Same"
+			f.Policies[0].Name = "Same"
+		}, ""},
 		{"rsync target", func(f *File) { f.Targets[0].Type = "rsync" }, "targets[0].type: type rsync is not supported yet"},
 		{"unknown target type", func(f *File) { f.Targets[0].Type = "gcs" }, `targets[0].type: unknown type "gcs"`},
 		{"s3 block missing", func(f *File) { f.Targets[0].S3 = nil }, "targets[0].s3: required for type s3"},
