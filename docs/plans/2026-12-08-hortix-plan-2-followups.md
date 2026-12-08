@@ -1,0 +1,242 @@
+# Hortix Plan 2 — follow-ups
+
+Open items carried out of Plan 2 (hub core). Every item went through task
+review or the final whole-branch review and was judged safe to defer. Items
+fixed during Plan 2, including its final fix wave, are not listed here.
+
+## Owner questions
+
+- **Host identity, standalone vs enrolled.** A standalone agent and the CLI use
+  the id in `<data>/agent-id`; an enrolled agent uses the UUID the hub issued.
+  The id is the storage prefix of the archives, so a standalone host that moves
+  to a hub starts a new prefix and its old archives fall out of retention.
+  Should enrollment adopt the existing `agent-id`, or the hub map the old
+  prefix?
+- **Agent behaviour after revocation.** A revoked agent keeps running its
+  cached policy and keeps redialing the hub, which rejects it. Should it stop
+  scheduled runs (and stop dialing) once the hub says it is revoked?
+
+## Final review (remaining minors)
+
+- gRPC has no keepalive settings (server enforcement or client pings): dead
+  peers linger until TCP gives up.
+- A revoked agent keeps running and redialing (see the owner question); in
+  all-in-one, revoking the embedded `local` agent leaves it the same way.
+- Hub settings (`hub.*`) are not re-applied on reload; listeners, public URL
+  and data dir need a restart.
+- `pushAsync` goroutines and reload work can outlive shutdown and touch a
+  closed store.
+- The present-job logic and the PolicySpec building are duplicated between
+  hub and catalog (and agent standalone).
+- Test files over ~400 lines (see "Tests and tooling").
+- A password typed into the username field lands in the `login_failed` audit
+  row.
+- `http.Server` has no `ReadTimeout`/`WriteTimeout`/`IdleTimeout` (only the
+  header timeout).
+- The 16 MiB gRPC receive limit also applies to the unauthenticated `Enroll`.
+- `runs.List` optional filters cannot use an index and `LastPerJob` is a full
+  scan; fix before Plan 3 lists runs in the UI.
+- Policy responses mark `keep_*` `omitempty`, so `keep_*: 0` vanishes; fix
+  before Plan 3 generates client types.
+
+## Plan 1 follow-ups (Task 1)
+
+- `checkDestination` duplicates the `destDir` switch (`preflight.go` vs `plan.go`).
+- `intoFile` doc comment has an overlong line.
+- The `d == "/"` branch is untested.
+- A tmpfs mount counts as covering a path destination in preflight.
+
+## Config and secret box (Task 2)
+
+- `${VAR}` expanding to `null`/`~` silently becomes `""` (keep it a `!!str`).
+- A YAML alias bypasses the literal-secret rule.
+- Map iteration makes error order non-deterministic (`load.go` secretFields,
+  `validate.go` retention).
+- `secretFields` is a package-level map (CLAUDE.md: no mutable package state).
+- Reading a secret file wraps with `%v`, not `%w`.
+- `yaml.Marshal` error dropped (`load.go:114`).
+- `60e9` magic constant.
+- The CLI prints a summary line after the per-error lines.
+- Dead test setup in `config_test.go` (~311, 316).
+- `box_test.go:52` ignores a `Seal` error; no 12–27 byte `Open` test.
+- Duplicate mapping keys only hit the backstop "parse config: invalid value"
+  (no path or line, `schema.go` ~223).
+- Aliases are reported as "must be a single value".
+- A bare int duration is rejected with "such as 60s".
+- `Atoi` is stricter than YAML (`0x10`).
+
+## Hub store (Task 3)
+
+- The DSN `url.URL{Opaque}` does not escape `?`, `#`, `%` in the data dir.
+- The rollback-failure message uses `%v` for the rollback error.
+- No goose-version idempotence assertion.
+- `TestTxNestedAccess` adds ~5s (waits for `busy_timeout`).
+- No test proves `_txlock=immediate` prevents a read-then-write upgrade
+  deadlock between two transactions.
+
+## CA, enrollment and identity (Tasks 4–6)
+
+- `RowsAffected` errors map to `ErrTokenInvalid`/`ErrUnknownAgent`
+  (`service.go` 107, 131, 154, 181).
+- The leaf `NotAfter` is not clamped to the root's `NotAfter`.
+- `Token.Secret` is printable via `%v`.
+- `token.go` computes the expiry twice and leaves errors unwrapped (57, 78, 81).
+- CA tests miss a tampered CSR, `ErrNotReady`, the root DER in the chain and a
+  malformed secret key CLI case.
+- The server certificate CN is "hortix-ca server".
+- `Deps.Now` is unused (set `tls.Config.Time`).
+- `NewServer` accepts empty `ServerNames` and nil collaborators (opaque TLS
+  failures).
+- A failure after `Claim` leaves the token use consumed and a certless agent row.
+- RPC tests miss revoked-agent `Renew`, renew twice with the old cert, and a
+  wrong-secret token at the RPC layer.
+- The `ca_test` "no agent SAN" case is mislabelled.
+- `CheckAgentName` passes U+2028/U+2029.
+- `oldSerial` is read before the `ok` check.
+- CI codegen check ignores untracked files and does not clean stale files.
+- Auth rejection logs Info for every certless client (noise); rejected tokens
+  and `Renew` `ErrUnknownAgent` log nothing.
+- `toAttrs` does an unchecked `kv[i].(string)`.
+- Context cancel in the middle of `Claim` consumption is unverified.
+- An existing agent dir's mode is not tightened to 0700.
+- Agent `Enroll` does not verify the issued cert against the pinned CA, EKU and
+  SAN (as `swapCert` does) and writes the raw `ca_pem` (all blocks trusted).
+- `CacheKey` panics and re-marshals on every call.
+- Unused `caPEM` field.
+- An identity parse error drops `ErrMalformed`; the final `LoadIdentity` error
+  is unwrapped.
+- A non-NotExist `Stat` error lets `Enroll` proceed (token consumed).
+- `time.Now`/`leaf.Verify` use the wall clock.
+- `Dial` ignores its ctx (document it).
+- Identity test hygiene: ignored `ReadDir` error, `_ = other`, no
+  corrupt-content `LoadIdentity` cases.
+- A renewal issued in the same second as its predecessor leaves both certs
+  valid until expiry (fails safe).
+
+## Stream and inventory (Task 7)
+
+- A cut or superseded stream can end `Internal` instead of its cause when ctx
+  cancels in the middle of a Sink call.
+- Same-millisecond inventories leave a dropped job "present".
+- Heartbeat clamp and default are untested; `Cut` is tested with one stream only.
+- `RunStream` can return a non-ctx `Sleep` error.
+- `fail()` logs a real Sink failure at Debug when ctx happens to be done.
+- A Sink-internal deadline maps to `DeadlineExceeded`, not `Internal`.
+- The push timer uses the real `time.NewTimer`, not the injected clock.
+- No test asserts that abandoned sends never reach the transport.
+- A first-phase push timeout says "delivery unknown" though nothing was sent.
+
+## Catalog (Tasks 8, 15)
+
+- Ignored `List` errors in `reconcile_test.go` (152, 170, 259, 274, 388).
+- CRUD tests are scripted, not table-driven.
+- No check that `job_policies` survive a managed policy rename.
+- `Effective` takes the write lock (immediate transaction).
+- The policy revision is a sha256 over plaintext secrets: keep it opaque, never
+  expose it next to low-entropy secrets.
+- `Effective` of an unknown agent returns the default-only policy.
+- `renameAway` "<name> (<id>)" is unchecked: a raw UNIQUE error (not
+  `ErrInvalid`) if a row already has that exact name.
+- Config names may contain NUL/control characters (the placeholder relies on
+  none).
+- The settings row is written on every reload.
+- `setDefaultPolicy` reads the policy after commit (an error after a committed
+  change skips audit and push): read it first.
+- The credential delete audit has an empty user.
+- `target.update` audit rows are not checked for secrets; no API test for the
+  managed credential 409.
+
+## Hub key (Task 9)
+
+- `RevealOnce` returns `ErrAlreadyShown` when the shown row is absent
+  (crash-only state).
+- Generate/seal errors drop non-secret causes.
+- Test bubble sort → `slices.Sort`; `TestDeleteSetting` subtests are
+  order-dependent; no `SwapSetting`-from-empty test.
+
+## Policy push and cache (Task 10)
+
+- `PushAgent` computes `Effective` before the `Online` check (wasted write-lock
+  work for offline direct calls).
+- `PushAgent` does not check `revoked_at`.
+- `PolicyAck` for an unknown agent is silent.
+- Cache tests lack tamper and truncation cases.
+- A test writes the fake registry map without its mutex.
+- `policy.go`'s interface comment does not mention the delivery package.
+
+## Agent scheduler, executor, outbox (Task 11)
+
+- `json.Marshal(manifest)` error dropped silently (`executor.go` ~236).
+- `OnStart`/`OnDiscover` hooks run synchronously: document "must not block".
+- The scheduler waits one long `clk.After` per firing; wall-clock steps or
+  suspend shift the fire time (cap the wait at ~1m and recompute).
+- Executor tests need ≥1 GiB free in `TMPDIR` (runner `MinFreeBytes` not
+  overridable).
+- Duplicate "remove local archive" warning when both jobrun's and the
+  Executor's removal fail; the removal-failure branch is untested.
+
+## Agent session and runs (Task 12)
+
+- `sendBounded` timeout is untested and not injectable; after a timeout,
+  queued sends may deliver an older Inventory after a newer one.
+- `RunStarted` with a foreign agent's `run_id` is dropped without a Warn (reuse
+  `checkOwner`).
+- The unspecified status/trigger Warn repeats on duplicate deliveries.
+
+## Auth (Task 13)
+
+- `SetupToken` mints and persists a token when users exist; an old logged
+  token stays valid forever.
+- The dummy hash is built lazily, so the first unknown-user login pays two
+  argon2 runs (one-shot enumeration signal): warm it at hub start.
+- No concurrent `Complete` test.
+- Long-lived streams (SSE/websocket) would keep their connect-time role:
+  re-check the session periodically if any are added.
+
+## REST API (Tasks 14, 15)
+
+- `readRoutes` lack access-level assertions; `DELETE /session` without a cookie
+  (401) is unasserted.
+- Token `expires_at` is computed from the API clock: return `Token.ExpiresAt`.
+- `TestNoSecretsInResponses` lacks the session cookie and the setup token.
+- A 504 run-now is not audited (delivery unknown).
+- The reload error contract is only a comment (a typed error would enforce it).
+- `GET /jobs/{agent}/{job}` loads `LastPerJob` for all jobs.
+- The `ErrSetupDone` → 409 branch is untested.
+- The refreshed cookie's `Secure` attribute is not asserted in
+  `TestSessionCookieRefresh`.
+
+## Hub server, modes and deployment (Task 16)
+
+- An orphan unrevoked `local` agent row is left if sign/register/persist fails
+  after `RegisterLocal`.
+- Reload can leave a mixed state: a failed user reconcile after the catalog
+  committed keeps the old users and settings; a failed `keep_private_key` or
+  push answers 422/500 though the new config is active (documented on
+  `reload`).
+- No test for the opaque reload branch ("reload failed: see hub log").
+- `grpc_listen` bound to a specific non-loopback IP makes the embedded agent
+  retry forever without a clear error.
+- `grpc.Server.Stop` does not wait for handlers, which may write after the
+  store closed (add `grpc.WaitForHandlers(true)`).
+- `serverNames` keeps the brackets of "[v6]" without a port.
+- A zero `ShutdownBudget` (the default path) is only covered by e2e.
+
+## Left by the final fix wave
+
+- A standalone agent's SIGHUP reloads only the policy; other agent settings
+  (data dir, discovery interval, helper image) need a restart, and new
+  schedules take effect at the next discovery pass.
+- A run-now for a job that vanished returns `ErrUnknownJob` but does not
+  refresh the job set (scheduled firings do).
+- `PolicyPusher` keeps one small lock entry per agent it ever pushed to.
+
+## Tests and tooling
+
+- Test files over ~400 lines from this plan: `hubrpc/stream_test.go`,
+  `hubrpc/hubrpc_test.go`, `agent/executor_test.go`, `agent/scheduler_test.go`
+  (Plan 1's are listed in its follow-ups); split when next touched.
+- Lint findings under the `e2e` build tag (revive context-as-argument, G204).
+- e2e HTTP calls use `http.DefaultClient` without a timeout.
+- Implementation was written before tests in Tasks 2, 5 and 6 (process note;
+  from Task 7 on, RED output was captured).
