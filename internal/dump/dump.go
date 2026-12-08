@@ -6,6 +6,7 @@ package dump
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -28,12 +29,21 @@ type Dumper interface {
 	// must come from a database of the same name: pg_restore --create uses the
 	// name embedded in the dump.
 	Restore(ctx context.Context, db string, r io.Reader) error
+	// RestorePrecheck fails when a Restore could not complete for reasons
+	// known up front, before anything is dropped. Postgres: the user must be
+	// a superuser or have CREATEDB, otherwise the database would be dropped
+	// and not recreated (ErrCannotCreateDatabase). MySQL: no check.
+	RestorePrecheck(ctx context.Context) error
 	// RestoreGlobals replays a Globals dump. Statements that fail (for
 	// example roles that already exist) do not abort the restore.
 	RestoreGlobals(ctx context.Context, r io.Reader) error
 	// Ext is the dump file extension: ".sql" (MySQL) or ".dump" (Postgres).
 	Ext() string
 }
+
+// ErrCannotCreateDatabase is wrapped by RestorePrecheck when the user could
+// drop a database but not create it again.
+var ErrCannotCreateDatabase = errors.New("can neither create databases nor is superuser")
 
 // New returns the Dumper for kind, running tools in container containerID.
 func New(kind labels.DBKind, eng dockerx.Engine, containerID string, cred dbcreds.Credentials) (Dumper, error) {

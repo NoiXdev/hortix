@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 )
 
 // postgres drives pg_dump/pg_dumpall/pg_restore/psql over the default socket.
@@ -69,6 +70,24 @@ func (p *postgres) Restore(ctx context.Context, db string, r io.Reader) error {
 	}
 	cmd := p.cmd("pg_restore", "--create", "-d", "template1")
 	return p.run(ctx, "restore", db, cmd, p.env(), r, io.Discard)
+}
+
+// RestorePrecheck asks the server whether the connecting user may create
+// databases: Restore drops the database first and would leave it missing.
+func (p *postgres) RestorePrecheck(ctx context.Context) error {
+	out, err := p.output(ctx, "restore check", p.cmd("psql", "-d", "postgres", "-At", "-c",
+		"SELECT current_user, rolsuper OR rolcreatedb FROM pg_roles WHERE rolname = current_user"), p.env())
+	if err != nil {
+		return err
+	}
+	user, can, ok := strings.Cut(strings.TrimSpace(out), "|")
+	switch {
+	case !ok || (can != "t" && can != "f"):
+		return fmt.Errorf("postgres restore check: unexpected answer %q", p.scrub(strings.TrimSpace(out)))
+	case can == "f":
+		return fmt.Errorf("user %s %w", user, ErrCannotCreateDatabase)
+	}
+	return nil
 }
 
 // RestoreGlobals replays the globals with ON_ERROR_STOP=0: roles that already

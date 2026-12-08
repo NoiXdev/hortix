@@ -23,6 +23,9 @@ var identRe = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
 
 func (m *mysql) Ext() string { return ".sql" }
 
+// RestorePrecheck is a no-op for MySQL and MariaDB.
+func (m *mysql) RestorePrecheck(context.Context) error { return nil }
+
 func (m *mysql) env() []string { return []string{"MYSQL_PWD=" + m.cred.Password} }
 
 func (m *mysql) client(ctx context.Context) (string, error) {
