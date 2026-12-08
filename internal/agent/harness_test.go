@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"database/sql"
 	"log/slog"
 	"net"
 	"path/filepath"
@@ -35,6 +36,7 @@ type hub struct {
 	ca  *ca.CA
 	enr *enroll.Service
 	lis *bufconn.Listener
+	db  *sql.DB
 }
 
 func newHub(t *testing.T) *hub { return newHubWith(t, idleStream{}) }
@@ -53,7 +55,7 @@ func newHubWith(t *testing.T, stream hubrpc.StreamHandler) *hub {
 	if err := c.Ensure(ctx); err != nil {
 		t.Fatal(err)
 	}
-	h := &hub{ca: c, enr: enroll.New(st.DB(), time.Now), lis: bufconn.Listen(1 << 20)}
+	h := &hub{ca: c, enr: enroll.New(st.DB(), time.Now), lis: bufconn.Listen(1 << 20), db: st.DB()}
 	srv := hubrpc.NewServer(hubrpc.Deps{CA: c, Enroll: h.enr, Stream: stream, ServerNames: []string{hubName}, Now: time.Now, Log: slog.New(slog.DiscardHandler)})
 	go func() { _ = srv.Serve(h.lis) }()
 	t.Cleanup(srv.Stop)
