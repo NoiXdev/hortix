@@ -240,3 +240,17 @@ func millis(n sql.NullInt64) *time.Time {
 	t := time.UnixMilli(n.Int64).UTC()
 	return &t
 }
+
+// Revoked reports whether the agent is revoked. An unknown agent counts as
+// revoked.
+func (s *Service) Revoked(ctx context.Context, agentID uuid.UUID) (bool, error) {
+	var revoked sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT revoked_at FROM agents WHERE id = ?`, agentID.String()).Scan(&revoked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("look up agent revocation: %w", err)
+	}
+	return revoked.Valid, nil
+}

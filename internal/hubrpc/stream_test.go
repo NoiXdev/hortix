@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/enroll"
 	"github.com/noixdev/hortix/internal/hub"
 )
 
@@ -92,10 +96,11 @@ func (f *fakeSink) OnConnect(_ context.Context, id uuid.UUID) error {
 // streamEnv is an env serving the real stream handler.
 type streamEnv struct {
 	*env
-	reg  *Registry
-	sink *fakeSink
-	id   uuid.UUID
-	cert tls.Certificate
+	handler StreamHandler
+	reg     *Registry
+	sink    *fakeSink
+	id      uuid.UUID
+	cert    tls.Certificate
 }
 
 func newStreamEnv(t *testing.T, sink Sink) *streamEnv {
@@ -103,10 +108,11 @@ func newStreamEnv(t *testing.T, sink Sink) *streamEnv {
 	e := newEnv(t)
 	reg := NewRegistry()
 	fs, _ := sink.(*fakeSink)
-	e.sw.set(NewStreamHandler(reg, sink, time.Now))
+	handler := NewStreamHandler(StreamDeps{Registry: reg, Sink: sink, Now: time.Now, Revoked: e.enr.Revoked, Log: slog.New(slog.NewTextHandler(e.log, nil))})
+	e.sw.set(handler)
 	e.enr.SetRevokeHook(reg.Cut)
 	_, resp, cert := e.enrolled(t, "web-1")
-	return &streamEnv{env: e, reg: reg, sink: fs, id: uuid.MustParse(resp.GetAgentId()), cert: cert}
+	return &streamEnv{env: e, handler: handler, reg: reg, sink: fs, id: uuid.MustParse(resp.GetAgentId()), cert: cert}
 }
 
 func (se *streamEnv) open(t *testing.T) agentpb.AgentService_AgentStreamClient {
@@ -240,7 +246,7 @@ func TestHeartbeatUpdatesLastSeen(t *testing.T) {
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	inv := &hub.Inventory{DB: e.st.DB(), Now: time.Now}
 	sink := &seenOnly{fakeSink: newFakeSink(), inv: inv}
-	e.sw.set(NewStreamHandler(reg, sink, func() time.Time { return at }))
+	e.sw.set(NewStreamHandler(StreamDeps{Registry: reg, Sink: sink, Now: func() time.Time { return at }, Revoked: e.enr.Revoked}))
 	_, resp, cert := e.enrolled(t, "web-1")
 	se := &streamEnv{env: e, reg: reg, sink: sink.fakeSink, id: uuid.MustParse(resp.GetAgentId()), cert: cert}
 
@@ -337,6 +343,144 @@ func TestSinkErrorEndsStreamInternal(t *testing.T) {
 			if status.Code(err) != codes.Internal || status.Convert(err).Message() != "internal error" {
 				t.Fatalf("err = %v, want Internal \"internal error\"", err)
 			}
+			if strings.Contains(err.Error(), secret) {
+				t.Errorf("status leaks the cause: %v", err)
+			}
+			logged := se.log.String()
+			for _, want := range []string{"level=ERROR", secret, "agent_id=" + se.id.String()} {
+				if !strings.Contains(logged, want) {
+					t.Errorf("server log lacks %q:\n%s", want, logged)
+				}
+			}
 		})
+	}
+}
+
+// windowHandler revokes the agent after authentication but before the inner
+// handler registers the stream: the window Registry.Cut cannot see.
+type windowHandler struct {
+	inner StreamHandler
+	enr   interface {
+		Revoke(context.Context, uuid.UUID) error
+	}
+}
+
+func (w windowHandler) Serve(ctx context.Context, a enroll.Agent, s agentpb.AgentService_AgentStreamServer) error {
+	if err := w.enr.Revoke(ctx, a.ID); err != nil {
+		return err
+	}
+	return w.inner.Serve(ctx, a, s)
+}
+
+func TestRevokeBetweenAuthAndRegisterIsCaught(t *testing.T) {
+	sink := newFakeSink()
+	se := newStreamEnv(t, sink)
+	se.sw.set(windowHandler{inner: se.handler, enr: se.enr})
+	s := se.open(t)
+	_, err := s.Recv()
+	if status.Code(err) != codes.Unauthenticated || status.Convert(err).Message() != "agent revoked" {
+		t.Fatalf("err = %v, want Unauthenticated \"agent revoked\"", err)
+	}
+	select {
+	case <-sink.connects:
+		t.Fatal("OnConnect ran for a revoked agent")
+	default:
+	}
+	deadline := time.Now().Add(wait)
+	for se.reg.Online(se.id) {
+		if time.Now().After(deadline) {
+			t.Fatal("revoked stream still online")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestRevokedLookupErrorEndsStreamInternal(t *testing.T) {
+	e := newEnv(t)
+	sink := newFakeSink()
+	h := NewStreamHandler(StreamDeps{Registry: NewRegistry(), Sink: sink, Now: time.Now,
+		Revoked: func(context.Context, uuid.UUID) (bool, error) { return false, errors.New("disk on fire") },
+		Log:     slog.New(slog.NewTextHandler(e.log, nil))})
+	e.sw.set(h)
+	_, resp, cert := e.enrolled(t, "web-1")
+	se := &streamEnv{env: e, sink: sink, id: uuid.MustParse(resp.GetAgentId()), cert: cert}
+	_, err := se.open(t).Recv()
+	if status.Code(err) != codes.Internal || strings.Contains(err.Error(), "disk on fire") {
+		t.Fatalf("err = %v", err)
+	}
+	if !strings.Contains(e.log.String(), "disk on fire") || !strings.Contains(e.log.String(), "level=ERROR") {
+		t.Errorf("cause not logged:\n%s", e.log.String())
+	}
+	select {
+	case <-sink.connects:
+		t.Fatal("OnConnect ran after a failed re-check")
+	default:
+	}
+}
+
+func TestNewStreamHandlerPanicsWithoutDeps(t *testing.T) {
+	full := StreamDeps{Registry: NewRegistry(), Sink: newFakeSink(), Revoked: func(context.Context, uuid.UUID) (bool, error) { return false, nil }}
+	tests := []struct {
+		name string
+		mut  func(*StreamDeps)
+	}{
+		{"no registry", func(d *StreamDeps) { d.Registry = nil }},
+		{"no sink", func(d *StreamDeps) { d.Sink = nil }},
+		{"no revoked", func(d *StreamDeps) { d.Revoked = nil }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			d := full
+			tc.mut(&d)
+			defer func() {
+				if recover() == nil {
+					t.Error("no panic")
+				}
+			}()
+			NewStreamHandler(d)
+		})
+	}
+}
+
+// fakeServer is a stream whose sends are counted.
+type fakeServer struct {
+	agentpb.AgentService_AgentStreamServer
+	sent atomic.Int32
+}
+
+func (f *fakeServer) Send(*agentpb.HubMessage) error { f.sent.Add(1); return nil }
+
+func TestPushAfterCutIsOffline(t *testing.T) {
+	r := NewRegistry()
+	id := uuid.New()
+	srv := &fakeServer{}
+	r.register(context.Background(), id, srv)
+	if err := r.Push(id, &agentpb.HubMessage{}); err != nil {
+		t.Fatal(err)
+	}
+	r.Cut(id)
+	// No Serve is running to deregister the stream: Cut itself must.
+	if err := r.Push(id, &agentpb.HubMessage{}); !errors.Is(err, ErrAgentOffline) {
+		t.Fatalf("Push after Cut = %v, want ErrAgentOffline", err)
+	}
+	if r.Online(id) {
+		t.Error("Online after Cut")
+	}
+	if n := srv.sent.Load(); n != 1 {
+		t.Errorf("sends = %d, want 1", n)
+	}
+}
+
+func TestSendAfterCloseIsOffline(t *testing.T) {
+	r := NewRegistry()
+	id := uuid.New()
+	srv := &fakeServer{}
+	ls, _ := r.register(context.Background(), id, srv)
+	ls.close()
+	if err := ls.send(&agentpb.HubMessage{}); !errors.Is(err, ErrAgentOffline) {
+		t.Fatalf("send on a closed stream = %v, want ErrAgentOffline", err)
+	}
+	if srv.sent.Load() != 0 {
+		t.Error("closed stream still sent")
 	}
 }

@@ -314,3 +314,32 @@ func TestRevoke(t *testing.T) {
 		t.Errorf("unknown agent: %v", err)
 	}
 }
+
+func TestRevoked(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newService(t)
+	id := enrolled(t, s, "bb01", t0.Add(time.Hour))
+	tests := []struct {
+		name string
+		id   uuid.UUID
+		pre  func()
+		want bool
+	}{
+		{"active agent", id, func() {}, false},
+		{"unknown agent counts as revoked", uuid.New(), func() {}, true},
+		{"revoked agent", id, func() {
+			if err := s.Revoke(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.pre()
+			got, err := s.Revoked(ctx, tc.id)
+			if err != nil || got != tc.want {
+				t.Fatalf("Revoked = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+}

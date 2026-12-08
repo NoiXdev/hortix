@@ -31,12 +31,26 @@ type liveStream struct {
 	srv    agentpb.AgentService_AgentStreamServer
 	cancel context.CancelCauseFunc
 	sendMu sync.Mutex
+	closed bool // guarded by sendMu: set once Serve is returning
 }
 
+// send serialises hub-to-agent sends. Once the stream is closed it returns
+// ErrAgentOffline without touching the transport.
 func (l *liveStream) send(m *agentpb.HubMessage) error {
 	l.sendMu.Lock()
 	defer l.sendMu.Unlock()
+	if l.closed {
+		return ErrAgentOffline
+	}
 	return l.srv.Send(m)
+}
+
+// close makes every later send fail. Serve calls it before returning, so no
+// send races with the handler's return; it waits for a send in flight.
+func (l *liveStream) close() {
+	l.sendMu.Lock()
+	defer l.sendMu.Unlock()
+	l.closed = true
 }
 
 // Registry tracks the live streams of agents: at most two per agent, oldest
@@ -100,6 +114,9 @@ func (r *Registry) Push(agentID uuid.UUID, m *agentpb.HubMessage) error {
 	newest := live[len(live)-1]
 	r.mu.Unlock()
 	if err := newest.send(m); err != nil {
+		if errors.Is(err, ErrAgentOffline) {
+			return err
+		}
 		return fmt.Errorf("push to agent: %w", err)
 	}
 	return nil
@@ -112,11 +129,12 @@ func (r *Registry) Online(agentID uuid.UUID) bool {
 	return len(r.streams[agentID]) > 0
 }
 
-// Cut ends every live stream of the agent with Unauthenticated "agent
-// revoked". The streams deregister themselves as their Serve returns.
+// Cut removes every live stream of the agent from the registry, so no later
+// Push reaches them, and ends them with Unauthenticated "agent revoked".
 func (r *Registry) Cut(agentID uuid.UUID) {
 	r.mu.Lock()
-	live := append([]*liveStream(nil), r.streams[agentID]...)
+	live := r.streams[agentID]
+	delete(r.streams, agentID)
 	r.mu.Unlock()
 	for _, l := range live {
 		l.cancel(errRevoked)
