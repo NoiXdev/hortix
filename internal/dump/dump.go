@@ -23,7 +23,10 @@ type Dumper interface {
 	Dump(ctx context.Context, db string, w io.Writer) error
 	// Globals writes cluster-wide objects (roles); false and nothing written for MySQL.
 	Globals(ctx context.Context, w io.Writer) (bool, error)
-	// Restore drops and recreates db, then imports the dump.
+	// Restore drops and recreates db, then imports the dump. Other sessions
+	// connected to that database are terminated first. For Postgres the dump
+	// must come from a database of the same name: pg_restore --create uses the
+	// name embedded in the dump.
 	Restore(ctx context.Context, db string, r io.Reader) error
 	// RestoreGlobals replays a Globals dump. Statements that fail (for
 	// example roles that already exist) do not abort the restore.

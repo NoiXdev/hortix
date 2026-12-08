@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -125,11 +126,30 @@ func roundTrip(t *testing.T, tc dbCase) {
 	if got := exec("SELECT COUNT(*) FROM items", "shop"); got != "2" {
 		t.Fatalf("count before restore = %s", got)
 	}
+	// Hold a session open on shop; Restore must terminate it. MySQL holds a
+	// metadata lock through an open transaction that read the table.
+	var sleepStmt string
+	if tc.kind == labels.DBPostgres {
+		sleepStmt = "SELECT pg_sleep(60)"
+	} else {
+		sleepStmt = "START TRANSACTION; SELECT * FROM items; SELECT SLEEP(60)"
+	}
+	holderDone := make(chan struct{})
+	go func() {
+		defer close(holderDone)
+		_, _ = eng.Exec(ctx, id, tc.sql(sleepStmt, "shop"), []string{"MYSQL_PWD=" + itPassword, "PGPASSWORD=" + itPassword}, nil, io.Discard)
+	}()
+	time.Sleep(2 * time.Second)
 	if err := d.Restore(ctx, "shop", bytes.NewReader(buf.Bytes())); err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
 	if got := exec("SELECT COUNT(*) FROM items", "shop"); got != "1" {
 		t.Errorf("count after restore = %s, want 1", got)
+	}
+	select {
+	case <-holderDone:
+	case <-time.After(20 * time.Second):
+		t.Error("open session was not terminated by Restore")
 	}
 	if got := exec("SELECT COUNT(*) FROM items", "blog"); got != "1" {
 		t.Errorf("blog count = %s, want 1 (untouched)", got)

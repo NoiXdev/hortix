@@ -330,3 +330,60 @@ func TestNewUnknownKind(t *testing.T) {
 		t.Error("expected error")
 	}
 }
+
+func TestPostgresRestoreDropsFirstWithoutClean(t *testing.T) {
+	eng := newFake()
+	if err := newDumper(t, labels.DBPostgres, eng).Restore(context.Background(), "shop", strings.NewReader("x")); err != nil {
+		t.Fatal(err)
+	}
+	execs := eng.ExecLog()
+	if len(execs) != 2 {
+		t.Fatalf("execs = %d, want 2", len(execs))
+	}
+	first, second := strings.Join(execs[0].Cmd, " "), strings.Join(execs[1].Cmd, " ")
+	if !strings.Contains(first, "pg_terminate_backend") || !strings.Contains(first, `DROP DATABASE IF EXISTS "shop"`) || !strings.Contains(first, "ON_ERROR_STOP=1") {
+		t.Errorf("first = %s", first)
+	}
+	if !strings.HasPrefix(second, "pg_restore") || strings.Contains(second, "--clean") || !strings.Contains(second, "--create") {
+		t.Errorf("second = %s", second)
+	}
+}
+
+func TestPostgresRestoreStopsWhenDropFails(t *testing.T) {
+	eng := newFake()
+	eng.ExecFunc = func(string, []string, []string, io.Reader, io.Writer) (dockerx.ExecResult, error) {
+		return dockerx.ExecResult{ExitCode: 1, Stderr: "cannot drop"}, nil
+	}
+	if err := newDumper(t, labels.DBPostgres, eng).Restore(context.Background(), "shop", strings.NewReader("x")); err == nil {
+		t.Fatal("expected error")
+	}
+	if n := len(eng.ExecLog()); n != 1 {
+		t.Errorf("execs = %d, want 1 (no pg_restore)", n)
+	}
+}
+
+func TestMySQLRestoreKillsSessionsAndSetsLockTimeout(t *testing.T) {
+	eng := newFake()
+	eng.ExecFunc = func(_ string, cmd, _ []string, _ io.Reader, out io.Writer) (dockerx.ExecResult, error) {
+		if strings.Contains(strings.Join(cmd, " "), "information_schema.PROCESSLIST") {
+			_, _ = io.WriteString(out, "41\n42\n")
+		}
+		return dockerx.ExecResult{}, nil
+	}
+	if err := newDumper(t, labels.DBMySQL, eng).Restore(context.Background(), "shop", strings.NewReader("x")); err != nil {
+		t.Fatal(err)
+	}
+	var all []string
+	for _, e := range eng.ExecLog() {
+		all = append(all, strings.Join(e.Cmd, " "))
+	}
+	j := strings.Join(all, "\n")
+	for _, w := range []string{"KILL 41", "KILL 42", "SET SESSION lock_wait_timeout=60; DROP DATABASE"} {
+		if !strings.Contains(j, w) {
+			t.Errorf("missing %q in\n%s", w, j)
+		}
+	}
+	if strings.Index(j, "KILL 42") > strings.Index(j, "DROP DATABASE") {
+		t.Error("KILL after DROP")
+	}
+}

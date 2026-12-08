@@ -2,6 +2,7 @@ package dump
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"slices"
 )
@@ -51,13 +52,22 @@ func (p *postgres) Globals(ctx context.Context, w io.Writer) (bool, error) {
 	return true, nil
 }
 
-// Restore drops and recreates db from the dump (--clean --create). It
-// connects to template1, so the target database needs no open connections.
+// Restore terminates other sessions on db, drops it and recreates it from
+// the dump (pg_restore --create, without --clean). The drop runs first and a
+// failure stops the restore before any data is touched. The database name in
+// the dump is what pg_restore creates, so db must name the database the dump
+// came from.
 func (p *postgres) Restore(ctx context.Context, db string, r io.Reader) error {
 	if err := validateName(db); err != nil {
 		return err
 	}
-	cmd := p.cmd("pg_restore", "--clean", "--create", "--if-exists", "-d", "template1")
+	drop := p.cmd("psql", "-d", "postgres", "-v", "ON_ERROR_STOP=1",
+		"-c", fmt.Sprintf("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '%s' AND pid <> pg_backend_pid()", db),
+		"-c", fmt.Sprintf(`DROP DATABASE IF EXISTS "%s"`, db))
+	if err := p.run(ctx, "restore", db, drop, p.env(), nil, io.Discard); err != nil {
+		return err
+	}
+	cmd := p.cmd("pg_restore", "--create", "-d", "template1")
 	return p.run(ctx, "restore", db, cmd, p.env(), r, io.Discard)
 }
 

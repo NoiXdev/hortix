@@ -6,6 +6,7 @@ import (
 	"io"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -69,7 +70,7 @@ func (m *mysql) Dump(ctx context.Context, db string, w io.Writer) error {
 		return err
 	}
 	cmd := append([]string{bin}, userArgs("-u", m.cred.User)...)
-	cmd = append(cmd, "--single-transaction", "--routines", "--events", "--triggers", "--", db)
+	cmd = append(cmd, "--single-transaction", "--routines", "--events", "--triggers", "--no-tablespaces", "--", db)
 	return m.run(ctx, "dump", db, cmd, m.env(), nil, w)
 }
 
@@ -96,10 +97,34 @@ func (m *mysql) Restore(ctx context.Context, db string, r io.Reader) error {
 	if f := strings.Fields(out); len(f) == 2 && identRe.MatchString(f[0]) && identRe.MatchString(f[1]) {
 		create += " CHARACTER SET " + f[0] + " COLLATE " + f[1]
 	}
-	if _, err := m.sql(ctx, "restore", db, "DROP DATABASE IF EXISTS `"+db+"`; "+create+";"); err != nil {
+	if err := m.killSessions(ctx, db); err != nil {
+		return err
+	}
+	// lock_wait_timeout makes a DROP that is still blocked fail cleanly
+	// instead of waiting (default: one year) and running after we gave up.
+	drop := "SET SESSION lock_wait_timeout=60; DROP DATABASE IF EXISTS `" + db + "`; " + create + ";"
+	if _, err := m.sql(ctx, "restore", db, drop); err != nil {
 		return err
 	}
 	cmd := append([]string{bin}, userArgs("-u", m.cred.User)...)
 	cmd = append(cmd, "-D", db)
 	return m.run(ctx, "restore", db, cmd, m.env(), r, io.Discard)
+}
+
+// killSessions terminates all other sessions that use db so the DROP does
+// not block on their metadata locks. A session that ends by itself in the
+// meantime is not an error.
+func (m *mysql) killSessions(ctx context.Context, db string) error {
+	q := fmt.Sprintf("SELECT id FROM information_schema.PROCESSLIST WHERE db = '%s' AND id <> CONNECTION_ID()", db)
+	out, err := m.sql(ctx, "restore", db, q)
+	if err != nil {
+		return err
+	}
+	for _, id := range lines(out) {
+		if _, err := strconv.ParseUint(id, 10, 64); err != nil {
+			continue
+		}
+		_, _ = m.sql(ctx, "restore", db, "KILL "+id)
+	}
+	return nil
 }
