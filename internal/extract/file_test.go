@@ -102,3 +102,28 @@ func TestIntoRegularFileDestKept(t *testing.T) {
 		t.Fatalf("kept file was written: %q", got)
 	}
 }
+
+func TestIntoFileExcludedEmptyStream(t *testing.T) {
+	tests := []struct {
+		name    string
+		keep    []string
+		wantErr bool
+	}{
+		{"base name matches keep", []string{"*.conf"}, false},
+		{"exact name matches keep", []string{"app.conf"}, false},
+		{"no matching keep", []string{"*.log"}, true},
+		{"no keep at all", nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dest := liveFile(t)
+			err := Into(dest, buildTar(t), Options{Keep: tt.keep})
+			if tt.wantErr != errors.Is(err, errUnsafe) || (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v (unsafe path in archive)", err, tt.wantErr)
+			}
+			if got := readFile(t, dest); got != "live" {
+				t.Errorf("dest changed to %q", got)
+			}
+		})
+	}
+}

@@ -81,3 +81,20 @@ func TestMemberNestedMounts(t *testing.T) {
 		}
 	}
 }
+
+func TestNestedIgnoresTmpfs(t *testing.T) {
+	eng := dockerxfake.New(ctr("app", "shop", "", "", 0, map[string]string{"hortix.volumes": "outer"},
+		dockerx.Mount{Type: "volume", Name: "outer", Destination: "/data"},
+		dockerx.Mount{Type: "tmpfs", Destination: "/data/tmp"},
+	))
+	jobs, err := discovery.Discover(context.Background(), eng)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := problemsOf(jobs[0]); got != nil {
+		t.Errorf("problems = %q, want none", got)
+	}
+	if got := jobs[0].Members[0].NestedMounts("/data"); got != nil {
+		t.Errorf("NestedMounts = %q, want none", got)
+	}
+}

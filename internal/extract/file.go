@@ -18,7 +18,8 @@ import (
 // intoFile restores a single-file entry (a hortix.paths entry naming a file)
 // onto the existing regular file dest. The stream must hold exactly one
 // regular-file entry named like dest; anything else is "unsafe path in
-// archive". dest is written in place (opened without following symlinks,
+// archive", except an empty stream when dest's name matches Options.Keep
+// (the file was excluded from the backup): dest is then left untouched. dest is written in place (opened without following symlinks,
 // truncated), never removed or renamed: it may be a bind-mounted file, which
 // cannot be replaced. Then its mode and mtime are set; its owner is kept.
 // Options.Clean does not apply; a name matching Options.Keep is not written.
@@ -27,6 +28,10 @@ func intoFile(dest string, tarStream io.Reader, o Options) error {
 	tr := tar.NewReader(tarStream)
 	hdr, err := tr.Next()
 	if errors.Is(err, io.EOF) {
+		// the backup stores an empty entry for a file that hortix.exclude matched
+		if exclude.Match(name, o.Keep) {
+			return nil
+		}
 		return fmt.Errorf("extract %s: empty archive stream: %w", name, errUnsafe)
 	}
 	if err != nil {

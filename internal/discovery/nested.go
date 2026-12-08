@@ -9,11 +9,12 @@ import (
 
 // NestedMounts returns the mount destinations of m's container that lie
 // strictly below dir, sorted. A backup of dir leaves them out: they are
-// backed up by their own entry, or not at all.
+// backed up by their own entry, or not at all. tmpfs mounts are ignored: they
+// hold nothing worth backing up.
 func (m Member) NestedMounts(dir string) []string {
 	var out []string
 	for _, mt := range m.Container.Mounts {
-		if below(mt.Destination, dir) {
+		if mt.Type != "tmpfs" && below(mt.Destination, dir) {
 			out = append(out, path.Clean(mt.Destination))
 		}
 	}
@@ -45,7 +46,7 @@ func nestedMountProblems(m Member) []Problem {
 	seen := map[string]bool{}
 	for _, mt := range m.Container.Mounts {
 		dest := path.Clean(mt.Destination)
-		if declared[dest] || seen[dest] {
+		if mt.Type == "tmpfs" || declared[dest] || seen[dest] {
 			continue
 		}
 		parent := ""

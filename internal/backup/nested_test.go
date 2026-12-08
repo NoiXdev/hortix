@@ -91,3 +91,31 @@ func TestNestedMountsLeftOutOfParentEntry(t *testing.T) {
 		t.Fatalf("entry members = %q\nwant %q", got, want)
 	}
 }
+
+func TestNestedIgnoresTmpfs(t *testing.T) {
+	app := dockerx.Container{
+		ID: "a1", Name: "shop-app", Image: "shop/app:1", Running: true,
+		Mounts: []dockerx.Mount{
+			{Type: "volume", Name: "outer", Destination: "/data"},
+			{Type: "tmpfs", Destination: "/data/tmp"},
+		},
+		Labels: map[string]string{"hortix.job": "shop", "hortix.volumes": "outer"},
+	}
+	fx := newFixture(t, app)
+	tree := map[string][]byte{"a.txt": []byte("a"), "tmp/t": []byte("scratch")}
+	fx.f.CopyFromFunc = func(_, p string) (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(dockerTar(t, filepath.Base(p), tree))), nil
+	}
+	res, err := fx.runner().Run(context.Background(), fx.job())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got := entryMembers(t, res.ArchivePath, fx.id)
+	for k := range got {
+		slices.Sort(got[k])
+	}
+	want := map[string][]string{"volumes/shop-app/outer": {"a.txt", "tmp/t"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("entry members = %q\nwant %q", got, want)
+	}
+}

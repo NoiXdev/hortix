@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	pathpkg "path"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/noixdev/hortix/internal/archive"
 	"github.com/noixdev/hortix/internal/dbcreds"
 	"github.com/noixdev/hortix/internal/discovery"
+	"github.com/noixdev/hortix/internal/dockerx"
 	"github.com/noixdev/hortix/internal/dump"
 	"github.com/noixdev/hortix/internal/exclude"
 )
@@ -42,8 +44,10 @@ func (r *Restorer) preflight(ctx context.Context, p Plan, job discovery.Job, arc
 		return prepared{}, fmt.Errorf("list containers: %w", err)
 	}
 	running := map[string]bool{}
+	mounts := map[string][]dockerx.Mount{}
 	for _, c := range current {
 		running[c.ID] = c.Running
+		mounts[c.ID] = c.Mounts
 	}
 
 	// containers recreated since the plan was built have new IDs: refuse
@@ -66,6 +70,12 @@ func (r *Restorer) preflight(ctx context.Context, p Plan, job discovery.Job, arc
 					return prepared{}, err
 				}
 			}
+		}
+	}
+
+	for _, s := range p.Steps {
+		if err := checkDestination(s, mounts[s.Member.Container.ID]); err != nil {
+			return prepared{}, err
 		}
 	}
 
@@ -109,6 +119,34 @@ func (r *Restorer) preflight(ctx context.Context, p Plan, job discovery.Job, arc
 		}
 	}
 	return pre, nil
+}
+
+// checkDestination verifies that the directory a volume or path step writes
+// to still exists in the container: a volume needs a mount at its
+// destination, a path needs a mount at it or above it. The helper would only
+// notice after containers are stopped.
+func checkDestination(s Step, mounts []dockerx.Mount) error {
+	var dest string
+	switch s.Entry.Kind {
+	case archive.KindVolume:
+		dest = s.Entry.MountDestination
+	case archive.KindPath:
+		dest = s.Entry.Name
+	default:
+		return nil
+	}
+	dest = pathpkg.Clean(dest)
+	covered := slices.ContainsFunc(mounts, func(m dockerx.Mount) bool {
+		d := pathpkg.Clean(m.Destination)
+		if s.Entry.Kind == archive.KindVolume {
+			return d == dest
+		}
+		return d == dest || d == "/" || strings.HasPrefix(dest, d+"/")
+	})
+	if !covered {
+		return fmt.Errorf("destination %s no longer exists in %s", dest, containerName(s.Member))
+	}
+	return nil
 }
 
 // checkHelperImage makes sure the helper image is present before a plan

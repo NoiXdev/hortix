@@ -4,22 +4,6 @@ Open items carried out of Plan 1 (agent core). Every item went through task
 review and the final whole-branch review and was judged safe to defer. Items
 fixed during Plan 1 are not listed here.
 
-## First in the next plan
-
-- **tmpfs mounts become a permanent nested-mount problem.** A `type: tmpfs` mount
-  below a declared volume is reported as "not backed up; declare it". Under the
-  problem rule, that job's backups then exit 1 and skip retention forever.
-  Fix: ignore `Mount.Type == "tmpfs"` in `internal/discovery/nested.go` and
-  `internal/backup/copy.go`.
-- **A single-file path that matches `hortix.exclude` cannot be restored.** The
-  backup stores an empty entry, and the helper fails with "unsafe path in archive"
-  after the first write, which leaves the containers stopped.
-  Fix: treat an empty stream as "nothing to write" when `Base(dest)` matches a
-  `--keep` pattern, or flag the contradiction at discovery.
-- **A missing restore destination is only detected in the helper.** By then the
-  containers are already stopped. The preflight could check that each
-  volume/path destination exists.
-
 ## Behaviour to revisit
 
 - A failed restart after a backup discards the good archive (Task 9 ruling).
