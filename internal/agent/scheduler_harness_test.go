@@ -93,6 +93,10 @@ type execCall struct {
 	job, policy string
 	trigger     agentpb.Trigger
 	at          time.Time
+	// resolvedFrom reports whether the PolicySpec is one of the passed
+	// EffectivePolicy's own specs (pointer identity).
+	resolvedFrom bool
+	revision     string
 }
 
 // schedHarness runs a Scheduler against a fake clock and scripted
@@ -136,8 +140,9 @@ func newSchedHarness(t *testing.T, start time.Time, p *agentpb.EffectivePolicy, 
 			defer h.mu.Unlock()
 			return h.policy
 		},
-		Exec: func(_ context.Context, job discovery.Job, pol *agentpb.PolicySpec, trigger agentpb.Trigger) {
-			h.calls <- execCall{job: job.Name, policy: pol.GetId(), trigger: trigger, at: h.clock.Now()}
+		Exec: func(_ context.Context, job discovery.Job, pol *agentpb.PolicySpec, p *agentpb.EffectivePolicy, trigger agentpb.Trigger) {
+			h.calls <- execCall{job: job.Name, policy: pol.GetId(), trigger: trigger, at: h.clock.Now(),
+				resolvedFrom: slices.Contains(p.GetPolicies(), pol), revision: p.GetRevision()}
 			if h.block != nil {
 				<-h.block
 			}

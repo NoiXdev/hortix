@@ -2,7 +2,9 @@ package agent
 
 import (
 	"errors"
+	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -33,7 +35,7 @@ func TestSchedulerFiresOnCron(t *testing.T) {
 				h.clock.Set(at.Add(-time.Second))
 				h.expectNoExec()
 				got := h.fireAt(at, 1)[0]
-				want := execCall{job: "shop", policy: "default", trigger: agentpb.Trigger_TRIGGER_SCHEDULE, at: at}
+				want := execCall{job: "shop", policy: "default", trigger: agentpb.Trigger_TRIGGER_SCHEDULE, at: at, resolvedFrom: true}
 				if got != want {
 					t.Fatalf("run = %+v, want %+v", got, want)
 				}
@@ -148,7 +150,7 @@ func TestRunNowUnknownJob(t *testing.T) {
 				h.expectNoExec()
 				return
 			}
-			want := execCall{job: tt.job, policy: tt.wantPolicy, trigger: agentpb.Trigger_TRIGGER_MANUAL, at: start}
+			want := execCall{job: tt.job, policy: tt.wantPolicy, trigger: agentpb.Trigger_TRIGGER_MANUAL, at: start, resolvedFrom: true}
 			if got := h.expectExec(); got != want {
 				t.Fatalf("run = %+v, want %+v", got, want)
 			}
@@ -198,7 +200,7 @@ func TestNewJobUsesCachedDefault(t *testing.T) {
 				return
 			}
 			got := h.fireAt(fire, 1)[0]
-			want := execCall{job: "fresh", policy: tt.wantPolicy, trigger: agentpb.Trigger_TRIGGER_SCHEDULE, at: fire}
+			want := execCall{job: "fresh", policy: tt.wantPolicy, trigger: agentpb.Trigger_TRIGGER_SCHEDULE, at: fire, resolvedFrom: true}
 			if got != want {
 				t.Fatalf("run = %+v, want %+v", got, want)
 			}
@@ -355,6 +357,54 @@ func TestSchedulerRunsAreConcurrent(t *testing.T) {
 				h.done <- err // for the cleanup check
 			case <-time.After(waitTimeout):
 				t.Fatal("Run did not return after the runs finished")
+			}
+		})
+	}
+}
+
+// TestSchedulerExecGetsResolvingSnapshot: Exec receives the very policy
+// snapshot its PolicySpec was resolved from, so a policy swap between
+// resolving and running cannot pair the spec with another policy's targets.
+func TestSchedulerExecGetsResolvingSnapshot(t *testing.T) {
+	start := utc(2026, 12, 8, 10, 0, 30)
+	fire := utc(2026, 12, 8, 10, 5, 0)
+	tests := []struct {
+		name    string
+		trigger agentpb.Trigger
+	}{
+		{name: "scheduled firing", trigger: agentpb.Trigger_TRIGGER_SCHEDULE},
+		{name: "run now", trigger: agentpb.Trigger_TRIGGER_MANUAL},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newSchedHarness(t, start, nil, "shop")
+			var mu sync.Mutex
+			reads := 0
+			// Every read is a new snapshot, as after a hub push.
+			h.s.Policy = func() *agentpb.EffectivePolicy {
+				mu.Lock()
+				defer mu.Unlock()
+				reads++
+				p := cronPolicy("*/5 * * * *")
+				p.Revision = fmt.Sprintf("rev-%d", reads)
+				return p
+			}
+			h.start()
+			var got execCall
+			if tt.trigger == agentpb.Trigger_TRIGGER_MANUAL {
+				h.waitDiscovered()
+				if err := h.s.RunNow("shop"); err != nil {
+					t.Fatal(err)
+				}
+				got = h.expectExec()
+			} else {
+				got = h.fireAt(fire, 1)[0]
+			}
+			if got.trigger != tt.trigger || got.policy != "default" {
+				t.Fatalf("run = %+v", got)
+			}
+			if !got.resolvedFrom {
+				t.Fatalf("Exec got policy snapshot %s, which the spec was not resolved from", got.revision)
 			}
 		})
 	}

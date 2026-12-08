@@ -42,7 +42,9 @@ func (systemClock) After(d time.Duration) <-chan time.Time { return time.After(d
 // Discover lists the jobs (Interval, default 60s, between passes). Policy
 // returns the current effective policy, nil if there is none yet. Exec runs
 // one job; it is called in its own goroutine for every firing and must cope
-// with overlapping runs of one job (the Executor's job lock does). Clock
+// with overlapping runs of one job (the Executor's job lock does). It gets
+// the policy snapshot pol was resolved from and must take targets,
+// recipients and credentials from it, never from a later Policy() read. Clock
 // defaults to the system clock and Log (nil discards) to nothing.
 //
 // Schedules are evaluated in the policy's time zone, else Timezone (the
@@ -53,7 +55,7 @@ func (systemClock) After(d time.Duration) <-chan time.Time { return time.After(d
 type Scheduler struct {
 	Discover   func(ctx context.Context) ([]discovery.Job, []discovery.Problem, error)
 	Policy     func() *agentpb.EffectivePolicy
-	Exec       func(ctx context.Context, job discovery.Job, pol *agentpb.PolicySpec, trigger agentpb.Trigger)
+	Exec       func(ctx context.Context, job discovery.Job, pol *agentpb.PolicySpec, p *agentpb.EffectivePolicy, trigger agentpb.Trigger)
 	Clock      Clock
 	Interval   time.Duration
 	Timezone   string
@@ -271,7 +273,7 @@ func (s *Scheduler) fire(job string, trigger agentpb.Trigger) error {
 	s.runs.Add(1)
 	go func() {
 		defer s.runs.Done()
-		s.Exec(ctx, j, pol, trigger)
+		s.Exec(ctx, j, pol, p, trigger)
 	}()
 	return nil
 }

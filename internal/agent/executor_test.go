@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -368,6 +369,42 @@ func TestProblemsSkipRetention(t *testing.T) {
 				want := tt.problems[i]
 				if pr.GetContainer() != want.Container || pr.GetLabel() != want.Label || pr.GetMessage() != want.Message {
 					t.Fatalf("problem %d = %v, want %+v", i, pr, want)
+				}
+			}
+		})
+	}
+}
+
+func TestExecutorRemovesLocalArchive(t *testing.T) {
+	tests := []struct {
+		name   string
+		failed []string // targets whose upload fails
+		want   agentpb.Status
+	}{
+		{name: "all targets ok", want: agentpb.Status_STATUS_OK},
+		{name: "one of two targets failed", failed: []string{"b"}, want: agentpb.Status_STATUS_PARTIAL},
+		{name: "every target failed", failed: []string{"a", "b"}, want: agentpb.Status_STATUS_FAILED},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fx := newExecFixture(t)
+			for _, id := range tt.failed {
+				fx.targets[id].SetErr("put", errors.New("bucket gone"))
+			}
+			pol, p := execPolicy(t, "a", "b")
+
+			r := fx.ex.Run(context.Background(), fx.job(), pol, p, agentpb.Trigger_TRIGGER_SCHEDULE)
+
+			if r.GetStatus() != tt.want {
+				t.Fatalf("status = %v, want %v (%s)", r.GetStatus(), tt.want, r.GetError())
+			}
+			entries, err := os.ReadDir(fx.ex.ScratchDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range entries {
+				if !strings.HasSuffix(e.Name(), ".lock") {
+					t.Fatalf("scratch dir keeps %q after a %v run; want only lock files", e.Name(), tt.want)
 				}
 			}
 		})

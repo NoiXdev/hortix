@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 	"time"
 
@@ -107,12 +108,28 @@ func (e *Executor) Run(ctx context.Context, job discovery.Job, pol *agentpb.Poli
 	out, err := jobrun.Execute(ctx, runner, job, targets, keep, jobrun.ExecOptions{
 		AgentID: e.AgentID, Now: e.Now, SkipRetention: len(job.Problems) > 0,
 	})
-	_ = lock.Unlock()
 	fillOutcome(r, specs, out)
+	e.removeLocalArchive(r, out.Backup.ArchivePath)
+	_ = lock.Unlock()
 	if r.GetStatus() == agentpb.Status_STATUS_OK {
 		err = nil // a retention failure is a warning only
 	}
 	return e.finish(r, err)
+}
+
+// removeLocalArchive deletes an archive jobrun kept because not every target
+// got it. The agent has no re-upload path, so a kept archive would only fill
+// the scratch volume until every job fails its free-space check. A failed
+// removal is a warning.
+func (e *Executor) removeLocalArchive(r *agentpb.RunResult, path string) {
+	if path == "" {
+		return
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		msg := fmt.Sprintf("remove local archive %s: %v", path, err)
+		r.Warnings = append(r.Warnings, msg)
+		e.log().Warn("backup run: cannot remove local archive", "job", r.GetJob(), "run_id", r.GetRunId(), "path", path, "err", err)
+	}
 }
 
 // finish stamps the end time and the error text and logs the run. Plan 1
