@@ -34,6 +34,8 @@ func (v *validator) errorf(path, format string, a ...any) {
 	v.errs = append(v.errs, fmt.Errorf("%s: %s", path, fmt.Sprintf(format, a...)))
 }
 
+// id checks the id pattern and, when seen is not nil, uniqueness within one
+// list. Per-item validators pass a nil seen.
 func (v *validator) id(path, id string, seen map[string]bool) {
 	switch {
 	case !idPattern.MatchString(id):
@@ -41,7 +43,18 @@ func (v *validator) id(path, id string, seen map[string]bool) {
 	case seen[id]:
 		v.errorf(path, "duplicate id %q", id)
 	}
-	seen[id] = true
+	if seen != nil {
+		seen[id] = true
+	}
+}
+
+// field joins an item prefix and a field name; an empty prefix yields the
+// bare field name.
+func field(prefix, name string) string {
+	if prefix == "" {
+		return name
+	}
+	return prefix + "." + name
 }
 
 func (v *validator) required(path, value string) {
@@ -64,18 +77,21 @@ func (v *validator) agent(a Agent) {
 func (v *validator) targets(ts []Target) map[string]bool {
 	ids := map[string]bool{}
 	for i, t := range ts {
-		p := fmt.Sprintf("targets[%d]", i)
-		v.id(p+".id", t.ID, ids)
-		switch t.Type {
-		case "s3":
-			v.s3(p+".s3", t.S3)
-		case "rsync":
-			v.errorf(p+".type", "type rsync is not supported yet")
-		default:
-			v.errorf(p+".type", "unknown type %q", t.Type)
-		}
+		v.target(fmt.Sprintf("targets[%d]", i), t, ids)
 	}
 	return ids
+}
+
+func (v *validator) target(p string, t Target, seen map[string]bool) {
+	v.id(field(p, "id"), t.ID, seen)
+	switch t.Type {
+	case "s3":
+		v.s3(field(p, "s3"), t.S3)
+	case "rsync":
+		v.errorf(field(p, "type"), "type rsync is not supported yet")
+	default:
+		v.errorf(field(p, "type"), "unknown type %q", t.Type)
+	}
 }
 
 func (v *validator) s3(p string, s *S3) {
@@ -93,26 +109,30 @@ func (v *validator) policies(ps []Policy, targets map[string]bool) {
 	haveDefault := false
 	for i, pol := range ps {
 		p := fmt.Sprintf("policies[%d]", i)
-		v.id(p+".id", pol.ID, ids)
-		v.schedule(p+".schedule", pol.Schedule)
-		for j, t := range pol.Targets {
-			if !targets[t] {
-				v.errorf(fmt.Sprintf("%s.targets[%d]", p, j), "unknown target %q", t)
-			}
-		}
+		v.policy(p, pol, targets, ids)
 		if pol.Default {
 			if haveDefault {
 				v.errorf(p+".default", "only one policy may be the default")
 			}
 			haveDefault = true
 		}
-		for name, n := range map[string]int{
-			"keep_last": pol.Retention.KeepLast, "keep_daily": pol.Retention.KeepDaily,
-			"keep_weekly": pol.Retention.KeepWeekly, "keep_monthly": pol.Retention.KeepMonthly,
-		} {
-			if n < 0 {
-				v.errorf(p+".retention."+name, "must not be negative")
-			}
+	}
+}
+
+func (v *validator) policy(p string, pol Policy, targets, seen map[string]bool) {
+	v.id(field(p, "id"), pol.ID, seen)
+	v.schedule(field(p, "schedule"), pol.Schedule)
+	for j, t := range pol.Targets {
+		if !targets[t] {
+			v.errorf(fmt.Sprintf("%s[%d]", field(p, "targets"), j), "unknown target %q", t)
+		}
+	}
+	for name, n := range map[string]int{
+		"keep_last": pol.Retention.KeepLast, "keep_daily": pol.Retention.KeepDaily,
+		"keep_weekly": pol.Retention.KeepWeekly, "keep_monthly": pol.Retention.KeepMonthly,
+	} {
+		if n < 0 {
+			v.errorf(field(p, "retention."+name), "must not be negative")
 		}
 	}
 }
@@ -156,9 +176,39 @@ func (v *validator) users(us []User) {
 func (v *validator) credentials(cs []Credential) {
 	ids := map[string]bool{}
 	for i, c := range cs {
-		p := fmt.Sprintf("credentials[%d]", i)
-		v.id(p+".id", c.ID, ids)
-		v.required(p+".user", c.User)
-		v.required(p+".password", c.Password)
+		v.credential(fmt.Sprintf("credentials[%d]", i), c, ids)
 	}
+}
+
+func (v *validator) credential(p string, c Credential, seen map[string]bool) {
+	v.id(field(p, "id"), c.ID, seen)
+	v.required(field(p, "user"), c.User)
+	v.required(field(p, "password"), c.Password)
+}
+
+// ValidateTarget checks one target on its own. Error paths are relative to the
+// target (for example "s3.bucket"); duplicate ids are a file-level rule that
+// only Validate checks.
+func ValidateTarget(t Target) []error {
+	v := &validator{}
+	v.target("", t, nil)
+	return v.errs
+}
+
+// ValidatePolicy checks one policy on its own against the known target ids.
+// Error paths are relative to the policy; duplicate ids and the single
+// default are file-level rules that only Validate checks.
+func ValidatePolicy(p Policy, knownTargets map[string]bool) []error {
+	v := &validator{}
+	v.policy("", p, knownTargets, nil)
+	return v.errs
+}
+
+// ValidateCredential checks one credential on its own. Error paths are
+// relative to the credential; duplicate ids are a file-level rule that only
+// Validate checks.
+func ValidateCredential(c Credential) []error {
+	v := &validator{}
+	v.credential("", c, nil)
+	return v.errs
 }

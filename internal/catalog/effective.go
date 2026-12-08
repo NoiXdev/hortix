@@ -1,0 +1,181 @@
+package catalog
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/noixdev/hortix/internal/agentpb"
+)
+
+// Effective builds the policy the hub pushes to one agent:
+//
+//   - the default policy and every policy assigned to one of the agent's jobs
+//   - the targets those policies use
+//   - the credentials referenced by the agent's present jobs (its latest
+//     inventory); unknown credential ids are skipped
+//
+// Assignments holds only explicit assignments (job -> policy id); other jobs
+// use DefaultPolicyId. Repeated fields are sorted by id, a policy's target ids
+// keep their order, and recipients and timezone pass through unchanged.
+// Secrets are in plain text: the result must only travel over the agent's
+// mTLS stream and never be logged. Revision is the hex SHA-256 of the
+// deterministic marshal with Revision empty.
+func (c *Catalog) Effective(ctx context.Context, agentID uuid.UUID, recipients []string, timezone string) (*agentpb.EffectivePolicy, error) {
+	ep := &agentpb.EffectivePolicy{Recipients: recipients, Timezone: timezone}
+	if err := c.tx(ctx, func(tx *sql.Tx) error {
+		return c.fillEffective(ctx, tx, agentID.String(), ep)
+	}); err != nil {
+		return nil, fmt.Errorf("build effective policy: %w", err)
+	}
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(ep)
+	if err != nil {
+		return nil, fmt.Errorf("marshal effective policy: %w", err)
+	}
+	sum := sha256.Sum256(raw)
+	ep.Revision = hex.EncodeToString(sum[:])
+	return ep, nil
+}
+
+func (c *Catalog) fillEffective(ctx context.Context, tx *sql.Tx, agentID string, ep *agentpb.EffectivePolicy) error {
+	policyIDs := map[string]bool{}
+	defaults, err := queryStrings(ctx, tx, `SELECT id FROM policies WHERE is_default = 1`)
+	if err != nil {
+		return fmt.Errorf("read default policy: %w", err)
+	}
+	if len(defaults) == 1 {
+		ep.DefaultPolicyId = defaults[0]
+		policyIDs[defaults[0]] = true
+	}
+	if err := assignments(ctx, tx, agentID, ep, policyIDs); err != nil {
+		return err
+	}
+
+	targetIDs := map[string]bool{}
+	for _, id := range sortedKeys(policyIDs) {
+		p, err := getPolicy(ctx, tx, id)
+		if err != nil {
+			return fmt.Errorf("read policy: %w", err)
+		}
+		r := p.Retention
+		ep.Policies = append(ep.Policies, &agentpb.PolicySpec{
+			Id: p.ID, Name: p.Name, Schedule: p.Schedule, TargetIds: p.TargetIDs,
+			KeepLast: count32(r.KeepLast), KeepDaily: count32(r.KeepDaily),
+			KeepWeekly: count32(r.KeepWeekly), KeepMonthly: count32(r.KeepMonthly),
+		})
+		for _, t := range p.TargetIDs {
+			targetIDs[t] = true
+		}
+	}
+	for _, id := range sortedKeys(targetIDs) {
+		spec, err := c.targetSpec(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		ep.Targets = append(ep.Targets, spec)
+	}
+	return c.credentialSpecs(ctx, tx, agentID, ep)
+}
+
+func assignments(ctx context.Context, tx *sql.Tx, agentID string, ep *agentpb.EffectivePolicy, policyIDs map[string]bool) error {
+	rows, err := tx.QueryContext(ctx, `SELECT job, policy_id FROM job_policies WHERE agent_id = ?`, agentID)
+	if err != nil {
+		return fmt.Errorf("read assignments: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var job, policy string
+		if err := rows.Scan(&job, &policy); err != nil {
+			return fmt.Errorf("scan assignment: %w", err)
+		}
+		if ep.Assignments == nil {
+			ep.Assignments = map[string]string{}
+		}
+		ep.Assignments[job] = policy
+		policyIDs[policy] = true
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read assignments: %w", err)
+	}
+	return nil
+}
+
+func (c *Catalog) targetSpec(ctx context.Context, tx *sql.Tx, id string) (*agentpb.TargetSpec, error) {
+	t, err := getTarget(ctx, tx, id)
+	if err != nil {
+		return nil, fmt.Errorf("read target: %w", err)
+	}
+	ak, sk, err := targetSecrets(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	s3 := &agentpb.S3Spec{Endpoint: t.S3.Endpoint, Region: t.S3.Region, Bucket: t.S3.Bucket, Prefix: t.S3.Prefix,
+		PathStyle: t.S3.PathStyle, Insecure: t.S3.Insecure}
+	if s3.AccessKey, err = c.open(ak, aadTarget(id, "access_key")); err != nil {
+		return nil, err
+	}
+	if s3.SecretKey, err = c.open(sk, aadTarget(id, "secret_key")); err != nil {
+		return nil, err
+	}
+	return &agentpb.TargetSpec{Id: t.ID, Name: t.Name, Type: t.Type, S3: s3}, nil
+}
+
+func (c *Catalog) credentialSpecs(ctx context.Context, tx *sql.Tx, agentID string, ep *agentpb.EffectivePolicy) error {
+	jobs, err := presentJobs(ctx, tx, agentID)
+	if err != nil {
+		return err
+	}
+	ids := map[string]bool{}
+	for _, j := range jobs {
+		for _, m := range j.inv.GetMembers() {
+			if m.GetCredential() != "" {
+				ids[m.GetCredential()] = true
+			}
+		}
+	}
+	for _, id := range sortedKeys(ids) {
+		cr, err := getCredential(ctx, tx, id)
+		if errors.Is(err, ErrNotFound) {
+			continue // unknown ids are skipped
+		}
+		if err != nil {
+			return fmt.Errorf("read credential: %w", err)
+		}
+		sealed, err := sealedPassword(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		pw, err := c.open(sealed, aadCredential(id))
+		if err != nil {
+			return err
+		}
+		ep.Credentials = append(ep.Credentials, &agentpb.CredentialSpec{Id: cr.ID, User: cr.User, Password: pw})
+	}
+	return nil
+}
+
+// count32 converts a validated, non-negative retention count, saturating at
+// the proto field's range.
+func count32(n int) int32 {
+	if n > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	return int32(n) //nolint:gosec // bounded above; config validation rejects negatives
+}
+
+func sortedKeys(m map[string]bool) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
