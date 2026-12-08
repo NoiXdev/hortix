@@ -121,12 +121,15 @@ func startMinio(t *testing.T, ctx context.Context) (endpoint string, client *min
 }
 
 // stack is the labeled application: two databases and a volume-backed app.
+// The app mounts its labeled volume at /data, a second labeled volume nested
+// at /data/cache and an unlabeled volume at /etc/app holding the single-file
+// path /etc/app/app.conf; /data/tmp is excluded from backups.
 type stack struct {
-	t              *testing.T
-	ctx            context.Context
-	eng            dockerx.Engine
-	maria, pg, app string // container IDs
-	volume         string
+	t                    *testing.T
+	ctx                  context.Context
+	eng                  dockerx.Engine
+	maria, pg, app       string // container IDs
+	volume, inner, confs string
 }
 
 func (s *stack) exec(id string, env []string, cmd ...string) string {
@@ -147,8 +150,13 @@ func (s *stack) pgSQL(stmt string) string {
 	return s.exec(s.pg, []string{"PGPASSWORD=" + dbPassword}, "psql", "-U", "postgres", "-d", "shop", "-At", "-c", stmt)
 }
 
-func (s *stack) note() string {
-	return s.exec(s.app, nil, "cat", "/data/note.txt")
+// sh runs a shell script in the app container and returns its output.
+func (s *stack) sh(script string) string {
+	return s.exec(s.app, nil, "sh", "-c", script)
+}
+
+func (s *stack) cat(path string) string {
+	return s.exec(s.app, nil, "cat", path)
 }
 
 func startStack(t *testing.T, ctx context.Context) *stack {
@@ -157,7 +165,8 @@ func startStack(t *testing.T, ctx context.Context) *stack {
 	if err != nil {
 		t.Fatalf("connect to docker: %v", err)
 	}
-	s := &stack{t: t, ctx: ctx, eng: eng, volume: "e2e-uploads-" + randHex(t)}
+	suffix := randHex(t)
+	s := &stack{t: t, ctx: ctx, eng: eng, volume: "e2e-uploads-" + suffix, inner: "e2e-cache-" + suffix, confs: "e2e-conf-" + suffix}
 
 	maria, err := testcontainers.Run(ctx, "mariadb:11",
 		testcontainers.WithEnv(map[string]string{"MYSQL_ROOT_PASSWORD": dbPassword}),
@@ -179,8 +188,15 @@ func startStack(t *testing.T, ctx context.Context) *stack {
 	}
 	app, err := testcontainers.Run(ctx, "alpine:3.22",
 		testcontainers.WithCmd("sleep", "3600"),
-		testcontainers.WithMounts(testcontainers.VolumeMount(s.volume, "/data")),
-		testcontainers.WithLabels(map[string]string{"hortix.job": "e2e", "hortix.volumes": s.volume, "hortix.stop": "true"}),
+		testcontainers.WithMounts(
+			testcontainers.VolumeMount(s.volume, "/data"),
+			testcontainers.VolumeMount(s.inner, "/data/cache"),
+			testcontainers.VolumeMount(s.confs, "/etc/app"),
+		),
+		testcontainers.WithLabels(map[string]string{
+			"hortix.job": "e2e", "hortix.volumes": s.volume + "," + s.inner, "hortix.paths": "/etc/app/app.conf",
+			"hortix.exclude": "tmp", "hortix.stop": "true",
+		}),
 	)
 	testcontainers.CleanupContainer(t, app)
 	if err != nil {
@@ -188,14 +204,14 @@ func startStack(t *testing.T, ctx context.Context) *stack {
 	}
 	s.maria, s.pg, s.app = maria.GetContainerID(), pg.GetContainerID(), app.GetContainerID()
 	t.Cleanup(func() {
-		_ = exec.Command("docker", "volume", "rm", "-f", s.volume).Run() //nolint:gosec // volume name is generated here
+		_ = exec.Command("docker", "volume", "rm", "-f", s.volume, s.inner, s.confs).Run() //nolint:gosec // volume names are generated here
 	})
 
 	s.exec(s.pg, []string{"PGPASSWORD=" + dbPassword}, "psql", "-U", "postgres", "-At", "-c", "CREATE DATABASE shop")
 	s.exec(s.maria, []string{"MYSQL_PWD=" + dbPassword}, "mariadb", "-uroot", "-e", "CREATE DATABASE shop")
 	s.mariaSQL("CREATE TABLE items (id INT PRIMARY KEY, name VARCHAR(20)); INSERT INTO items VALUES (1, 'maria-original')")
 	s.pgSQL("CREATE TABLE items (id INT PRIMARY KEY, name VARCHAR(20)); INSERT INTO items VALUES (1, 'pg-original')")
-	s.exec(s.app, nil, "sh", "-c", "echo original > /data/note.txt")
+	s.sh("echo original > /data/note.txt && echo inner-original > /data/cache/inner.txt && echo conf-original > /etc/app/app.conf")
 	return s
 }
 
@@ -253,7 +269,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 		t.Fatalf("archive list shows %v, want one backup", keys)
 	}
 	inspect := c.mustRun("archive", "inspect", keys[0], "--identity", identity)
-	for _, kind := range []string{"db", "db-globals", "volume"} {
+	for _, kind := range []string{"db", "db-globals", "volume", "path"} {
 		found := false
 		for line := range strings.SplitSeq(inspect, "\n") {
 			if f := strings.Fields(line); len(f) > 0 && f[0] == kind {
@@ -268,7 +284,9 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	// Mutate everything the backup covers.
 	s.mariaSQL("UPDATE items SET name = 'maria-changed'; INSERT INTO items VALUES (2, 'maria-extra')")
 	s.pgSQL("UPDATE items SET name = 'pg-changed'; INSERT INTO items VALUES (2, 'pg-extra')")
-	s.exec(s.app, nil, "sh", "-c", "echo changed > /data/note.txt")
+	s.sh("echo changed > /data/note.txt && echo inner-changed > /data/cache/inner.txt && echo conf-changed > /etc/app/app.conf")
+	// Excluded from backups: must survive the restore. A stray file must not.
+	s.sh("mkdir -p /data/tmp && echo kept > /data/tmp/keep.txt && echo stray > /data/stray.txt")
 
 	c.mustRun("restore", "--job", "e2e", "--archive", keys[0], "--identity", identity, "--yes")
 
@@ -278,8 +296,18 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	if got := s.pgSQL("SELECT name FROM items ORDER BY id"); got != "pg-original" {
 		t.Errorf("postgres rows after restore = %q, want pg-original", got)
 	}
-	if got := s.note(); got != "original" {
-		t.Errorf("note.txt after restore = %q, want original", got)
+	for path, want := range map[string]string{
+		"/data/note.txt":        "original",       // labeled volume
+		"/data/cache/inner.txt": "inner-original", // nested labeled volume
+		"/etc/app/app.conf":     "conf-original",  // single-file path
+		"/data/tmp/keep.txt":    "kept",           // hortix.exclude
+	} {
+		if got := s.cat(path); got != want {
+			t.Errorf("%s after restore = %q, want %q", path, got, want)
+		}
+	}
+	if got := s.sh("test -e /data/stray.txt && echo present || echo absent"); got != "absent" {
+		t.Errorf("/data/stray.txt after restore: %s, want removed by the clean restore", got)
 	}
 
 	preRestore := 0
