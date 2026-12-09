@@ -3,7 +3,7 @@ import type { Catalogue } from '../types.ts';
 export const deTargets: Catalogue['targets'] = {
   new: 'Neues Ziel',
   empty: 'Noch keine Ziele.',
-  columns: { name: 'Name', type: 'Typ', size: 'Letzte Backups', usedBy: 'Verwendet von' },
+  columns: { name: 'Name', type: 'Typ', size: 'Größe der letzten Backups', usedBy: 'Verwendet von' },
   type: { s3: 'S3' },
   form: {
     titleNew: 'Neues Ziel',

@@ -43,6 +43,9 @@ function schema(t: TFunction) {
 
 type Values = z.infer<ReturnType<typeof schema>>;
 
+// The fields of a 422 the form renders an input for.
+const FIELDS = ['name', 'schedule', 'targets', ...KEEPS.map((k) => `retention.${k}`)];
+
 function defaults(p?: Policy): Values {
   return {
     name: p?.name ?? '',
@@ -103,9 +106,8 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
   const toggle = (id: string, on: boolean) =>
     setValue('target_ids', on ? [...selected, id] : selected.filter((x) => x !== id), { shouldValidate: isSubmitted, shouldDirty: true });
 
-  const issues = fieldIssues(save.error);
+  const issues = fieldIssues(save.error, FIELDS);
   const apiField = (key: string) => issues.fields[key] ?? null;
-  const unplaced = save.error !== null && Object.keys(issues.fields).length === 0;
   const targetsError = errors.target_ids?.message ?? apiField('targets');
 
   return (
@@ -117,7 +119,7 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
       title={policy ? t('policies.form.titleEdit', { name: policy.name }) : t('policies.form.titleNew')}
     >
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
-        {unplaced && <ErrorBanner error={save.error} />}
+        {issues.unplaced && <ErrorBanner error={save.error} />}
         <Field id="policy-name" label={t('policies.form.name')} error={errors.name?.message ?? apiField('name')}>
           <Input id="policy-name" autoFocus {...register('name')} />
         </Field>

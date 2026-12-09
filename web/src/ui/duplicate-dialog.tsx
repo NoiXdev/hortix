@@ -33,7 +33,7 @@ export function DuplicateDialog({
   return (
     <Dialog open onClose={onClose} title={title} dismissible={!busy}>
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <Field id="duplicate-name" label={t('common.newName')} error={error ? (fieldIssues(error).fields.name ?? errorText(error, t)) : null}>
+        <Field id="duplicate-name" label={t('common.newName')} error={error ? (fieldIssues(error, ['name']).fields.name ?? errorText(error, t)) : null}>
           <Input id="duplicate-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </Field>
         <div className="flex justify-end gap-2">

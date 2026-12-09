@@ -1129,7 +1129,7 @@ export interface components {
              * @description Enrolled agents that are not revoked
              */
             agents_total: number;
-            /** @description The hub's config file; empty when it runs without one */
+            /** @description The hub's config file; empty when it runs without one and for a caller without a session */
             config_path: string;
             version: string;
         };
@@ -2473,7 +2473,10 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                /** @description Optional; with a valid session the answer includes config_path */
+                hortix_session?: string;
+            };
         };
         requestBody?: never;
         responses: {

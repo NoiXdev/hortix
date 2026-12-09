@@ -1,7 +1,7 @@
 export const enTargets = {
   new: 'New target',
   empty: 'No targets yet.',
-  columns: { name: 'Name', type: 'Type', size: 'Latest backups', usedBy: 'Used by' },
+  columns: { name: 'Name', type: 'Type', size: 'Size of latest backups', usedBy: 'Used by' },
   type: { s3: 'S3' },
   form: {
     titleNew: 'New target',

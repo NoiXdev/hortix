@@ -88,4 +88,22 @@ describe('TargetForm', () => {
     expect(await within(dialog).findByText('"offsite-2" is already used')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Name')).toHaveValue('offsite-2');
   });
+
+  it('shows a banner for a refusal that names no rendered field, next to the field one', async () => {
+    mockApi(routes({ 'PUT /api/v1/targets/t1': () => problem(422, 'name: required; type: unknown type "x"') }));
+    renderApp('/targets');
+    const dialog = await openEdit();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText('name: required; type: unknown type "x"')).toBeInTheDocument();
+    expect(within(dialog).getByText('required')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Bucket')).toHaveValue('backups');
+  });
+
+  it('shows a banner for a 422 that is not about a field', async () => {
+    mockApi(routes({ 'PUT /api/v1/targets/t1': () => problem(422, 'invalid: x') }));
+    renderApp('/targets');
+    const dialog = await openEdit();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText('invalid: x')).toBeInTheDocument();
+  });
 });

@@ -36,6 +36,9 @@ function schema(t: TFunction, editing: boolean) {
 
 type Values = z.infer<ReturnType<typeof schema>>;
 
+// The fields of a 422 the form renders an input for.
+const FIELDS = ['name', 's3.endpoint', 's3.region', 's3.bucket', 's3.prefix', 's3.access_key', 's3.secret_key'];
+
 // Secrets are write-only: an empty one is left out, so the hub keeps it.
 function toBody(v: Values): Body {
   return {
@@ -99,9 +102,8 @@ export function TargetFormDialog({ target, onClose }: { target?: Target; onClose
     },
   });
 
-  const issues = fieldIssues(save.error);
+  const issues = fieldIssues(save.error, FIELDS);
   const fieldError = (field: keyof Values, key = field as string) => errors[field]?.message ?? issues.fields[key] ?? null;
-  const unplaced = save.error !== null && Object.keys(issues.fields).length === 0;
 
   return (
     <Dialog
@@ -112,7 +114,7 @@ export function TargetFormDialog({ target, onClose }: { target?: Target; onClose
       title={editing ? t('targets.form.titleEdit', { name: target.name }) : t('targets.form.titleNew')}
     >
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
-        {unplaced && <ErrorBanner error={save.error} />}
+        {issues.unplaced && <ErrorBanner error={save.error} />}
         <Field id="target-name" label={t('targets.form.name')} error={fieldError('name')}>
           <Input id="target-name" autoFocus {...register('name')} />
         </Field>

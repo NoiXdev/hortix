@@ -95,4 +95,13 @@ describe('PolicyForm', () => {
     expect(schedule).toHaveAccessibleDescription('invalid cron schedule: expected exactly 5 fields, found 1: [x]');
     expect(within(dialog).getByLabelText('Schedule')).toHaveValue('x');
   });
+
+  it('shows a banner for a refusal that names no rendered field, next to the field one', async () => {
+    mockApi(routes({ 'PUT /api/v1/policies/p1': () => problem(422, 'schedule: bad cron; id: is wrong') }));
+    renderApp('/policies');
+    const dialog = await openEdit();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText('schedule: bad cron; id: is wrong')).toBeInTheDocument();
+    expect(within(dialog).getByText('bad cron')).toBeInTheDocument();
+  });
 });
