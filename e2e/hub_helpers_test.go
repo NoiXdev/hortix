@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
 	"strings"
@@ -114,15 +115,23 @@ func requireRunning(t *testing.T, ctx context.Context, ctr testcontainers.Contai
 
 func startHub(t *testing.T, ctx context.Context, nw *testcontainers.DockerNetwork) testcontainers.Container {
 	t.Helper()
+	return startHubWith(t, ctx, nw, hubConfig, map[string]string{"S3_ACCESS": minioUser, "S3_SECRET": minioPass})
+}
+
+// startHubWith starts a hub (reached as hub on nw) with config as its
+// config file, the config admin's password file and env on top of a random
+// HORTIX_SECRET_KEY.
+func startHubWith(t *testing.T, ctx context.Context, nw *testcontainers.DockerNetwork, config string, env map[string]string) testcontainers.Container {
+	t.Helper()
+	all := map[string]string{"HORTIX_SECRET_KEY": randomKeyHex(t)}
+	maps.Copy(all, env)
 	ctr, err := testcontainers.Run(ctx, helperImage,
 		testcontainers.WithCmd("hub"),
 		network.WithNetwork([]string{"hub"}, nw),
 		testcontainers.WithExposedPorts("8080/tcp"),
-		testcontainers.WithEnv(map[string]string{
-			"HORTIX_SECRET_KEY": randomKeyHex(t), "S3_ACCESS": minioUser, "S3_SECRET": minioPass,
-		}),
+		testcontainers.WithEnv(all),
 		testcontainers.WithFiles(
-			fileOf("/etc/hortix/hortix.yml", hubConfig),
+			fileOf("/etc/hortix/hortix.yml", config),
 			fileOf("/etc/hortix/admin_password", hubAdminPassword),
 		),
 		testcontainers.WithWaitStrategy(wait.ForHTTP("/api/v1/status").WithPort("8080/tcp").WithStartupTimeout(time.Minute)),

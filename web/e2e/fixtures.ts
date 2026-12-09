@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer as createHttpServer, type IncomingHttpHeaders } from 'node:http';
 import { createServer, type Server } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -191,13 +192,83 @@ async function attachLogOnFailure(hub: RunningHub, testInfo: TestInfo): Promise<
   await testInfo.attach('hub.log', { body: hub.log(), contentType: 'text/plain' });
 }
 
+/** One request a Receiver got. */
+export interface Received {
+  method: string;
+  path: string;
+  headers: IncomingHttpHeaders;
+  /** The raw body, as signed. */
+  body: string;
+}
+
+/** A local HTTP endpoint that stands in for a webhook receiver. */
+export interface Receiver {
+  /** The base URL, e.g. http://127.0.0.1:54321; any path is accepted. */
+  url: string;
+  /** The requests received so far, oldest first. */
+  requests: Received[];
+  /** next resolves with the next request not yet handed out, waiting up to
+   *  `timeoutMs` for it. */
+  next(timeoutMs?: number): Promise<Received>;
+}
+
+/** startReceiver listens on a free loopback port and answers every request
+ *  204, recording it. */
+async function startReceiver(): Promise<Receiver & { stop(): Promise<void> }> {
+  const requests: Received[] = [];
+  let handedOut = 0;
+  const waiters: Array<() => void> = [];
+  const server = createHttpServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => {
+      requests.push({ method: req.method ?? '', path: req.url ?? '', headers: req.headers, body: Buffer.concat(chunks).toString('utf8') });
+      res.writeHead(204).end();
+      waiters.splice(0).forEach((wake) => wake());
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const addr = server.address();
+  if (addr === null || typeof addr === 'string') throw new Error('receiver: no TCP address');
+  return {
+    url: `http://127.0.0.1:${addr.port}`,
+    requests,
+    async next(timeoutMs = 15_000) {
+      const deadline = Date.now() + timeoutMs;
+      while (handedOut >= requests.length) {
+        const left = deadline - Date.now();
+        if (left <= 0) throw new Error(`receiver: no request within ${timeoutMs} ms`);
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, left);
+          waiters.push(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+      }
+      return requests[handedOut++];
+    },
+    stop: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        // The hub's HTTP client keeps its connection alive; don't wait for it.
+        server.closeAllConnections();
+      }),
+  };
+}
+
 /**
  * test gives every test its own hub (`hub`) and points the browser at it
  * (`baseURL`), so `page.goto('/targets')` opens that hub's UI. The hub is
  * stopped and its data directory removed after the test; on a failure its
- * log, without the setup token, is attached to the report.
+ * log, without the setup token, is attached to the report. `receiver` is a
+ * local HTTP endpoint for webhook channels, started only by the tests that
+ * use it.
  */
-export const test = base.extend<{ hub: Hub }>({
+export const test = base.extend<{ hub: Hub; receiver: Receiver }>({
   // Playwright reads a fixture's dependencies from the destructuring
   // pattern; this one has none.
   // eslint-disable-next-line no-empty-pattern
@@ -212,6 +283,15 @@ export const test = base.extend<{ hub: Hub }>({
   },
   baseURL: async ({ hub }, use) => {
     await use(hub.url);
+  },
+  // eslint-disable-next-line no-empty-pattern
+  receiver: async ({}, use) => {
+    const receiver = await startReceiver();
+    try {
+      await use(receiver);
+    } finally {
+      await receiver.stop();
+    }
   },
 });
 
