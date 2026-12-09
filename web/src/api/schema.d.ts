@@ -1093,6 +1093,8 @@ export interface components {
             config_path?: string;
             /** @enum {string} */
             role: "admin" | "viewer";
+            /** @description The user signs in with a TOTP code; only GET /session sets it, and it is absent when false */
+            totp_enabled?: boolean;
             username: string;
         };
         SetupInputBody: {

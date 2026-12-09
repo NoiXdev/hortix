@@ -314,3 +314,21 @@ func TestStatusHasNoConfigPath(t *testing.T) {
 		t.Errorf("status leaks the config path: %s", body)
 	}
 }
+
+func TestSessionTOTPEnabled(t *testing.T) {
+	f := newFixture(t)
+	const pw = "vic-password-1"
+	f.addUser("vic", pw, auth.RoleViewer)
+	get := func(c *http.Cookie) map[string]any {
+		t.Helper()
+		return decode[map[string]any](t, f.do(request{method: http.MethodGet, path: "/api/v1/session", cookie: c}))
+	}
+
+	if got := get(f.login("vic", pw))["totp_enabled"]; got != nil && got != false {
+		t.Errorf("without TOTP: totp_enabled = %v, want false or absent", got)
+	}
+	c, _ := f.enableTOTP("vic", pw)
+	if got := get(c)["totp_enabled"]; got != true {
+		t.Errorf("with TOTP: totp_enabled = %v, want true", got)
+	}
+}
