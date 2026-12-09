@@ -82,11 +82,10 @@ type Monitor struct {
 	// Started is when the hub started; no agent counts as offline for
 	// longer than the hub has run.
 	Started time.Time
-	// Grace is how long after its slot a run may start; 0 means
-	// config.DefaultMissedGrace. It is read on every check, so a reloaded
-	// value applies at once; GraceFunc, when set, takes precedence.
-	Grace     time.Duration
-	GraceFunc func() time.Duration
+	// Grace returns how long after its slot a run may start. It is called
+	// on every check, so a reloaded value applies at once; nil or a value
+	// of 0 or less means config.DefaultMissedGrace.
+	Grace func() time.Duration
 	// Tick is the interval between checks; 0 means one minute.
 	Tick time.Duration
 	// Ticks, when set, replaces the ticker; tests drive the loop with it.
@@ -135,9 +134,9 @@ func (m *Monitor) Check(ctx context.Context) error {
 }
 
 func (m *Monitor) grace() time.Duration {
-	g := m.Grace
-	if m.GraceFunc != nil {
-		g = m.GraceFunc()
+	var g time.Duration
+	if m.Grace != nil {
+		g = m.Grace()
 	}
 	if g <= 0 {
 		return config.DefaultMissedGrace

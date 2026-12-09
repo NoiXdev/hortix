@@ -16,8 +16,12 @@ const scrapeTimeout = 15 * time.Second
 // Agent is a non-revoked agent.
 type Agent struct {
 	ID, Name string
-	// Up is whether the agent has a live connection to the hub.
+	// Up is whether the agent has a live connection to the hub right now.
 	Up bool
+	// Offline is the monitor's rule: not connected for more than five
+	// minutes, counted from the later of its last contact and the hub start.
+	// Unlike Up it does not flap on a brief reconnect.
+	Offline bool
 }
 
 // Job is a present job of a non-revoked agent.
@@ -41,12 +45,19 @@ type Snapshot struct {
 	Jobs                 []Job
 	Targets              []Target
 	NotificationsPending int
-	NotificationsFailed  int
+	// NotificationsFailed is every delivery that failed for good, ever.
+	NotificationsFailed int
+	// NotificationsFailedRecent counts those that failed in the last 24 h.
+	NotificationsFailedRecent int
 }
 
 // Source reads the hub's current state.
 type Source interface {
+	// Snapshot is everything the metrics show.
 	Snapshot(ctx context.Context) (Snapshot, error)
+	// Health is the cheaper part /health needs: Agents (with Offline), Jobs
+	// (Health only) and NotificationsFailedRecent.
+	Health(ctx context.Context) (Snapshot, error)
 }
 
 // collector reads its Source on every scrape. It describes nothing, so the
@@ -73,7 +84,7 @@ func New(src Source, version string) *prometheus.Registry {
 		lastRun: d("job_last_run_timestamp_seconds", "When the job's last run started, in Unix seconds.",
 			"agent_id", "agent", "job"),
 		lastSuccess: d("job_last_success_timestamp_seconds",
-			"When the job's last successful run started, in Unix seconds; absent before the first success.",
+			"When the job's last successful run finished, in Unix seconds; absent before the first success.",
 			"agent_id", "agent", "job"),
 		targetSize: d("target_latest_size_bytes", "The size of the latest backups on the target.", "target_id", "target"),
 		notifications: d("notifications", "Notification deliveries in the outbox by status (pending, failed).",
@@ -97,7 +108,11 @@ func (c *collector) Collect(ch chan<- prometheus.Metric) {
 		return
 	}
 	g := func(d *prometheus.Desc, v float64, labels ...string) {
-		ch <- prometheus.MustNewConstMetric(d, prometheus.GaugeValue, v, labels...)
+		m, err := prometheus.NewConstMetric(d, prometheus.GaugeValue, v, labels...)
+		if err != nil {
+			m = prometheus.NewInvalidMetric(d, err) // e.g. a label that is not valid UTF-8
+		}
+		ch <- m
 	}
 	g(c.buildInfo, 1, c.version)
 	for _, a := range snap.Agents {

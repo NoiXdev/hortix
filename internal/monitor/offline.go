@@ -76,11 +76,8 @@ func (m *Monitor) checkAgent(ctx context.Context, now time.Time, a enroll.Agent,
 			slog.String("agent_id", a.ID.String()), slog.Time("offline_since", since))
 		return m.setAgentWatch(ctx, a.ID, agentWatch{})
 	case !online && !w.notified:
-		since := m.Started
-		if seen := lastContact(a); seen.After(since) {
-			since = seen
-		}
-		if now.Sub(since) <= offlineAfter {
+		since, off := Offline(a, false, m.Started, now)
+		if !off {
 			return nil
 		}
 		ev := notify.Event{Kind: notify.KindAgentOffline, At: now, AgentID: a.ID, AgentName: a.Name, Since: &since}
@@ -92,6 +89,18 @@ func (m *Monitor) checkAgent(ctx context.Context, now time.Time, a enroll.Agent,
 		return m.setAgentWatch(ctx, a.ID, agentWatch{offlineSince: since, notified: true})
 	}
 	return nil
+}
+
+// Offline applies the offline rule to an agent: without a live stream for
+// more than the offline limit, counted from the later of its last heartbeat
+// (else its enrollment) and the hub start, it is offline. since is where
+// that count began.
+func Offline(a enroll.Agent, online bool, started, now time.Time) (since time.Time, offline bool) {
+	since = started
+	if seen := lastContact(a); seen.After(since) {
+		since = seen
+	}
+	return since, !online && now.Sub(since) > offlineAfter
 }
 
 // lastContact is the agent's last heartbeat, else its enrollment.

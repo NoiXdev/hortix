@@ -42,7 +42,7 @@ func (h *hubProc) serve(ctx context.Context) error {
 		return fmt.Errorf("listen for HTTP on %s: %w", f.Hub.Listen, err)
 	}
 	grpcSrv := h.grpcServer(f.Hub.GRPCPublicAddr)
-	httpSrv := &http.Server{Handler: h.apiHandler(f.Hub.PublicURL, f.Hub.GRPCPublicAddr, f.Path, f.Hub.MetricsToken), ReadHeaderTimeout: 10 * time.Second}
+	httpSrv := &http.Server{Handler: h.apiHandler(f.Hub.PublicURL, f.Hub.GRPCPublicAddr, f.Path, started), ReadHeaderTimeout: 10 * time.Second}
 
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
@@ -102,8 +102,8 @@ func (h *hubProc) grpcServer(publicAddr string) *grpc.Server {
 	})
 }
 
-func (h *hubProc) apiHandler(publicURL, grpcPublicAddr, configPath, metricsToken string) http.Handler {
-	metricsH, healthH := h.metricsHandlers(metricsToken)
+func (h *hubProc) apiHandler(publicURL, grpcPublicAddr, configPath string, started time.Time) http.Handler {
+	metricsH, healthH := h.metricsHandlers(started)
 	return api.New(api.Deps{
 		Auth: h.auth, Setup: h.setup, Enroll: h.enroll, Catalog: h.catalog, Runs: h.runs, Notify: h.notify,
 		Registry: h.reg, Pusher: h.pusher, HubKey: h.keys, Reload: h.reload,

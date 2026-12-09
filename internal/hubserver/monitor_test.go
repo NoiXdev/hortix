@@ -35,9 +35,16 @@ func TestHubWiresMonitor(t *testing.T) {
 	}
 
 	m := h.monitor(h.d.Now())
-	if m.GraceFunc() != 45*time.Minute || m.Online != h.reg || !m.Started.Equal(start) {
+	if m.Grace() != 45*time.Minute || m.Online != h.reg || !m.Started.Equal(start) {
 		t.Errorf("monitor grace %s, online %v, started %s; want the file's grace, the registry and the start",
-			m.GraceFunc(), m.Online, m.Started)
+			m.Grace(), m.Online, m.Started)
+	}
+	// A reloaded grace applies without rebuilding the monitor.
+	reloaded := *h.cfg.Load()
+	reloaded.Hub.MissedGrace = 10 * time.Minute
+	h.cfg.Store(&reloaded)
+	if g := m.Grace(); g != 10*time.Minute {
+		t.Errorf("grace after a reload = %s, want 10m", g)
 	}
 	now = start.Add(5*time.Minute + time.Second)
 	if err := m.Check(ctx); err != nil {

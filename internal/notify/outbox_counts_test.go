@@ -12,9 +12,9 @@ func TestOutboxCounts(t *testing.T) {
 	f.emailChannel("mail")
 	want := func(pending, failed int) {
 		t.Helper()
-		p, fl, err := f.svc.OutboxCounts(t.Context())
-		if err != nil || p != pending || fl != failed {
-			t.Fatalf("OutboxCounts = %d, %d, %v; want %d, %d", p, fl, err, pending, failed)
+		p, fl, recent, err := f.svc.OutboxCounts(t.Context(), f.clk.Now().Add(-24*time.Hour))
+		if err != nil || p != pending || fl != failed || recent > fl {
+			t.Fatalf("OutboxCounts = %d, %d, %d, %v; want %d, %d", p, fl, recent, err, pending, failed)
 		}
 	}
 	want(0, 0)
@@ -34,4 +34,13 @@ func TestOutboxCounts(t *testing.T) {
 	f.email.fail = nil
 	f.offline("k5")
 	want(1, 2)
+	// Only failures whose last attempt is at or after since count as recent.
+	for _, tt := range []struct {
+		since time.Time
+		want  int
+	}{{time.Time{}, 2}, {f.clk.Now().Add(time.Hour), 0}} {
+		if _, _, recent, err := f.svc.OutboxCounts(t.Context(), tt.since); err != nil || recent != tt.want {
+			t.Fatalf("recent failures since %s = %d, %v; want %d", tt.since, recent, err, tt.want)
+		}
+	}
 }

@@ -165,7 +165,7 @@ func newFixture(t *testing.T, start time.Time) *fixture {
 func (f *fixture) restart() {
 	f.m = &Monitor{
 		DB: f.db, Catalog: f.cat, Runs: f.runs, Enroll: f.enr, Online: f.online, Notify: f.rec,
-		Now: f.clk.Now, Started: f.clk.Now(), Grace: 30 * time.Minute, Log: slog.New(slog.DiscardHandler),
+		Now: f.clk.Now, Started: f.clk.Now(), Grace: func() time.Duration { return 30 * time.Minute }, Log: slog.New(slog.DiscardHandler),
 	}
 }
 

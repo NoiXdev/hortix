@@ -11,14 +11,17 @@ import (
 
 type emptySource struct{}
 
+func (emptySource) Health(context.Context) (metrics.Snapshot, error) { return metrics.Snapshot{}, nil }
+
 func (emptySource) Snapshot(context.Context) (metrics.Snapshot, error) {
 	return metrics.Snapshot{}, nil
 }
 
 func metricsOption(token string) option {
 	return func(d *Deps) {
-		d.Metrics = metrics.Handler(metrics.New(emptySource{}, "v"), token)
-		d.Health = metrics.HealthHandler(emptySource{}, token)
+		tok := func() string { return token }
+		d.Metrics = metrics.Handler(metrics.New(emptySource{}, "v"), tok, nil)
+		d.Health = metrics.HealthHandler(emptySource{}, tok, nil)
 	}
 }
 

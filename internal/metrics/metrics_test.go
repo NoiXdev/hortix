@@ -1,9 +1,11 @@
 package metrics
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,6 +21,9 @@ type fakeSource struct {
 }
 
 func (f fakeSource) Snapshot(context.Context) (Snapshot, error) { return f.snap, f.err }
+func (f fakeSource) Health(context.Context) (Snapshot, error)   { return f.snap, f.err }
+
+func tok(s string) Token { return func() string { return s } }
 
 func fixedSnapshot() Snapshot {
 	return Snapshot{
@@ -54,7 +59,7 @@ hortix_job_health{agent="web",agent_id="a1",health="ok",job="blog"} 1
 # TYPE hortix_job_last_run_timestamp_seconds gauge
 hortix_job_last_run_timestamp_seconds{agent="db",agent_id="a2",job="pg"} 1.7000002e+09
 hortix_job_last_run_timestamp_seconds{agent="web",agent_id="a1",job="blog"} 1.7000001e+09
-# HELP hortix_job_last_success_timestamp_seconds When the job's last successful run started, in Unix seconds; absent before the first success.
+# HELP hortix_job_last_success_timestamp_seconds When the job's last successful run finished, in Unix seconds; absent before the first success.
 # TYPE hortix_job_last_success_timestamp_seconds gauge
 hortix_job_last_success_timestamp_seconds{agent="web",agent_id="a1",job="blog"} 1.7000001e+09
 # HELP hortix_notifications Notification deliveries in the outbox by status (pending, failed).
@@ -73,9 +78,13 @@ hortix_target_latest_size_bytes{target="s3",target_id="t1"} 4096
 func TestMetricsSourceErrorIs500(t *testing.T) {
 	reg := New(fakeSource{err: errors.New("db down")}, "v")
 	w := httptest.NewRecorder()
-	Handler(reg, "tok").ServeHTTP(w, authed("/metrics", "tok"))
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", w.Code)
+	var logs bytes.Buffer
+	Handler(reg, tok("tok"), slog.New(slog.NewTextHandler(&logs, nil))).ServeHTTP(w, authed("/metrics", "tok"))
+	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "db down") {
+		t.Fatalf("status = %d body = %q, want a generic 500", w.Code, w.Body)
+	}
+	if !strings.Contains(logs.String(), "db down") {
+		t.Errorf("log = %q, want the source error", logs.String())
 	}
 }
 
@@ -96,6 +105,8 @@ func TestMetricsAuth(t *testing.T) {
 		want       int
 	}{
 		{"no token configured", "", "Bearer anything", http.StatusNotFound},
+		{"lower-case scheme", "s3cret", "bearer s3cret", http.StatusOK},
+		{"empty token sent", "s3cret", "Bearer ", http.StatusUnauthorized},
 		{"missing header", "s3cret", "", http.StatusUnauthorized},
 		{"wrong token", "s3cret", "Bearer nope", http.StatusUnauthorized},
 		{"wrong scheme", "s3cret", "Basic s3cret", http.StatusUnauthorized},
@@ -103,8 +114,8 @@ func TestMetricsAuth(t *testing.T) {
 	}
 	for _, tt := range tests {
 		for name, h := range map[string]http.Handler{
-			"metrics": Handler(reg, tt.configured),
-			"health":  HealthHandler(fakeSource{snap: Snapshot{}}, tt.configured),
+			"metrics": Handler(reg, tok(tt.configured), nil),
+			"health":  HealthHandler(fakeSource{snap: Snapshot{}}, tok(tt.configured), nil),
 		} {
 			t.Run(name+"/"+tt.name, func(t *testing.T) {
 				r := httptest.NewRequest(http.MethodGet, "/x", nil)
@@ -137,17 +148,19 @@ func TestHealth(t *testing.T) {
 	}{
 		{"ok", Snapshot{Agents: []Agent{up}, Jobs: []Job{{Health: "ok"}, {Health: "warning"}, {Health: "unknown"}}},
 			http.StatusOK, healthBody{Status: "ok", Jobs: map[string]int{"ok": 1, "warning": 1, "failed": 0, "unknown": 1}}},
+		{"old failures and a brief disconnect", Snapshot{Agents: []Agent{{ID: "c", Name: "x"}}, NotificationsFailed: 9},
+			http.StatusOK, healthBody{Status: "ok", Jobs: map[string]int{"ok": 0, "warning": 0, "failed": 0, "unknown": 0}}},
 		{"failed job", Snapshot{Agents: []Agent{up}, Jobs: []Job{{Health: "failed"}}},
 			http.StatusServiceUnavailable, healthBody{Status: "degraded", Jobs: map[string]int{"ok": 0, "warning": 0, "failed": 1, "unknown": 0}}},
-		{"offline agent", Snapshot{Agents: []Agent{up, {ID: "b", Name: "db"}}},
+		{"offline agent", Snapshot{Agents: []Agent{up, {ID: "b", Name: "db", Offline: true}}},
 			http.StatusServiceUnavailable, healthBody{Status: "degraded", AgentsOffline: 1, Jobs: map[string]int{"ok": 0, "warning": 0, "failed": 0, "unknown": 0}}},
-		{"failed notification", Snapshot{NotificationsFailed: 3, NotificationsPending: 5},
+		{"failed notification", Snapshot{NotificationsFailed: 9, NotificationsFailedRecent: 3, NotificationsPending: 5},
 			http.StatusServiceUnavailable, healthBody{Status: "degraded", NotificationsFailed: 3, Jobs: map[string]int{"ok": 0, "warning": 0, "failed": 0, "unknown": 0}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			HealthHandler(fakeSource{snap: tt.snap}, "tok").ServeHTTP(w, authed("/health", "tok"))
+			HealthHandler(fakeSource{snap: tt.snap}, tok("tok"), nil).ServeHTTP(w, authed("/health", "tok"))
 			if w.Code != tt.code {
 				t.Fatalf("status = %d, want %d (%s)", w.Code, tt.code, w.Body)
 			}
@@ -170,7 +183,7 @@ func TestHealth(t *testing.T) {
 
 func TestHealthSourceError(t *testing.T) {
 	w := httptest.NewRecorder()
-	HealthHandler(fakeSource{err: errors.New("db down")}, "tok").ServeHTTP(w, authed("/health", "tok"))
+	HealthHandler(fakeSource{err: errors.New("db down")}, tok("tok"), nil).ServeHTTP(w, authed("/health", "tok"))
 	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "db down") {
 		t.Fatalf("status = %d body = %q, want a generic 500", w.Code, w.Body)
 	}
