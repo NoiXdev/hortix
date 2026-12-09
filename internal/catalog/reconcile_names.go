@@ -41,9 +41,19 @@ func policyNames() nameSQL {
 	}
 }
 
-// snapshotAndPark reads the current targets and policies, then parks the
-// names of the managed ones and of those whose id is in the file.
-func (r *reconciler) snapshotAndPark(ctx context.Context, fileTargets, filePolicies map[string]bool) error {
+func channelNames() nameSQL {
+	return nameSQL{
+		kind:   "channel",
+		park:   `UPDATE notification_channels SET name = char(0) || id WHERE id = ?`,
+		set:    `UPDATE notification_channels SET name = ? WHERE id = ?`,
+		rename: `UPDATE notification_channels SET name = ?, updated_at = ? WHERE id = ?`,
+		holder: `SELECT id FROM notification_channels WHERE name = ? AND id <> ?`,
+	}
+}
+
+// snapshotAndPark reads the current targets, policies and channels, then
+// parks the names of the managed ones and of those whose id is in the file.
+func (r *reconciler) snapshotAndPark(ctx context.Context, fileTargets, filePolicies, fileChannels map[string]bool) error {
 	ts, err := listTargets(ctx, r.tx)
 	if err != nil {
 		return err
@@ -66,6 +76,24 @@ func (r *reconciler) snapshotAndPark(ctx context.Context, fileTargets, filePolic
 		r.policies[p.ID] = p
 		if p.Managed || filePolicies[p.ID] {
 			if err := r.exec(ctx, "park policy name", pn.park, p.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return r.snapshotAndParkChannels(ctx, fileChannels)
+}
+
+func (r *reconciler) snapshotAndParkChannels(ctx context.Context, fileChannels map[string]bool) error {
+	cs, err := listChannels(ctx, r.tx)
+	if err != nil {
+		return err
+	}
+	r.channels = make(map[string]Channel, len(cs))
+	nn := channelNames()
+	for _, ch := range cs {
+		r.channels[ch.ID] = ch
+		if ch.Managed || fileChannels[ch.ID] {
+			if err := r.exec(ctx, "park channel name", nn.park, ch.ID); err != nil {
 				return err
 			}
 		}

@@ -19,7 +19,7 @@ func TestValidateItems(t *testing.T) {
 		return func() []error {
 			p := Policy{ID: "nightly", Schedule: "0 3 * * *", Targets: []string{"main"}}
 			mut(&p)
-			return ValidatePolicy(p, known)
+			return ValidatePolicy(p, known, nil)
 		}
 	}
 	credential := func(mut func(*Credential)) func() []error {

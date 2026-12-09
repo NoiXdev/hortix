@@ -81,6 +81,18 @@ func applyDefaults(f *File) {
 		keep := true
 		f.Encryption.KeepPrivateKey = &keep
 	}
+	for i := range f.Notifications {
+		ApplyChannelDefaults(&f.Notifications[i])
+	}
+}
+
+// ApplyChannelDefaults sets an empty language to en and, on an e-mail
+// channel, an empty security to starttls.
+func ApplyChannelDefaults(c *Channel) {
+	setDefault(&c.Language, LanguageEN)
+	if c.Type == ChannelEmail && c.Email != nil {
+		setDefault(&c.Email.Security, SecurityStartTLS)
+	}
 }
 
 func setDefault(s *string, def string) {
@@ -90,9 +102,10 @@ func setDefault(s *string, def string) {
 }
 
 var (
-	secretFields = map[string]bool{"secret_key": true, "access_key": true, "password": true, "enroll_token": true, "private_key": true}
-	varRef       = regexp.MustCompile(`^\$\{[A-Za-z_][A-Za-z0-9_]*\}$`)
-	varName      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	secretFields = map[string]bool{"secret_key": true, "access_key": true, "password": true, "enroll_token": true, "private_key": true,
+		"signing_secret": true}
+	varRef  = regexp.MustCompile(`^\$\{[A-Za-z_][A-Za-z0-9_]*\}$`)
+	varName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
 // loader resolves a parsed YAML tree in place: secret-rule check, ${VAR}

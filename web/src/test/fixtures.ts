@@ -75,6 +75,7 @@ export function run(over: Partial<RunFixture> = {}): RunFixture {
 /** policy builds an unmanaged PolicyView; override as needed. */
 export function policy(over: Partial<PolicyFixture> = {}): PolicyFixture {
   return {
+    channel_ids: [],
     config_removed: false,
     default: false,
     id: 'p1',

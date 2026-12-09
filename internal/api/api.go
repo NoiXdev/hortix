@@ -156,6 +156,7 @@ func (s *server) registerRoutes() {
 	s.systemRoutes()
 	s.targetRoutes()
 	s.policyRoutes()
+	s.channelRoutes()
 	s.credentialRoutes()
 	s.userRoutes()
 }

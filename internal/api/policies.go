@@ -34,6 +34,7 @@ type policyView struct {
 	Name          string        `json:"name"`
 	Schedule      string        `json:"schedule" doc:"A cron expression"`
 	TargetIDs     []string      `json:"target_ids" doc:"In upload order"`
+	ChannelIDs    []string      `json:"channel_ids" doc:"The notification channels the events of the policy's jobs go to, sorted"`
 	Retention     retentionView `json:"retention"`
 	Default       bool          `json:"default" doc:"Jobs without an assigned policy use the default policy"`
 	Managed       bool          `json:"managed" doc:"The config file owns the policy; it is read-only here"`
@@ -44,14 +45,15 @@ type policyView struct {
 // policyBody is the body of a policy create or update. The default flag is
 // not part of it; it changes through the set-default operation.
 type policyBody struct {
-	Name      string        `json:"name"`
-	Schedule  string        `json:"schedule,omitempty"`
-	TargetIDs []string      `json:"target_ids,omitempty"`
-	Retention retentionBody `json:"retention,omitempty"`
+	Name       string        `json:"name"`
+	Schedule   string        `json:"schedule,omitempty"`
+	TargetIDs  []string      `json:"target_ids,omitempty"`
+	ChannelIDs []string      `json:"channel_ids,omitempty" doc:"The notification channels the events of the policy's jobs go to. On update an omitted list keeps the current channels and an empty one removes them"`
+	Retention  retentionBody `json:"retention,omitempty"`
 }
 
 func (b policyBody) policy(id string) catalog.Policy {
-	return catalog.Policy{ID: id, Name: b.Name, Schedule: b.Schedule, TargetIDs: b.TargetIDs,
+	return catalog.Policy{ID: id, Name: b.Name, Schedule: b.Schedule, TargetIDs: b.TargetIDs, ChannelIDs: b.ChannelIDs,
 		Retention: retention.Policy{KeepLast: b.Retention.KeepLast, KeepDaily: b.Retention.KeepDaily,
 			KeepWeekly: b.Retention.KeepWeekly, KeepMonthly: b.Retention.KeepMonthly}}
 }
@@ -145,7 +147,17 @@ func (s *server) createPolicy(ctx context.Context, in *createPolicyInput) (*crea
 }
 
 func (s *server) updatePolicy(ctx context.Context, in *updatePolicyInput) (*struct{}, error) {
-	p, err := s.d.Catalog.UpdatePolicy(ctx, in.Body.policy(in.ID))
+	upd := in.Body.policy(in.ID)
+	if in.Body.ChannelIDs == nil {
+		// An omitted list keeps the channels, so a client that predates them
+		// does not drop a policy's routing.
+		cur, err := s.d.Catalog.GetPolicy(ctx, in.ID)
+		if err != nil {
+			return nil, catalogErr(err)
+		}
+		upd.ChannelIDs = cur.ChannelIDs
+	}
+	p, err := s.d.Catalog.UpdatePolicy(ctx, upd)
 	if err != nil {
 		return nil, catalogErr(err)
 	}
@@ -188,7 +200,7 @@ func (s *server) setDefaultPolicy(ctx context.Context, in *policyIDInput) (*stru
 
 func newPolicyView(p catalog.Policy, usedBy []string) policyView {
 	return policyView{
-		ID: p.ID, Name: p.Name, Schedule: p.Schedule, TargetIDs: nonNil(p.TargetIDs),
+		ID: p.ID, Name: p.Name, Schedule: p.Schedule, TargetIDs: nonNil(p.TargetIDs), ChannelIDs: nonNil(p.ChannelIDs),
 		Retention: retentionView{KeepLast: p.Retention.KeepLast, KeepDaily: p.Retention.KeepDaily,
 			KeepWeekly: p.Retention.KeepWeekly, KeepMonthly: p.Retention.KeepMonthly},
 		Default: p.Default, Managed: p.Managed, ConfigRemoved: p.ConfigRemoved, UsedBy: nonNil(usedBy),

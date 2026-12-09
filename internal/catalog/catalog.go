@@ -1,11 +1,13 @@
 // Package catalog is the hub's catalog: storage targets, backup policies,
-// database credentials, per-job policy assignments, the reconcile of the
-// config-managed items and the effective policy pushed to each agent.
+// notification channels, database credentials, per-job policy assignments,
+// the reconcile of the config-managed items and the effective policy pushed
+// to each agent.
 //
 // Instants are stored as unix milliseconds UTC and booleans as 0/1. Secrets
 // are sealed with secretbox under an AAD naming their row and field
-// (target:<id>:access_key, target:<id>:secret_key, credential:<id>); they are
-// write-only and never returned by Get or List.
+// (target:<id>:access_key, target:<id>:secret_key, target:<id>:private_key,
+// channel:<id>:password, channel:<id>:signing_secret, credential:<id>); they
+// are write-only and never returned by Get or List.
 //
 // Items whose id comes from the config file are managed: they change only
 // through Reconcile, and every other write returns ErrManaged.

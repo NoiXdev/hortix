@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"io/fs"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +80,7 @@ func TestLoad(t *testing.T) {
 		"/run/secrets/enroll": "tok-123\n",
 		"/run/secrets/s3":     s3SecretValue + "\r\n",
 		"/run/secrets/db":     "dbpw",
+		"/run/secrets/hook":   "hook-secret-value\n",
 		"/empty":              "\n",
 	}
 	tests := []struct {
@@ -255,8 +257,45 @@ func TestLoad(t *testing.T) {
 				"policies[0].retention.keep_last: must be an integer (line 6)", "policies[0].default: must be true or false (line 7)"},
 		},
 		{
-			name: "notification keys are unknown", yaml: "notifications: {}\n",
-			wantErr: []string{"notifications"},
+			name: "notification channels",
+			env:  map[string]string{"SMTP_PASSWORD": "smtp-pw-value"}, //nolint:gosec // test fixture, not a credential
+			yaml: "notifications:\n" +
+				"  - id: ops-mail\n    type: email\n    events: [run_failed, agent_offline]\n" +
+				"    email:\n      host: smtp.example.com\n      port: 587\n      username: hortix\n" +
+				"      password: ${SMTP_PASSWORD}\n      from: hortix@example.com\n      to: [ops@example.com, dev@example.com]\n" +
+				"  - id: hook\n    name: Hook\n    type: webhook\n    language: de\n" +
+				"    webhook:\n      url: https://hooks.example.com/x\n      signing_secret_file: /run/secrets/hook\n" +
+				"policies:\n  - id: nightly\n    schedule: \"0 3 * * *\"\n    notifications: [ops-mail, hook]\n",
+			check: func(t *testing.T, f File) {
+				want := []Channel{
+					{ID: "ops-mail", Type: "email", Language: "en", Events: []string{"run_failed", "agent_offline"},
+						Email: &Email{ //nolint:gosec // test fixture, not a credential
+							Host: "smtp.example.com", Port: 587, Security: "starttls", Username: "hortix",
+							Password: "smtp-pw-value", From: "hortix@example.com", To: []string{"ops@example.com", "dev@example.com"}}},
+					{ID: "hook", Name: "Hook", Type: "webhook", Language: "de",
+						Webhook: &Webhook{URL: "https://hooks.example.com/x", SigningSecret: "hook-secret-value"}},
+				}
+				if !reflect.DeepEqual(f.Notifications, want) {
+					t.Errorf("notifications = %+v, want %+v", f.Notifications, want)
+				}
+				if got := f.Policies[0].Notifications; !reflect.DeepEqual(got, []string{"ops-mail", "hook"}) {
+					t.Errorf("policy notifications = %v", got)
+				}
+			},
+		},
+		{
+			name:    "signing secret must not be literal",
+			yaml:    "notifications:\n  - id: hook\n    type: webhook\n    webhook:\n      url: https://h.example.com\n      signing_secret: plain\n",
+			wantErr: []string{"notifications[0].webhook.signing_secret: secrets must come from ${VAR} or signing_secret_file"},
+		},
+		{
+			name:    "smtp password must not be literal",
+			yaml:    "notifications:\n  - id: m\n    type: email\n    email:\n      host: h\n      from: a@b.c\n      to: [a@b.c]\n      username: u\n      password: plain\n",
+			wantErr: []string{"notifications[0].email.password: secrets must come from ${VAR} or password_file"},
+		},
+		{
+			name: "unknown channel key", yaml: "notifications:\n  - id: m\n    type: email\n    smtp: {}\n",
+			wantErr: []string{"notifications[0].smtp: unknown key (line 4)"},
 		},
 		{
 			name: "missing default path is fine", path: "/etc/hortix/hortix.yml", yaml: "<missing>",

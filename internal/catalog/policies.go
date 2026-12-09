@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -12,12 +13,15 @@ import (
 	"github.com/noixdev/hortix/internal/retention"
 )
 
-// Policy is a backup policy. TargetIDs are in upload order. At most one
-// policy is the Default; it changes only through SetDefaultPolicy (or the
+// Policy is a backup policy. TargetIDs are in upload order. ChannelIDs are
+// the notification channels its jobs' events go to, sorted and unique; they
+// stay on the hub and are not part of the agent's effective policy. At most
+// one policy is the Default; it changes only through SetDefaultPolicy (or the
 // config file), never through Create or Update.
 type Policy struct {
 	ID, Name, Schedule              string
 	TargetIDs                       []string
+	ChannelIDs                      []string
 	Retention                       retention.Policy
 	Default, Managed, ConfigRemoved bool
 }
@@ -191,30 +195,43 @@ func setFileDefault(ctx context.Context, tx *sql.Tx, id string) error {
 	return nil
 }
 
-// checkPolicy applies the config rules against the stored targets, plus a
-// required, unused name.
+// checkPolicy applies the config rules against the stored targets and
+// channels, plus a required, unused name.
 func checkPolicy(ctx context.Context, tx *sql.Tx, p Policy) error {
-	ids, err := queryStrings(ctx, tx, `SELECT id FROM targets`)
+	targets, err := idSet(ctx, tx, `SELECT id FROM targets`)
 	if err != nil {
 		return fmt.Errorf("read target ids: %w", err)
 	}
-	known := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		known[id] = true
+	channels, err := idSet(ctx, tx, `SELECT id FROM notification_channels`)
+	if err != nil {
+		return fmt.Errorf("read channel ids: %w", err)
 	}
 	var errs []error
 	if p.Name == "" {
 		errs = append(errs, errors.New("name: required"))
 	}
-	errs = append(errs, config.ValidatePolicy(configPolicy(p), known)...)
+	errs = append(errs, config.ValidatePolicy(configPolicy(p), targets, channels)...)
 	if len(errs) > 0 {
 		return invalid(errs...)
 	}
 	return nameFree(ctx, tx, policyNameTaken, "name", p.Name, p.ID)
 }
 
+// idSet runs a query of one id column and returns the ids as a set.
+func idSet(ctx context.Context, q querier, query string) (map[string]bool, error) {
+	ids, err := queryStrings(ctx, q, query)
+	if err != nil {
+		return nil, err
+	}
+	set := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	return set, nil
+}
+
 func configPolicy(p Policy) config.Policy {
-	return config.Policy{ID: p.ID, Name: p.Name, Schedule: p.Schedule, Targets: p.TargetIDs,
+	return config.Policy{ID: p.ID, Name: p.Name, Schedule: p.Schedule, Targets: p.TargetIDs, Notifications: p.ChannelIDs,
 		Retention: config.Retention{KeepLast: p.Retention.KeepLast, KeepDaily: p.Retention.KeepDaily,
 			KeepWeekly: p.Retention.KeepWeekly, KeepMonthly: p.Retention.KeepMonthly}}
 }
@@ -237,11 +254,24 @@ func getPolicy(ctx context.Context, q querier, id string) (Policy, error) {
 	if err != nil {
 		return Policy{}, err
 	}
-	if p.TargetIDs, err = queryStrings(ctx, q,
-		`SELECT target_id FROM policy_targets WHERE policy_id = ? ORDER BY position`, id); err != nil {
-		return Policy{}, fmt.Errorf("read policy targets: %w", err)
+	if err := readPolicyLists(ctx, q, &p); err != nil {
+		return Policy{}, err
 	}
 	return p, nil
+}
+
+// readPolicyLists fills p's target and channel ids.
+func readPolicyLists(ctx context.Context, q querier, p *Policy) error {
+	var err error
+	if p.TargetIDs, err = queryStrings(ctx, q,
+		`SELECT target_id FROM policy_targets WHERE policy_id = ? ORDER BY position`, p.ID); err != nil {
+		return fmt.Errorf("read policy targets: %w", err)
+	}
+	if p.ChannelIDs, err = queryStrings(ctx, q,
+		`SELECT channel_id FROM policy_channels WHERE policy_id = ? ORDER BY channel_id`, p.ID); err != nil {
+		return fmt.Errorf("read policy channels: %w", err)
+	}
+	return nil
 }
 
 func listPolicies(ctx context.Context, q querier) ([]Policy, error) {
@@ -262,9 +292,8 @@ func listPolicies(ctx context.Context, q querier) ([]Policy, error) {
 		return nil, fmt.Errorf("query policies: %w", err)
 	}
 	for i := range out {
-		if out[i].TargetIDs, err = queryStrings(ctx, q,
-			`SELECT target_id FROM policy_targets WHERE policy_id = ? ORDER BY position`, out[i].ID); err != nil {
-			return nil, fmt.Errorf("read policy targets: %w", err)
+		if err := readPolicyLists(ctx, q, &out[i]); err != nil {
+			return nil, err
 		}
 	}
 	return out, nil
@@ -282,7 +311,7 @@ func (c *Catalog) insertPolicy(ctx context.Context, tx *sql.Tx, p Policy, manage
 		p.ID, p.Name, p.Schedule, r.KeepLast, r.KeepDaily, r.KeepWeekly, r.KeepMonthly, boolInt(managed), now, now); err != nil {
 		return fmt.Errorf("insert policy: %w", err)
 	}
-	if err := writePolicyTargets(ctx, tx, p); err != nil {
+	if err := writePolicyLists(ctx, tx, p); err != nil {
 		return err
 	}
 	if managed {
@@ -297,7 +326,7 @@ func (c *Catalog) insertPolicy(ctx context.Context, tx *sql.Tx, p Policy, manage
 }
 
 // updatePolicy overwrites p.ID except its default flag, clears
-// config_removed and replaces its targets.
+// config_removed and replaces its targets and channels.
 func updatePolicy(ctx context.Context, tx *sql.Tx, p Policy, managed bool, now int64) error {
 	r := p.Retention
 	if _, err := tx.ExecContext(ctx,
@@ -307,7 +336,26 @@ func updatePolicy(ctx context.Context, tx *sql.Tx, p Policy, managed bool, now i
 		p.Name, p.Schedule, r.KeepLast, r.KeepDaily, r.KeepWeekly, r.KeepMonthly, boolInt(managed), now, p.ID); err != nil {
 		return fmt.Errorf("update policy row: %w", err)
 	}
+	return writePolicyLists(ctx, tx, p)
+}
+
+// writePolicyLists replaces p's targets (in order) and channels (as a set).
+func writePolicyLists(ctx context.Context, tx *sql.Tx, p Policy) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM policy_channels WHERE policy_id = ?`, p.ID); err != nil {
+		return fmt.Errorf("clear policy channels: %w", err)
+	}
+	for _, ch := range uniqueSorted(p.ChannelIDs) {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO policy_channels (policy_id, channel_id) VALUES (?, ?)`, p.ID, ch); err != nil {
+			return fmt.Errorf("insert policy channel: %w", err)
+		}
+	}
 	return writePolicyTargets(ctx, tx, p)
+}
+
+// uniqueSorted returns ids sorted and de-duplicated, nil when empty.
+func uniqueSorted(ids []string) []string {
+	return slices.Compact(slices.Sorted(slices.Values(ids)))
 }
 
 func writePolicyTargets(ctx context.Context, tx *sql.Tx, p Policy) error {

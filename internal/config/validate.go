@@ -40,7 +40,8 @@ func Validate(f File) []error {
 	v := &validator{}
 	v.agent(f.Agent)
 	targets := v.targets(f.Targets)
-	v.policies(f.Policies, targets)
+	channels := v.channels(f.Notifications)
+	v.policies(f.Policies, targets, channels)
 	v.encryption(f.Encryption)
 	v.users(f.Users)
 	v.credentials(f.Credentials)
@@ -165,12 +166,12 @@ func (v *validator) sftp(p string, s *SFTP) {
 	}
 }
 
-func (v *validator) policies(ps []Policy, targets map[string]bool) {
+func (v *validator) policies(ps []Policy, targets, channels map[string]bool) {
 	ids, names := map[string]bool{}, map[string]bool{}
 	haveDefault := false
 	for i, pol := range ps {
 		p := fmt.Sprintf("policies[%d]", i)
-		v.policy(p, pol, targets, ids)
+		v.policy(p, pol, targets, channels, ids)
 		v.uniqueName(p+".name", EffectiveName(pol.Name, pol.ID), names)
 		if pol.Default {
 			if haveDefault {
@@ -181,12 +182,17 @@ func (v *validator) policies(ps []Policy, targets map[string]bool) {
 	}
 }
 
-func (v *validator) policy(p string, pol Policy, targets, seen map[string]bool) {
+func (v *validator) policy(p string, pol Policy, targets, channels, seen map[string]bool) {
 	v.id(field(p, "id"), pol.ID, seen)
 	v.schedule(field(p, "schedule"), pol.Schedule)
 	for j, t := range pol.Targets {
 		if !targets[t] {
 			v.errorf(fmt.Sprintf("%s[%d]", field(p, "targets"), j), "unknown target %q", t)
+		}
+	}
+	for j, c := range pol.Notifications {
+		if !channels[c] {
+			v.errorf(fmt.Sprintf("%s[%d]", field(p, "notifications"), j), "unknown notification channel %q", c)
 		}
 	}
 	for name, n := range map[string]int{
@@ -263,12 +269,12 @@ func ValidateTarget(t Target) []error {
 	return v.errs
 }
 
-// ValidatePolicy checks one policy on its own against the known target ids.
-// Error paths are relative to the policy; duplicate ids and the single
-// default are file-level rules that only Validate checks.
-func ValidatePolicy(p Policy, knownTargets map[string]bool) []error {
+// ValidatePolicy checks one policy on its own against the known target and
+// notification channel ids. Error paths are relative to the policy; duplicate
+// ids and the single default are file-level rules that only Validate checks.
+func ValidatePolicy(p Policy, knownTargets, knownChannels map[string]bool) []error {
 	v := &validator{}
-	v.policy("", p, knownTargets, nil)
+	v.policy("", p, knownTargets, knownChannels, nil)
 	return v.errs
 }
 

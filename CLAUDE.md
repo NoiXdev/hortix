@@ -34,7 +34,7 @@ Process modes (`internal/cli`): `hub`, `agent` (with a hub or standalone),
 - `backup` - one job into one encrypted archive (hooks, dumps, volumes, paths, stop)
 - `buildinfo` - version stamped at build time
 - `ca` - hub's internal CA: agent client certs, gRPC server cert
-- `catalog` - targets, policies, credentials, assignments, config reconcile, effective policy
+- `catalog` - targets, policies, notification channels, credentials, assignments, config reconcile, effective policy
 - `cli` - subcommand dispatch and the hub/agent/all-in-one wiring of the agent side
 - `config` - YAML config: load, `${VAR}`/`*_file` secrets, env overrides, validation
 - `dbcreds` - database credentials of a labeled container

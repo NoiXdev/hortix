@@ -17,13 +17,15 @@ type seeded struct {
 	agent   uuid.UUID
 	policy  catalog.Policy
 	target  catalog.Target
+	channel catalog.Channel
 	present string // a job in the agent's latest inventory
 	absent  string // a job that dropped out of it
 	run     uuid.UUID
 }
 
 // seed creates an enrolled agent with one present and one absent job, a
-// target and a credential with secrets, a policy and a finished run.
+// target, a notification channel and a credential with secrets, a policy
+// and a finished run.
 func (f *fixture) seed() seeded {
 	f.t.Helper()
 	ctx := context.Background()
@@ -57,6 +59,12 @@ func (f *fixture) seed() seeded {
 	if _, err := f.cat.CreateCredential(ctx, "dbcred", "root", credPassword); err != nil {
 		f.t.Fatal(err)
 	}
+	ch, err := f.cat.CreateChannel(ctx, catalog.Channel{Name: "ops", Type: "email", Email: catalog.EmailSettings{
+		Host: "smtp.example.com", Username: "hortix", Password: channelPW, From: "hortix@example.com", To: []string{"ops@example.com"},
+	}})
+	if err != nil {
+		f.t.Fatal(err)
+	}
 	p, err := f.cat.CreatePolicy(ctx, catalog.Policy{Name: "nightly", Schedule: "0 3 * * *", TargetIDs: []string{tg.ID}})
 	if err != nil {
 		f.t.Fatal(err)
@@ -73,5 +81,5 @@ func (f *fixture) seed() seeded {
 	}); err != nil {
 		f.t.Fatal(err)
 	}
-	return seeded{agent: agent, policy: p, target: tg, present: "shop", absent: "blog", run: run}
+	return seeded{agent: agent, policy: p, target: tg, channel: ch, present: "shop", absent: "blog", run: run}
 }

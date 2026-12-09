@@ -31,6 +31,9 @@ type File struct {
 	Encryption  Encryption   `yaml:"encryption"`
 	Users       []User       `yaml:"users"`
 	Credentials []Credential `yaml:"credentials"`
+	// Notifications are the notification channels policies route their
+	// jobs' events to.
+	Notifications []Channel `yaml:"notifications"`
 	// Path is the file the config came from, "" if none.
 	Path string `yaml:"-"`
 }
@@ -100,14 +103,16 @@ type SFTP struct {
 	HostKey    string `yaml:"host_key"`
 }
 
-// Policy is a backup policy.
+// Policy is a backup policy. Notifications lists the ids of the channels its
+// jobs' events go to.
 type Policy struct {
-	ID        string    `yaml:"id"`
-	Name      string    `yaml:"name"`
-	Schedule  string    `yaml:"schedule"`
-	Default   bool      `yaml:"default"`
-	Targets   []string  `yaml:"targets"`
-	Retention Retention `yaml:"retention"`
+	ID            string    `yaml:"id"`
+	Name          string    `yaml:"name"`
+	Schedule      string    `yaml:"schedule"`
+	Default       bool      `yaml:"default"`
+	Targets       []string  `yaml:"targets"`
+	Retention     Retention `yaml:"retention"`
+	Notifications []string  `yaml:"notifications"`
 }
 
 // Retention is the keep-N retention of a policy.
@@ -138,4 +143,78 @@ type Credential struct {
 	ID       string `yaml:"id"`
 	User     string `yaml:"user"`
 	Password string `yaml:"password"`
+}
+
+// Notification channel types.
+const (
+	ChannelEmail   = "email"
+	ChannelWebhook = "webhook"
+)
+
+// E-mail connection security: SecurityStartTLS requires STARTTLS,
+// SecurityTLS is implicit TLS and SecurityNone is plain text.
+const (
+	SecurityStartTLS = "starttls"
+	SecurityTLS      = "tls"
+	SecurityNone     = "none"
+)
+
+// Notification languages; LanguageEN is the default.
+const (
+	LanguageEN = "en"
+	LanguageDE = "de"
+)
+
+// The event kinds a channel can subscribe to. EventTest, the send-test
+// button's kind, always reaches the tested channel and cannot be subscribed.
+const (
+	EventRunFailed       = "run_failed"
+	EventRunMissed       = "run_missed"
+	EventRunRecovered    = "run_recovered"
+	EventAgentOffline    = "agent_offline"
+	EventAgentOnline     = "agent_online"
+	EventRestoreFinished = "restore_finished"
+	EventRestoreFailed   = "restore_failed"
+	EventTest            = "test"
+)
+
+// ChannelEvents returns every event kind a channel can subscribe to, in a
+// fixed order.
+func ChannelEvents() []string {
+	return []string{EventRunFailed, EventRunMissed, EventRunRecovered, EventAgentOffline, EventAgentOnline,
+		EventRestoreFinished, EventRestoreFailed}
+}
+
+// Channel is a notification channel of type email or webhook; the block that
+// matches the type configures it, and the other one is ignored. Language
+// (en or de, default en) picks the message texts. Events limits the channel
+// to some event kinds; empty means every kind.
+type Channel struct {
+	ID       string   `yaml:"id"`
+	Name     string   `yaml:"name"`
+	Type     string   `yaml:"type"`
+	Language string   `yaml:"language"`
+	Events   []string `yaml:"events"`
+	Email    *Email   `yaml:"email"`
+	Webhook  *Webhook `yaml:"webhook"`
+}
+
+// Email is an e-mail channel's SMTP configuration. Security is starttls (the
+// default), tls or none; Port 0 picks the security's default port. Password
+// is a secret field (password_file) and is required with a Username.
+type Email struct {
+	Host     string   `yaml:"host"`
+	Port     int      `yaml:"port"`
+	Security string   `yaml:"security"`
+	Username string   `yaml:"username"`
+	Password string   `yaml:"password"`
+	From     string   `yaml:"from"`
+	To       []string `yaml:"to"`
+}
+
+// Webhook is a webhook channel's configuration. SigningSecret is an optional
+// secret field (signing_secret_file) that the payload is signed with.
+type Webhook struct {
+	URL           string `yaml:"url"`
+	SigningSecret string `yaml:"signing_secret"`
 }

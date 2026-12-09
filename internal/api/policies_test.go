@@ -8,11 +8,12 @@ import (
 )
 
 type policyResp struct {
-	ID        string   `json:"id"`
-	Name      string   `json:"name"`
-	Schedule  string   `json:"schedule"`
-	TargetIDs []string `json:"target_ids"`
-	Retention struct {
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Schedule   string   `json:"schedule"`
+	TargetIDs  []string `json:"target_ids"`
+	ChannelIDs []string `json:"channel_ids"`
+	Retention  struct {
 		KeepLast    int `json:"keep_last"`
 		KeepDaily   int `json:"keep_daily"`
 		KeepWeekly  int `json:"keep_weekly"`

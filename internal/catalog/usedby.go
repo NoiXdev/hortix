@@ -15,6 +15,9 @@ const (
 	// A target is used by every policy that lists it.
 	targetRefsQuery = `SELECT pt.target_id AS id, p.name AS ref
 		 FROM policy_targets pt JOIN policies p ON p.id = pt.policy_id`
+	// A notification channel is used by every policy that routes to it.
+	channelRefsQuery = `SELECT pc.channel_id AS id, p.name AS ref
+		 FROM policy_channels pc JOIN policies p ON p.id = pc.policy_id`
 	// A policy is used as the default and by every job assigned to it.
 	policyRefsQuery = `SELECT jp.policy_id AS id, a.name || '/' || jp.job AS ref
 		 FROM job_policies jp JOIN agents a ON a.id = jp.agent_id
@@ -43,6 +46,26 @@ func targetRefs(ctx context.Context, q querier, id string) ([]string, error) {
 	out, err := refsOf(ctx, q, targetRefsQuery, id)
 	if err != nil {
 		return nil, fmt.Errorf("find target references: %w", err)
+	}
+	return out, nil
+}
+
+// ChannelUsedBy returns, for every notification channel a policy routes to,
+// the sorted names of those policies. Channels without a policy are absent.
+func (c *Catalog) ChannelUsedBy(ctx context.Context) (map[string][]string, error) {
+	out, err := pairs(ctx, c.db, channelRefsQuery)
+	if err != nil {
+		return nil, fmt.Errorf("find channel references: %w", err)
+	}
+	return out, nil
+}
+
+// channelRefs returns the sorted names of the policies that route to the
+// channel.
+func channelRefs(ctx context.Context, q querier, id string) ([]string, error) {
+	out, err := refsOf(ctx, q, channelRefsQuery, id)
+	if err != nil {
+		return nil, fmt.Errorf("find channel references: %w", err)
 	}
 	return out, nil
 }

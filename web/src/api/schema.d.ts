@@ -229,6 +229,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every notification channel */
+        get: operations["list-channels"];
+        put?: never;
+        /** Create a notification channel */
+        post: operations["create-channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One notification channel */
+        get: operations["get-channel"];
+        /** Replace a notification channel; an omitted or empty secret keeps the stored one */
+        put: operations["update-channel"];
+        post?: never;
+        /** Delete a notification channel that no policy routes to */
+        delete: operations["delete-channel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/{id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copy a channel, a managed one included, into a new API-owned channel */
+        post: operations["duplicate-channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/policies": {
         parameters: {
             query?: never;
@@ -669,6 +723,81 @@ export interface components {
             current: string;
             new: string;
         };
+        ChannelBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/ChannelBody.json
+             */
+            readonly $schema?: string;
+            email?: components["schemas"]["ChannelBodyEmailStruct"];
+            /** @description Some of run_failed, run_missed, run_recovered, agent_offline, agent_online, restore_finished and restore_failed; omitted or empty means every kind */
+            events?: string[] | null;
+            /** @description en or de; omitted means en */
+            language?: string;
+            name: string;
+            /** @description email or webhook; it cannot change on update, where an omitted type keeps the current one */
+            type?: string;
+            webhook?: components["schemas"]["ChannelBodyWebhookStruct"];
+        };
+        ChannelBodyEmailStruct: {
+            from?: string;
+            host?: string;
+            /** @description Write-only; required with a username */
+            password?: string;
+            /**
+             * Format: int64
+             * @description 0 or omitted picks the default of the security
+             */
+            port?: number;
+            /** @description starttls (the default), tls or none */
+            security?: string;
+            /** @description At least one recipient */
+            to?: string[] | null;
+            /** @description Omitted when the server takes mail without a login; then no password is stored */
+            username?: string;
+        };
+        ChannelBodyWebhookStruct: {
+            /** @description Write-only; optional */
+            signing_secret?: string;
+            /** @description An http or https URL */
+            url?: string;
+        };
+        ChannelView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/ChannelView.json
+             */
+            readonly $schema?: string;
+            /** @description The config file no longer lists the channel, but a policy still routes to it */
+            config_removed: boolean;
+            /** @description The e-mail settings; null unless type is email */
+            email: components["schemas"]["EmailView"];
+            /** @description The event kinds the channel receives; empty means every kind */
+            events: string[] | null;
+            id: string;
+            /** @description en or de: the language of the messages */
+            language: string;
+            /** @description The config file owns the channel; it is read-only here */
+            managed: boolean;
+            name: string;
+            /** @description email or webhook */
+            type: string;
+            /** @description Names of the policies that route to the channel */
+            used_by: string[] | null;
+            /** @description The webhook settings; null unless type is webhook */
+            webhook: components["schemas"]["WebhookView"];
+        };
+        ChannelsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/ChannelsOutputBody.json
+             */
+            readonly $schema?: string;
+            channels: components["schemas"]["ChannelView"][] | null;
+        };
         CreateCredentialInputBody: {
             /**
              * Format: uri
@@ -754,6 +883,21 @@ export interface components {
             name: string;
             /** @description A cron expression */
             schedule: string;
+        } | null;
+        EmailView: {
+            from: string;
+            host: string;
+            password_set: boolean;
+            /**
+             * Format: int64
+             * @description 0 picks the default of the security: 587 for starttls, 465 for tls, 25 for none
+             */
+            port: number;
+            /** @description starttls, tls or none */
+            security: string;
+            to: string[] | null;
+            /** @description Empty when the server takes mail without a login */
+            username: string;
         } | null;
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -934,6 +1078,8 @@ export interface components {
              * @example https://example.com/api/schemas/PolicyBody.json
              */
             readonly $schema?: string;
+            /** @description The notification channels the events of the policy's jobs go to. On update an omitted list keeps the current channels and an empty one removes them */
+            channel_ids?: string[] | null;
             name: string;
             retention?: components["schemas"]["RetentionBody"];
             schedule?: string;
@@ -946,6 +1092,8 @@ export interface components {
              * @example https://example.com/api/schemas/PolicyView.json
              */
             readonly $schema?: string;
+            /** @description The notification channels the events of the policy's jobs go to, sorted */
+            channel_ids: string[] | null;
             /** @description The config file no longer lists the policy, but it is still referenced */
             config_removed: boolean;
             /** @description Jobs without an assigned policy use the default policy */
@@ -1359,6 +1507,10 @@ export interface components {
             readonly $schema?: string;
             users: components["schemas"]["UserView"][] | null;
         };
+        WebhookView: {
+            signing_secret_set: boolean;
+            url: string;
+        } | null;
     };
     responses: never;
     parameters: never;
@@ -1889,6 +2041,196 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunNowOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "delete-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "duplicate-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedOutputBody"];
                 };
             };
             /** @description Error */

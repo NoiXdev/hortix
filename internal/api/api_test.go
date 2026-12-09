@@ -21,6 +21,7 @@ type routeCase struct {
 func adminMutations(s seeded) []routeCase {
 	job := "/api/v1/jobs/" + s.agent.String() + "/" + s.present
 	target, policy := "/api/v1/targets/"+s.target.ID, "/api/v1/policies/"+s.policy.ID
+	channel := "/api/v1/notifications/" + s.channel.ID
 	return []routeCase{
 		{http.MethodPost, "/api/v1/agents/tokens", "/api/v1/agents/tokens", map[string]any{}},
 		{http.MethodPut, "/api/v1/agents/{id}", "/api/v1/agents/" + s.agent.String(), map[string]any{"name": "web2"}},
@@ -38,6 +39,10 @@ func adminMutations(s seeded) []routeCase {
 		{http.MethodDelete, "/api/v1/policies/{id}", policy, nil},
 		{http.MethodPost, "/api/v1/policies/{id}/duplicate", policy + "/duplicate", map[string]any{"name": "c"}},
 		{http.MethodPost, "/api/v1/policies/{id}/default", policy + "/default", nil},
+		{http.MethodPost, "/api/v1/notifications", "/api/v1/notifications", newWebhookChannelBody("n")},
+		{http.MethodPut, "/api/v1/notifications/{id}", channel, newWebhookChannelBody("n")},
+		{http.MethodDelete, "/api/v1/notifications/{id}", channel, nil},
+		{http.MethodPost, "/api/v1/notifications/{id}/duplicate", channel + "/duplicate", map[string]any{"name": "c"}},
 		{http.MethodPost, "/api/v1/credentials", "/api/v1/credentials", map[string]any{"id": "c1", "user": "u", "password": "p"}},
 		{http.MethodPut, "/api/v1/credentials/{id}", "/api/v1/credentials/dbcred", map[string]any{"user": "u"}},
 		{http.MethodDelete, "/api/v1/credentials/{id}", "/api/v1/credentials/dbcred", nil},
@@ -86,6 +91,8 @@ func readRoutes(s seeded) []routeCase {
 		{http.MethodGet, "/api/v1/targets/{id}", "/api/v1/targets/" + s.target.ID, nil},
 		{http.MethodGet, "/api/v1/policies", "/api/v1/policies", nil},
 		{http.MethodGet, "/api/v1/policies/{id}", "/api/v1/policies/" + s.policy.ID, nil},
+		{http.MethodGet, "/api/v1/notifications", "/api/v1/notifications", nil},
+		{http.MethodGet, "/api/v1/notifications/{id}", "/api/v1/notifications/" + s.channel.ID, nil},
 		{http.MethodGet, "/api/v1/credentials", "/api/v1/credentials", nil},
 		{http.MethodGet, "/api/v1/users", "/api/v1/users", nil},
 	}
@@ -286,7 +293,7 @@ func TestNoSecretsInResponses(t *testing.T) {
 	// A pending TOTP secret is stored; only its setup response shows it.
 	totpKey := f.setupTOTP(adminC)
 	// No response may carry a password hash or a TOTP secret either.
-	secrets := []string{targetSecret, targetAccess, credPassword, hubIdentity, token, adminPW, "argon2", "password_hash",
+	secrets := []string{targetSecret, targetAccess, credPassword, channelPW, hubIdentity, token, adminPW, "argon2", "password_hash",
 		totpKey.Secret, "totp_secret", "otpauth"}
 
 	routes := readRoutes(s)

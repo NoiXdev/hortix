@@ -12,8 +12,8 @@ import (
 	"github.com/noixdev/hortix/internal/retention"
 )
 
-// Reconcile applies the config file's targets, policies and credentials as
-// managed items, in one transaction:
+// Reconcile applies the config file's targets, notification channels,
+// policies and credentials as managed items, in one transaction:
 //
 //   - each item is upserted by id; a rename keeps the id and every reference;
 //     an empty name defaults to the id; a UI item with a file id is adopted
@@ -50,9 +50,11 @@ type reconciler struct {
 	tx       *sql.Tx
 	now      int64
 	warnings []string
-	// targets and policies are the rows as they were before parking.
+	// targets, policies and channels are the rows as they were before
+	// parking.
 	targets  map[string]Target
 	policies map[string]Policy
+	channels map[string]Channel
 }
 
 func (r *reconciler) warnf(format string, a ...any) {
@@ -60,9 +62,12 @@ func (r *reconciler) warnf(format string, a ...any) {
 }
 
 func (r *reconciler) run(ctx context.Context, f config.File) error {
-	keepT, keepP, keepC := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	keepT, keepP, keepC, keepN := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, t := range f.Targets {
 		keepT[t.ID] = true
+	}
+	for _, n := range f.Notifications {
+		keepN[n.ID] = true
 	}
 	for _, p := range f.Policies {
 		keepP[p.ID] = true
@@ -70,11 +75,17 @@ func (r *reconciler) run(ctx context.Context, f config.File) error {
 	for _, cr := range f.Credentials {
 		keepC[cr.ID] = true
 	}
-	if err := r.snapshotAndPark(ctx, keepT, keepP); err != nil {
+	if err := r.snapshotAndPark(ctx, keepT, keepP, keepN); err != nil {
 		return err
 	}
 	for _, t := range f.Targets {
 		if err := r.target(ctx, t); err != nil {
+			return err
+		}
+	}
+	// Channels go before policies, which reference them.
+	for _, n := range f.Notifications {
+		if err := r.channel(ctx, n); err != nil {
 			return err
 		}
 	}
@@ -100,8 +111,9 @@ func (r *reconciler) run(ctx context.Context, f config.File) error {
 			return err
 		}
 	}
-	tn, pn := targetNames(), policyNames()
-	// Policies go first: removing one can free the targets it used.
+	tn, pn, nn := targetNames(), policyNames(), channelNames()
+	// Policies go first: removing one can free the targets and channels it
+	// used.
 	for _, rm := range []removal{
 		{"policy", `SELECT id FROM policies WHERE managed = 1 ORDER BY id`,
 			`UPDATE policies SET config_removed = 1, updated_at = ? WHERE id = ? AND config_removed = 0`,
@@ -109,6 +121,9 @@ func (r *reconciler) run(ctx context.Context, f config.File) error {
 		{"target", `SELECT id FROM targets WHERE managed = 1 ORDER BY id`,
 			`UPDATE targets SET config_removed = 1, updated_at = ? WHERE id = ? AND config_removed = 0`,
 			"", `DELETE FROM targets WHERE id = ?`, targetRefs, keepT, &tn, r.targetName},
+		{"channel", `SELECT id FROM notification_channels WHERE managed = 1 ORDER BY id`,
+			`UPDATE notification_channels SET config_removed = 1, updated_at = ? WHERE id = ? AND config_removed = 0`,
+			"", `DELETE FROM notification_channels WHERE id = ?`, channelRefs, keepN, &nn, r.channelName},
 		{"credential", `SELECT id FROM credentials WHERE managed = 1 ORDER BY id`,
 			`UPDATE credentials SET config_removed = 1, updated_at = ? WHERE id = ? AND config_removed = 0`,
 			"", `DELETE FROM credentials WHERE id = ?`, credentialRefs, keepC, nil, nil},
@@ -120,8 +135,9 @@ func (r *reconciler) run(ctx context.Context, f config.File) error {
 	return nil
 }
 
-func (r *reconciler) targetName(id string) string { return r.targets[id].Name }
-func (r *reconciler) policyName(id string) string { return r.policies[id].Name }
+func (r *reconciler) targetName(id string) string  { return r.targets[id].Name }
+func (r *reconciler) policyName(id string) string  { return r.policies[id].Name }
+func (r *reconciler) channelName(id string) string { return r.channels[id].Name }
 
 func (r *reconciler) target(ctx context.Context, ft config.Target) error {
 	want := targetFromConfig(ft)
@@ -158,8 +174,45 @@ func (r *reconciler) target(ctx context.Context, ft config.Target) error {
 	return updateTarget(ctx, r.tx, want, sealed, true, r.now)
 }
 
+func (r *reconciler) channel(ctx context.Context, fc config.Channel) error {
+	want := channelFromConfig(fc)
+	names := channelNames()
+	if err := r.claim(ctx, names, want.Name, want.ID); err != nil {
+		return err
+	}
+	cur, ok := r.channels[fc.ID]
+	if !ok {
+		return r.c.insertChannel(ctx, r.tx, want, true)
+	}
+	if !cur.Managed {
+		r.warnf("channel %s is now managed by the configuration file", fc.ID)
+	}
+	stored, err := channelSecrets(ctx, r.tx, fc.ID)
+	if err != nil {
+		return err
+	}
+	sealed, err := r.c.resealChannel(stored, want)
+	if err != nil {
+		return err
+	}
+	public := want.public()
+	same := cur.Name == public.Name && cur.Type == public.Type && cur.Language == public.Language &&
+		slices.Equal(cur.Events, public.Events) && cur.Webhook == public.Webhook && sameEmail(cur.Email, public.Email)
+	if same && sealed.unchanged() && cur.Managed && !cur.ConfigRemoved {
+		return r.unpark(ctx, names, fc.ID, want.Name)
+	}
+	return updateChannel(ctx, r.tx, want, sealed, true, r.now)
+}
+
+// sameEmail compares two e-mail settings, recipients in order.
+func sameEmail(a, b EmailSettings) bool {
+	return slices.Equal(a.To, b.To) && a.Host == b.Host && a.Port == b.Port && a.Security == b.Security &&
+		a.Username == b.Username && a.Password == b.Password && a.From == b.From
+}
+
 func (r *reconciler) policy(ctx context.Context, fp config.Policy) error {
 	want := Policy{ID: fp.ID, Name: config.EffectiveName(fp.Name, fp.ID), Schedule: fp.Schedule, TargetIDs: fp.Targets,
+		ChannelIDs: uniqueSorted(fp.Notifications),
 		Retention: retention.Policy{KeepLast: fp.Retention.KeepLast, KeepDaily: fp.Retention.KeepDaily,
 			KeepWeekly: fp.Retention.KeepWeekly, KeepMonthly: fp.Retention.KeepMonthly}}
 	names := policyNames()
@@ -174,7 +227,7 @@ func (r *reconciler) policy(ctx context.Context, fp config.Policy) error {
 		r.warnf("policy %s is now managed by the configuration file", fp.ID)
 	}
 	same := cur.Name == want.Name && cur.Schedule == want.Schedule && cur.Retention == want.Retention &&
-		slices.Equal(cur.TargetIDs, want.TargetIDs)
+		slices.Equal(cur.TargetIDs, want.TargetIDs) && slices.Equal(cur.ChannelIDs, want.ChannelIDs)
 	if same && cur.Managed && !cur.ConfigRemoved {
 		return r.unpark(ctx, names, fp.ID, want.Name)
 	}

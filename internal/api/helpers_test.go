@@ -38,6 +38,7 @@ const (
 	targetSecret = "SK-target-secret-7c1e"
 	targetAccess = "AK-target-access-7c1e"
 	credPassword = "db-password-5f2a"
+	channelPW    = "smtp-seed-pw-6b1d" //nolint:gosec // test fixture, not a credential
 	hubIdentity  = "AGE-SECRET-KEY-1HORTIXTESTIDENTITY"
 	adminPW      = "admin-password-1"
 	viewerPW     = "viewer-password-1"
