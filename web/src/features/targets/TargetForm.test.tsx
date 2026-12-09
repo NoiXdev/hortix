@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { target } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
+import { secretPlaces } from '../../test/secrets.ts';
 
 function routes(overrides = {}) {
   return {
@@ -75,6 +76,21 @@ describe('TargetForm', () => {
     await waitFor(() => expect(requestsTo(fetchMock, 'POST /api/v1/targets')).toHaveLength(1));
     const body = await requestsTo(fetchMock, 'POST /api/v1/targets')[0].clone().json();
     expect(body).toMatchObject({ name: 'second', type: 's3', s3: { bucket: 'b2', access_key: 'AK', secret_key: 'SK' } });
+  });
+
+  it('drops the typed keys from the mutation cache once the dialog closed', async () => {
+    mockApi(routes({ 'POST /api/v1/targets': () => json({ id: 't2' }, 201) }));
+    const ctx = renderApp('/targets');
+    await userEvent.click(await screen.findByRole('button', { name: 'New target' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New target' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'second');
+    await userEvent.type(within(dialog).getByLabelText('Bucket'), 'b2');
+    await userEvent.type(within(dialog).getByLabelText('Access key'), 'access-key-AK1');
+    await userEvent.type(within(dialog).getByLabelText('Secret key'), 'secret-key-SK1');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New target' })).not.toBeInTheDocument());
+    await waitFor(() => expect(secretPlaces('secret-key-SK1', ctx)).toEqual([]));
+    expect(secretPlaces('access-key-AK1', ctx)).toEqual([]);
   });
 
   it('keeps the input and shows the refusal at its field', async () => {

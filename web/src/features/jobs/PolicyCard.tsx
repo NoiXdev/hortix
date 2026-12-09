@@ -6,6 +6,7 @@ import { cn } from '../../lib/cn.ts';
 import { useSession } from '../../lib/session.ts';
 import { Age } from '../../ui/age.tsx';
 import { Badge } from '../../ui/badge.tsx';
+import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field } from '../../ui/field.tsx';
 import { useToast } from '../../ui/toastContext.ts';
 import { retentionText } from './retentionText.ts';
@@ -58,7 +59,9 @@ function PolicySelect({ job, agent }: { job: Job; agent: string }) {
 }
 
 /** PolicyCard: the policy that applies to the job (schedule, next run,
- *  targets, retention), and for admins the select that changes it. */
+ *  targets, retention), and for admins the select that changes it. A failed
+ *  load of the policies or targets shows a banner: without the policies the
+ *  select stays disabled, and the targets and retention are missing. */
 export function PolicyCard({ job }: { job: Job }) {
   const t = useT();
   const { isAdmin } = useSession();
@@ -71,6 +74,7 @@ export function PolicyCard({ job }: { job: Job }) {
   return (
     <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4">
       <h2 className="text-base font-semibold">{t('jobPage.policy.title')}</h2>
+      <ErrorBanner error={policies.error ?? targets.error} />
       {effective ? (
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Detail label={t('jobPage.policy.title')}>

@@ -87,6 +87,15 @@ describe('JobPage', () => {
     expect(await requestsTo(fetchMock, `PUT /api/v1/jobs/${AGENT}/db/policy`)[1].clone().json()).toEqual({ policy_id: null });
   });
 
+  it('shows why the policy select is disabled when the policies fail to load', async () => {
+    mockApi(routes('admin', { 'GET /api/v1/policies': () => problem(500, 'policy store unavailable') }));
+    renderApp(PATH);
+    const select = await screen.findByRole('combobox', { name: 'Policy' });
+    expect(select).toBeDisabled();
+    const card = select.closest('section') as HTMLElement;
+    expect(await within(card).findByRole('alert')).toHaveTextContent('policy store unavailable');
+  });
+
   it('shows no select and no run button to a viewer', async () => {
     mockApi(routes('viewer'));
     renderApp(PATH);

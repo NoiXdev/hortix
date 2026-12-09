@@ -75,7 +75,9 @@ function defaults(target?: Target): Values {
  * TargetFormDialog creates (no `target`) or edits an S3 target. The secret
  * fields are never prefilled; a stored one shows as "set" and an empty field
  * keeps it. A refusal stays in the dialog: field messages next to their
- * field, anything else in a banner, and the input is kept.
+ * field, anything else in a banner, and the input is kept. The save
+ * mutation is dropped from the cache as soon as the dialog closes (gcTime
+ * 0), so the S3 keys in its variables do not linger.
  */
 export function TargetFormDialog({ target, onClose }: { target?: Target; onClose: () => void }) {
   const t = useT();
@@ -90,6 +92,7 @@ export function TargetFormDialog({ target, onClose }: { target?: Target; onClose
   } = useForm<Values>({ resolver, defaultValues: defaults(target) });
 
   const save = useMutation({
+    gcTime: 0,
     mutationFn: async (values: Values) => {
       const body = toBody(values);
       if (target) await unwrap(api.PUT('/api/v1/targets/{id}', { params: { path: { id: target.id } }, body }));
