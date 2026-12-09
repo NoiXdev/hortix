@@ -15,6 +15,7 @@ import (
 	"github.com/noixdev/hortix/internal/api"
 	"github.com/noixdev/hortix/internal/hub"
 	"github.com/noixdev/hortix/internal/hubrpc"
+	"github.com/noixdev/hortix/internal/notify"
 )
 
 // Shutdown budget. HTTP and gRPC stop concurrently and share one budget,
@@ -64,6 +65,9 @@ func (h *hubProc) serve(ctx context.Context) error {
 		h.watchSignals(gctx)
 		return nil
 	})
+	g.Go(func() error {
+		return (&notify.Dispatcher{Service: h.notify}).Run(gctx)
+	})
 	h.log.InfoContext(ctx, "hub listening", "http", httpLis.Addr().String(), "grpc", grpcLis.Addr().String(), "version", h.d.Version)
 	if h.d.Ready != nil {
 		h.d.Ready(httpLis.Addr(), grpcLis.Addr())
@@ -96,7 +100,7 @@ func (h *hubProc) grpcServer(publicAddr string) *grpc.Server {
 
 func (h *hubProc) apiHandler(publicURL, grpcPublicAddr, configPath string) http.Handler {
 	return api.New(api.Deps{
-		Auth: h.auth, Setup: h.setup, Enroll: h.enroll, Catalog: h.catalog, Runs: h.runs,
+		Auth: h.auth, Setup: h.setup, Enroll: h.enroll, Catalog: h.catalog, Runs: h.runs, Notify: h.notify,
 		Registry: h.reg, Pusher: h.pusher, HubKey: h.keys, Reload: h.reload,
 		CAPin: h.ca.Pin, PublicURL: publicURL, HubURL: grpcPublicAddr, ConfigPath: configPath, Version: h.d.Version, Now: h.d.Now, Log: h.log,
 	})

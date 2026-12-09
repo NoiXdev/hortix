@@ -24,6 +24,7 @@ import (
 	"github.com/noixdev/hortix/internal/auth"
 	"github.com/noixdev/hortix/internal/catalog"
 	"github.com/noixdev/hortix/internal/enroll"
+	"github.com/noixdev/hortix/internal/notify"
 	"github.com/noixdev/hortix/internal/runs"
 	"github.com/noixdev/hortix/internal/secretbox"
 	"github.com/noixdev/hortix/internal/store"
@@ -57,6 +58,8 @@ type fixture struct {
 	enroll *enroll.Service
 	cat    *catalog.Catalog
 	runs   *runs.Service
+	notify *notify.Service
+	sender *fakeSender
 	reg    *fakeRegistry
 	pusher *fakePusher
 	key    *fakeHubKey
@@ -93,6 +96,7 @@ func newFixture(t *testing.T, opts ...option) *fixture {
 		pusher: &fakePusher{calls: make(chan string, 16)},
 		key:    &fakeHubKey{},
 		logs:   &syncBuf{},
+		sender: &fakeSender{},
 	}
 	log := slog.New(slog.NewTextHandler(f.logs, nil))
 	f.auth = &auth.Service{DB: f.db, Now: f.clk.Now, Log: log, Box: secretbox.New(key)}
@@ -100,8 +104,10 @@ func newFixture(t *testing.T, opts ...option) *fixture {
 	f.enroll = enroll.New(f.db, f.clk.Now)
 	f.cat = catalog.New(f.db, secretbox.New(key), f.clk.Now)
 	f.runs = &runs.Service{DB: f.db, Now: f.clk.Now, Log: log}
+	f.notify = &notify.Service{DB: f.db, Catalog: f.cat, Secrets: f.cat, Now: f.clk.Now, Log: log,
+		Senders: map[string]notify.Sender{"email": f.sender, "webhook": f.sender}}
 	d := Deps{
-		Auth: f.auth, Setup: f.setup, Enroll: f.enroll, Catalog: f.cat, Runs: f.runs,
+		Auth: f.auth, Setup: f.setup, Enroll: f.enroll, Catalog: f.cat, Runs: f.runs, Notify: f.notify,
 		Registry: f.reg, Pusher: f.pusher, HubKey: f.key,
 		Reload: func(ctx context.Context) ([]string, error) {
 			f.reloadMu.Lock()

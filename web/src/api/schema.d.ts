@@ -283,6 +283,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test notification over the channel now
+         * @description Answers 502 with the send error, free of secrets, when the send fails.
+         */
+        post: operations["test-channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/policies": {
         parameters: {
             query?: never;
@@ -779,6 +799,8 @@ export interface components {
             id: string;
             /** @description en or de: the language of the messages */
             language: string;
+            /** @description The newest delivery attempt; null before the first */
+            last_delivery: components["schemas"]["DeliveryView"];
             /** @description The config file owns the channel; it is read-only here */
             managed: boolean;
             name: string;
@@ -867,6 +889,20 @@ export interface components {
             readonly $schema?: string;
             credentials: components["schemas"]["CredentialView"][] | null;
         };
+        DeliveryView: {
+            /**
+             * Format: date-time
+             * @description When the attempt was made
+             */
+            at: string;
+            /** @description The attempt's error, free of secrets; empty when sent */
+            error: string;
+            /**
+             * @description sent; failed for good after the last retry; pending while it is retried
+             * @enum {string}
+             */
+            status: "sent" | "failed" | "pending";
+        } | null;
         DuplicateInputBody: {
             /**
              * Format: uri
@@ -2236,6 +2272,62 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "test-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

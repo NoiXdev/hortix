@@ -43,6 +43,7 @@ func adminMutations(s seeded) []routeCase {
 		{http.MethodPut, "/api/v1/notifications/{id}", channel, newWebhookChannelBody("n")},
 		{http.MethodDelete, "/api/v1/notifications/{id}", channel, nil},
 		{http.MethodPost, "/api/v1/notifications/{id}/duplicate", channel + "/duplicate", map[string]any{"name": "c"}},
+		{http.MethodPost, "/api/v1/notifications/{id}/test", channel + "/test", nil},
 		{http.MethodPost, "/api/v1/credentials", "/api/v1/credentials", map[string]any{"id": "c1", "user": "u", "password": "p"}},
 		{http.MethodPut, "/api/v1/credentials/{id}", "/api/v1/credentials/dbcred", map[string]any{"user": "u"}},
 		{http.MethodDelete, "/api/v1/credentials/{id}", "/api/v1/credentials/dbcred", nil},

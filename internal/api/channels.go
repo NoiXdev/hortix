@@ -2,29 +2,41 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/noixdev/hortix/internal/auth"
 	"github.com/noixdev/hortix/internal/catalog"
 	"github.com/noixdev/hortix/internal/config"
+	"github.com/noixdev/hortix/internal/notify"
 )
 
 // channelView is a notification channel; its secrets are never returned.
 // Only the settings block that matches type is set; the other one is null.
 type channelView struct {
-	ID            string       `json:"id"`
-	Name          string       `json:"name"`
-	Type          string       `json:"type" doc:"email or webhook"`
-	Language      string       `json:"language" doc:"en or de: the language of the messages"`
-	Events        []string     `json:"events" doc:"The event kinds the channel receives; empty means every kind"`
-	Email         *emailView   `json:"email" doc:"The e-mail settings; null unless type is email"`
-	Webhook       *webhookView `json:"webhook" doc:"The webhook settings; null unless type is webhook"`
-	Managed       bool         `json:"managed" doc:"The config file owns the channel; it is read-only here"`
-	ConfigRemoved bool         `json:"config_removed" doc:"The config file no longer lists the channel, but a policy still routes to it"`
-	UsedBy        []string     `json:"used_by" doc:"Names of the policies that route to the channel"`
+	ID            string        `json:"id"`
+	Name          string        `json:"name"`
+	Type          string        `json:"type" doc:"email or webhook"`
+	Language      string        `json:"language" doc:"en or de: the language of the messages"`
+	Events        []string      `json:"events" doc:"The event kinds the channel receives; empty means every kind"`
+	Email         *emailView    `json:"email" doc:"The e-mail settings; null unless type is email"`
+	Webhook       *webhookView  `json:"webhook" doc:"The webhook settings; null unless type is webhook"`
+	Managed       bool          `json:"managed" doc:"The config file owns the channel; it is read-only here"`
+	ConfigRemoved bool          `json:"config_removed" doc:"The config file no longer lists the channel, but a policy still routes to it"`
+	UsedBy        []string      `json:"used_by" doc:"Names of the policies that route to the channel"`
+	LastDelivery  *deliveryView `json:"last_delivery" doc:"The newest delivery attempt; null before the first"`
+}
+
+// deliveryView is the newest delivery attempt over a channel.
+type deliveryView struct {
+	_      struct{}  `nullable:"true"`
+	At     time.Time `json:"at" doc:"When the attempt was made"`
+	Status string    `json:"status" enum:"sent,failed,pending" doc:"sent; failed for good after the last retry; pending while it is retried"`
+	Error  string    `json:"error" doc:"The attempt's error, free of secrets; empty when sent"`
 }
 
 // emailView is the e-mail settings of a channel; the channel view's field is
@@ -123,6 +135,12 @@ func (s *server) channelRoutes() {
 		Summary: "Delete a notification channel that no policy routes to",
 	}, s.deleteChannel)
 	route(s, admin, huma.Operation{
+		OperationID: "test-channel", Method: http.MethodPost, Path: "/notifications/{id}/test", DefaultStatus: http.StatusNoContent,
+		Summary:     "Send a test notification over the channel now",
+		Description: "Answers 502 with the send error, free of secrets, when the send fails.",
+		Errors:      []int{http.StatusNotFound, http.StatusBadGateway},
+	}, s.testChannel)
+	route(s, admin, huma.Operation{
 		OperationID: "duplicate-channel", Method: http.MethodPost, Path: "/notifications/{id}/duplicate", DefaultStatus: http.StatusCreated,
 		Summary: "Copy a channel, a managed one included, into a new API-owned channel",
 	}, s.duplicateChannel)
@@ -140,7 +158,11 @@ func (s *server) listChannels(ctx context.Context, _ *struct{}) (*channelsOutput
 	out := &channelsOutput{}
 	out.Body.Channels = make([]channelView, 0, len(cs))
 	for _, ch := range cs {
-		out.Body.Channels = append(out.Body.Channels, newChannelView(ch, used[ch.ID], isAdmin(ctx)))
+		v, err := s.channelView(ctx, ch, used[ch.ID])
+		if err != nil {
+			return nil, err
+		}
+		out.Body.Channels = append(out.Body.Channels, v)
 	}
 	return out, nil
 }
@@ -154,7 +176,11 @@ func (s *server) getChannel(ctx context.Context, in *channelIDInput) (*channelOu
 	if err != nil {
 		return nil, err
 	}
-	return &channelOutput{Body: newChannelView(ch, used[ch.ID], isAdmin(ctx))}, nil
+	v, err := s.channelView(ctx, ch, used[ch.ID])
+	if err != nil {
+		return nil, err
+	}
+	return &channelOutput{Body: v}, nil
 }
 
 func (s *server) createChannel(ctx context.Context, in *createChannelInput) (*createdOutput, error) {
@@ -187,6 +213,32 @@ func (s *server) deleteChannel(ctx context.Context, in *channelIDInput) (*struct
 	return nil, nil
 }
 
+// channelTestAudit is the audit detail of a test send; the send error is
+// not recorded.
+type channelTestAudit struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Result string `json:"result"`
+}
+
+func (s *server) testChannel(ctx context.Context, in *channelIDInput) (*struct{}, error) {
+	ch, err := s.d.Catalog.GetChannel(ctx, in.ID)
+	if err != nil {
+		return nil, catalogErr(err)
+	}
+	err = s.d.Notify.SendTest(ctx, ch.ID)
+	var se *notify.SendError
+	switch {
+	case err == nil:
+		s.audit(ctx, actor(ctx), "channel.test", ch.ID, channelTestAudit{ID: ch.ID, Name: ch.Name, Result: "sent"})
+		return nil, nil
+	case errors.As(err, &se):
+		s.audit(ctx, actor(ctx), "channel.test", ch.ID, channelTestAudit{ID: ch.ID, Name: ch.Name, Result: "failed"})
+		return nil, huma.NewError(http.StatusBadGateway, se.Msg)
+	}
+	return nil, catalogErr(err)
+}
+
 func (s *server) duplicateChannel(ctx context.Context, in *duplicateInput) (*createdOutput, error) {
 	ch, err := s.d.Catalog.DuplicateChannel(ctx, in.ID, in.Body.Name)
 	if err != nil {
@@ -194,6 +246,19 @@ func (s *server) duplicateChannel(ctx context.Context, in *duplicateInput) (*cre
 	}
 	s.audit(ctx, actor(ctx), "channel.duplicate", ch.ID, itemAudit{ID: ch.ID, Name: ch.Name, Source: in.ID})
 	return newCreated(ch.ID), nil
+}
+
+// channelView is ch as the caller may see it, with its last delivery.
+func (s *server) channelView(ctx context.Context, ch catalog.Channel, usedBy []string) (channelView, error) {
+	v := newChannelView(ch, usedBy, isAdmin(ctx))
+	d, err := s.d.Notify.LastDelivery(ctx, ch.ID)
+	if err != nil {
+		return channelView{}, err
+	}
+	if d != nil {
+		v.LastDelivery = &deliveryView{At: d.At, Status: string(d.Status), Error: d.Error}
+	}
+	return v, nil
 }
 
 // newChannelView is ch as the API shows it; fullURL false masks a webhook

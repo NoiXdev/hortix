@@ -51,6 +51,7 @@ Process modes (`internal/cli`): `hub`, `agent` (with a hub or standalone),
 - `hubserver` - hub process wiring: startup, listeners, reload, shutdown
 - `jobrun` - backup, upload to every target, retention
 - `labels` - `hortix.*` label parsing
+- `notify` - notifications: event routing, outbox, en/de rendering, e-mail and webhook senders, retrying dispatcher
 - `policyrev` - revision hash of an effective policy
 - `restore` - restore planning and execution
 - `retention` - GFS keep selection

@@ -22,6 +22,7 @@ import (
 	"github.com/noixdev/hortix/internal/auth"
 	"github.com/noixdev/hortix/internal/catalog"
 	"github.com/noixdev/hortix/internal/enroll"
+	"github.com/noixdev/hortix/internal/notify"
 	"github.com/noixdev/hortix/internal/runs"
 	"github.com/noixdev/hortix/internal/web"
 )
@@ -50,6 +51,16 @@ type HubKeyAPI interface {
 	RevealOnce(ctx context.Context) (string, error)
 }
 
+// Notifier is the notification service as the API uses it.
+type Notifier interface {
+	// SendTest sends a test notification now; a failed send is a
+	// *notify.SendError, an unknown channel catalog.ErrNotFound.
+	SendTest(ctx context.Context, channelID string) error
+	// LastDelivery is the channel's newest attempted delivery, nil before
+	// any.
+	LastDelivery(ctx context.Context, channelID string) (*notify.Delivery, error)
+}
+
 // Deps are the collaborators of the API.
 type Deps struct {
 	Auth     *auth.Service
@@ -57,6 +68,7 @@ type Deps struct {
 	Enroll   *enroll.Service
 	Catalog  *catalog.Catalog
 	Runs     *runs.Service
+	Notify   Notifier
 	Registry Registry
 	Pusher   Pusher
 	HubKey   HubKeyAPI

@@ -9,7 +9,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/catalog"
 	"github.com/noixdev/hortix/internal/hubkey"
+	"github.com/noixdev/hortix/internal/notify"
 )
 
 type clock struct {
@@ -128,4 +130,30 @@ func (b *syncBuf) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.b.String()
+}
+
+// fakeSender is a notification sender whose error the test sets.
+type fakeSender struct {
+	mu    sync.Mutex
+	err   error
+	sends []notify.Message
+}
+
+func (s *fakeSender) Send(_ context.Context, _ catalog.Channel, _ notify.Secrets, msg notify.Message) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sends = append(s.sends, msg)
+	return s.err
+}
+
+func (s *fakeSender) setErr(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.err = err
+}
+
+func (s *fakeSender) count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.sends)
 }

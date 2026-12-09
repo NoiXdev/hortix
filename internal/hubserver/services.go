@@ -18,6 +18,7 @@ import (
 	"github.com/noixdev/hortix/internal/hub"
 	"github.com/noixdev/hortix/internal/hubkey"
 	"github.com/noixdev/hortix/internal/hubrpc"
+	"github.com/noixdev/hortix/internal/notify"
 	"github.com/noixdev/hortix/internal/runs"
 	"github.com/noixdev/hortix/internal/secretbox"
 	"github.com/noixdev/hortix/internal/store"
@@ -37,6 +38,7 @@ type hubProc struct {
 	auth    *auth.Service
 	setup   *auth.Setup
 	runs    *runs.Service
+	notify  *notify.Service
 	reg     *hubrpc.Registry
 	inv     *hub.Inventory
 	pusher  *hub.PolicyPusher
@@ -57,6 +59,10 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 	h.auth = &auth.Service{DB: db, Now: d.Now, Log: d.Log, Box: box}
 	h.setup = &auth.Setup{Store: st, Service: h.auth}
 	h.runs = &runs.Service{DB: db, Now: d.Now, Log: d.Log}
+	h.notify = &notify.Service{
+		DB: db, Catalog: h.catalog, Secrets: h.catalog, Now: d.Now, Log: d.Log,
+		PublicURL: f.Hub.PublicURL, Version: d.Version,
+	}
 	h.reg = hubrpc.NewRegistry()
 	h.enroll.SetRevokeHook(h.reg.Cut)
 	h.keys = &hubKeys{st: st, box: box, cfg: h.cfg.Load, log: d.Log}
