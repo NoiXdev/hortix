@@ -309,8 +309,9 @@ Known limitations of missed runs and offline hosts are documented in
 - The outbox is never pruned: sent and failed rows stay, and the count
   queries behind `/metrics` and `/health` grow with it (low volume, given the
   de-duplication).
-- One slow channel holds the whole dispatcher tick (sends are sequential,
-  each up to the 30 s timeout).
+- One slow channel holds the whole dispatcher tick: channels are sent to
+  concurrently and the rows within one channel in order, but the tick waits
+  for the slowest channel (each send up to the 30 s timeout).
 - Delivery is at least once: a hub that stops after a send but before
   recording it sends again.
 - Error scrubbing misses encoded forms of a secret (URL- or
@@ -321,8 +322,14 @@ Known limitations of missed runs and offline hosts are documented in
   list but not emitted yet.
 - A job missing from the catalog when its run is ingested is marked failing
   without an alert.
-- Shutdown can overrun its budget by up to 10 s per run being alerted on; a
-  stored run that can't be read loses its alert (logged as WARN).
+- An alert in flight at shutdown may be lost: the reads and the alert after
+  a stored result are cut (logged as WARN) 1 s before the shutdown budget
+  ends, and the agent's resend of the stored result is not new. A stored run
+  that can't be read loses its alert the same way (logged as WARN). A
+  startup reconcile of `job_alerts` against each job's last final run would
+  recover both.
+- `PublicURL` and `Version` are fixed at hub start: a reload doesn't change
+  the links in notifications or the webhook `User-Agent`.
 - Updating a policy reads the channels it keeps outside the update
   transaction (a concurrent change can be lost); `ChannelSecrets` errors
   carry a doubled prefix; a password without a username is dropped silently;
@@ -346,15 +353,32 @@ Known limitations of missed runs and offline hosts are documented in
 - The API body's SFTP `port` has no minimum/maximum in the OpenAPI schema
   (the request is still validated, 1–65535).
 
-### Metrics
-
-- The snapshot's doc comment says sizes are included with `full=false`.
-
 ### Tests
 
 - `TestHubAgentRoundTrip` failed once in a full `make test-e2e` run (Plan 4,
-  Task 10 verification): the hub logged "hub stopped" but Docker still
-  killed it (exit 137) on `docker stop`, so something held the process for
-  more than ~7 s after the servers stopped (a detached alert or a query
-  keeping `store.Close` waiting is the likely suspect; see the shutdown
-  overrun above). It passed alone and in a full rerun.
+  Task 10 verification): Docker killed the hub (exit 137) on `docker stop`.
+  Cause (final review): after the gRPC grace, the hard `Stop` still waited,
+  without a bound, for every stream handler, and a handler can be busy with
+  the detached work after a stored result (reads up to 10 s, the alert up
+  to 10 s, serialized on the notify service's alert lock, plus SQLite's 5 s
+  busy timeout), so shutdown could outlast the 8 s budget and Docker's 10 s
+  stop timeout. (`store.Close` was wrongly suspected: `sql.DB.Close` does
+  not wait for connections in use.) Fixed: that work now runs under a hub
+  drain context that shutdown cancels 1 s before the budget ends, and the
+  wait for the handlers is bounded by the budget. The e2e test now sends
+  SIGQUIT to a hub still running 9 s after SIGTERM, so a future hang shows a
+  goroutine dump in the test log.
+
+### Web UI
+
+- `SecretField` spreads its input props onto a `<textarea>` through a cast;
+  its prop type could be a union of the input and textarea props.
+- An IPv6 SFTP host is shown unbracketed in the `sftp://` summary.
+- The SFTP port field accepts leading zeros (normalised when sent).
+- A policy channel id that is not in the loaded channel list has no
+  checkbox and can't be unchecked; the hub's 422 lands on the picker.
+- E-mail recipient addresses aren't shape-validated in the browser: "a@x,b@x"
+  on one line becomes one bad recipient, which the hub rejects with 422.
+- Event kinds the UI doesn't know (a future hub) are dropped from a channel
+  on its next save.
+- No test checks that "Send test" is disabled while its request is pending.

@@ -34,8 +34,10 @@ func (m metricsSource) Snapshot(ctx context.Context) (metrics.Snapshot, error) {
 }
 
 // snapshot lists the non-revoked agents and their present jobs (a job an
-// agent no longer reports, or one of a revoked agent, is history, not state),
-// the targets with their latest sizes and the outbox counts.
+// agent no longer reports, or one of a revoked agent, is history, not state)
+// and the recently failed notifications. With full it also lists the
+// targets with their latest sizes and the pending and failed outbox counts;
+// without, it skips them (what /health needs).
 func (m metricsSource) snapshot(ctx context.Context, full bool) (metrics.Snapshot, error) {
 	h := m.h
 	now := h.d.Now()

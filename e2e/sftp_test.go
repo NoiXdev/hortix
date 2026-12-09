@@ -121,6 +121,9 @@ func startSFTPServer(t *testing.T, ctx context.Context, nw *testcontainers.Docke
 			return false
 		}
 		b, _ := io.ReadAll(r)
+		// The first SHA256 line is enough whatever its key type: the client
+		// re-dials once per host-key family until the server offers the
+		// pinned one.
 		for _, f := range strings.Fields(string(b)) {
 			if strings.HasPrefix(f, "SHA256:") {
 				fingerprint = f
