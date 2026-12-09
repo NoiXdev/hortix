@@ -297,3 +297,64 @@ fixed during Plan 2, including its final fix wave, are not listed here.
   a target a job last uploaded to before that window counts 0 for it. An
   ingestion-time "latest upload per job and target" table would make it exact
   and cheaper if that ever matters.
+
+## From Plan 4
+
+Minors from the Plan 4 (operations) task reviews, judged safe to defer.
+Known limitations of missed runs and offline hosts are documented in
+`docs/development.md`.
+
+### Notifications
+
+- The outbox is never pruned: sent and failed rows stay, and the count
+  queries behind `/metrics` and `/health` grow with it (low volume, given the
+  de-duplication).
+- One slow channel holds the whole dispatcher tick (sends are sequential,
+  each up to the 30 s timeout).
+- Delivery is at least once: a hub that stops after a send but before
+  recording it sends again.
+- Error scrubbing misses encoded forms of a secret (URL- or
+  base64-encoded); a long `To` header is not folded.
+- The webhook signing secret can't be removed through the API (an empty
+  value keeps it); delete and recreate the channel.
+- `restore_finished` and `restore_failed` are offered in the channel's event
+  list but not emitted yet.
+- A job missing from the catalog when its run is ingested is marked failing
+  without an alert.
+- Shutdown can overrun its budget by up to 10 s per run being alerted on; a
+  stored run that can't be read loses its alert (logged as WARN).
+- Updating a policy reads the channels it keeps outside the update
+  transaction (a concurrent change can be lost); `ChannelSecrets` errors
+  carry a doubled prefix; a password without a username is dropped silently;
+  `internal/catalog/channels_test.go` is past the 400-line split signal.
+
+### Missed runs and the monitor
+
+- A retry after the slot cursor advanced can leave a missed row without an
+  alert.
+- `TestHubWiresMonitor` does not exercise `serve`.
+
+### SFTP targets
+
+- No transfer deadline or SSH keepalive: a server that stalls mid-transfer
+  can hold the upload (and the job) indefinitely.
+- A transient error during a host-key-family re-dial is reported as a
+  mismatch.
+- `List("")` does not follow symlinks below the root (keys come back under
+  the real path); the non-POSIX rename fallback (remove, then rename) is not
+  atomic.
+- The API body's SFTP `port` has no minimum/maximum in the OpenAPI schema
+  (the request is still validated, 1–65535).
+
+### Metrics
+
+- The snapshot's doc comment says sizes are included with `full=false`.
+
+### Tests
+
+- `TestHubAgentRoundTrip` failed once in a full `make test-e2e` run (Plan 4,
+  Task 10 verification): the hub logged "hub stopped" but Docker still
+  killed it (exit 137) on `docker stop`, so something held the process for
+  more than ~7 s after the servers stopped (a detached alert or a query
+  keeping `store.Close` waiting is the likely suspect; see the shutdown
+  overrun above). It passed alone and in a full rerun.

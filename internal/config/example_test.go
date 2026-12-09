@@ -11,13 +11,17 @@ import (
 func TestComposeExampleValidates(t *testing.T) {
 	path := filepath.Join("..", "..", "deploy", "compose", "hortix.example.yml")
 	env := map[string]string{
-		"HORTIX_SECRET_KEY": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
-		"S3_ACCESS_KEY":     "example-access-key",
-		"SHOP_DB_PASSWORD":  "example-db-password",
+		"HORTIX_SECRET_KEY":   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+		"S3_ACCESS_KEY":       "example-access-key",
+		"SHOP_DB_PASSWORD":    "example-db-password",
+		"CHAT_WEBHOOK_URL":    "https://chat.example.com/hooks/example-token",
+		"CHAT_SIGNING_SECRET": "example-signing-secret",
 	}
-	secrets := map[string]string{
+	secrets := map[string]string{ //nolint:gosec // placeholder secrets of the example, not credentials
 		"/run/secrets/s3_secret_key":         "example-secret-key\n",
 		"/run/secrets/hortix_admin_password": "example-admin-password\n",
+		"/run/secrets/sftp_private_key":      "example-private-key\n",
+		"/run/secrets/smtp_password":         "example-smtp-password\n",
 	}
 	readFile := func(name string) ([]byte, error) {
 		if s, ok := secrets[name]; ok {

@@ -72,6 +72,8 @@ changing an API shape, run `make api-gen` and commit
   one-time enrollment token.
 - `totp`: enabling TOTP and signing in with a code.
 - `viewer`: what the viewer role does not see.
+- `notify`: a webhook channel pointing at a local receiver (the `receiver`
+  fixture), a signed test message, and the channel assigned to a policy.
 
 The suite runs `make build` once. Every test then starts its own
 `bin/hortix hub` on free loopback ports with an empty data directory and a
@@ -85,3 +87,131 @@ minutes.
 
 Run one spec with `npx playwright test e2e/totp.spec.ts`, or watch it with
 `--headed` or `--ui`.
+
+## Go end-to-end tests
+
+`make test-e2e` runs `e2e/` against the `hortix:dev` image (`make image`
+first; the tests skip without it) and a real Docker daemon:
+
+- `TestBackupRestoreRoundTrip`, `TestStandaloneAgent`: backups to MinIO
+  and a restore, without a hub.
+- `TestHubAgentRoundTrip`: hub and agent, run now, a scheduled run while the
+  hub is down, revoke.
+- `TestHubAgentSFTPRoundTrip`: hub, agent and an OpenSSH server
+  (`linuxserver/openssh-server`, pinned by tag) on one network, with a
+  managed SFTP target in the hub config; run now puts the archive under
+  `<path>/<agent-id>/<job>/` on the server. The host key fingerprint is read
+  at test time with `ssh-keyscan | ssh-keygen -lf -` inside the server
+  container; host-key checking is never turned off.
+
+With Docker Desktop on macOS, point testcontainers at the user socket:
+`DOCKER_HOST=unix://$HOME/.docker/run/docker.sock make test-integration
+test-e2e`.
+
+## SFTP targets
+
+An SFTP target uploads to `<path>/<agent-id>/<job>/` on an SSH server with
+key authentication. The agent connects; the hub never does.
+
+- **Key:** an unencrypted OpenSSH or PEM private key
+  (`ssh-keygen -t ed25519 -N '' -f sftp_key`); put the `.pub` line into the
+  server user's `authorized_keys`. Encrypted keys are refused. In the config
+  file it comes from `private_key: ${VAR}` or `private_key_file`; in the UI
+  the field is write-only and masked while typing, except in Firefox, which
+  ignores `-webkit-text-security`.
+- **Host key:** `host_key` is the SHA256 fingerprint of one of the server's
+  host keys, checked on every connection. Get it with
+  `ssh-keyscan -p <port> <host> | ssh-keygen -lf -`; any printed `SHA256:`
+  line works, since the client re-dials once per key family (ED25519, ECDSA,
+  RSA) until one matches. There is no trust-on-first-use: a mismatch fails
+  the run with the expected and the received fingerprint, and nothing is
+  uploaded, listed or deleted. Servers that offer only SHA-1 `ssh-rsa`
+  signatures are not supported.
+- **Uploads** go to `<archive>.partial` and are renamed when complete. An
+  interrupted upload can leave a `.partial` file, which is never listed, so
+  retention ignores it; remove such files by hand.
+
+## Notifications
+
+Channels are e-mail (SMTP with `starttls`, `tls` or `none`; a login over
+`none` is refused unless the host is loopback) or a generic webhook (a JSON
+`POST`; with a signing secret, `X-Hortix-Signature: sha256=<hex HMAC-SHA256
+of the body>`, plus `X-Hortix-Event` and `X-Hortix-Delivery`). The channel's
+`language` (`en`, `de`) picks the texts. Policies route their jobs' events
+(`run_failed`, `run_missed`, `run_recovered`) to their channels;
+`agent_offline` and `agent_online` go to every channel; a channel's `events`
+filters both. `restore_finished` and `restore_failed` can be selected but are
+not emitted yet.
+
+- **Delivery:** every event is written to an outbox in the hub's database
+  and sent by a dispatcher with a 30 s send timeout. A failed send is retried
+  after 1 min, 5 min, 15 min, 1 h and 6 h; the 6th failure marks the delivery
+  `failed`. The Notifications page shows each channel's last delivery and
+  error (never a secret). Delivery is at least once: a hub that stops right
+  after a send but before recording it sends again, so a receiver may see a
+  duplicate (`X-Hortix-Delivery` is stable per delivery, for de-duplication).
+- **Failing jobs:** a job that starts failing (failed, partial or missed)
+  alerts once, then reminds at most every 24 h while it keeps failing, and
+  sends one `run_recovered` when a run is ok again.
+- **Send test** sends a `test` event at once, outside the outbox and the
+  retries.
+
+## Missed runs and offline hosts
+
+The hub's monitor checks every minute:
+
+- **Missed run:** a scheduled slot with no run that started within
+  `hub.missed_grace` (default `30m`, at least `5m`, env
+  `HORTIX_HUB_MISSED_GRACE`; a reload applies a change) is recorded as a run
+  with status `missed` (no result) and raises `run_missed`. It makes the job
+  failed. Runs that start up to 5 min early still count for the slot. Slots
+  are judged only for agents that have been connected for at least 2 min (so
+  their buffered results have arrived), and after a long gap only the newest
+  overdue slot per job.
+- **Offline host:** an agent without a connection for 5 min raises
+  `agent_offline`, and `agent_online` when it is back. Offline time counts
+  from the later of its last contact and the hub's start.
+
+The UI shows a missed run as "Missed: expected at <time>" without a detail
+page, sorts jobs with a failed or missed last run first, lists the offline
+hosts on the overview, and says since when a host is offline on its page.
+
+Known limitations:
+
+- A schedule more frequent than the grace plus 5 min cannot flag a single
+  missed slot: the next run falls inside the window and covers it.
+- After a hub restart, an agent that was already down is reported offline
+  "since" the hub's start, not since its real last contact.
+- A real result that arrives in the same instant a slot is recorded missed
+  can leave the job flagged failing until its next ok run.
+
+## Metrics and health
+
+Set `hub.metrics_token` (from `${VAR}` or `metrics_token_file`, or the env
+`HORTIX_HUB_METRICS_TOKEN`) to serve two endpoints on the web port, both
+needing `Authorization: Bearer <token>`. Without a token both answer 404. The
+token is read per request, so a reload rotates it.
+
+- `GET /metrics`: Prometheus text format: `hortix_build_info`,
+  `hortix_agent_up`, `hortix_job_health` (labelled `health`),
+  `hortix_job_last_run_timestamp_seconds`,
+  `hortix_job_last_success_timestamp_seconds`,
+  `hortix_target_latest_size_bytes`, `hortix_notifications` (by `status`).
+- `GET /health`: JSON
+  `{"status":"ok"|"degraded","agents_offline":n,"jobs":{"ok":n,"warning":n,"failed":n,"unknown":n},"notifications_failed":n}`;
+  `503` when a job is failing, an agent has been offline for more than
+  5 min, or a notification delivery failed in the last 24 h; `200` otherwise.
+
+A Prometheus scrape config, with the token in a file:
+
+```yaml
+scrape_configs:
+  - job_name: hortix
+    metrics_path: /metrics
+    scheme: https                  # or http on a LAN
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/hortix_metrics_token
+    static_configs:
+      - targets: ["hortix.example.com:443"]
+```

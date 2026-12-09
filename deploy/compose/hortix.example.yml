@@ -24,8 +24,11 @@ hub:
   data_dir: /var/lib/hortix
   secret_key: ${HORTIX_SECRET_KEY}     # 64 hex characters: openssl rand -hex 32
   # How long a scheduled backup may be late before it counts as missed
-  # (at least 5m).
+  # (at least 5m). A reload applies a change.
   # missed_grace: 30m
+  # Bearer token for /metrics (Prometheus) and /health (JSON) on the web
+  # port. Both answer 404 while no token is set. Rotated on reload.
+  # metrics_token_file: /run/secrets/hortix_metrics_token
 
 agent:
   # name: web-1                        # defaults to the hostname ("local" in all-in-one)
@@ -56,18 +59,59 @@ targets:
       prefix: hortix
       access_key: ${S3_ACCESS_KEY}
       secret_key_file: /run/secrets/s3_secret_key
+  - id: nas
+    name: NAS
+    type: sftp
+    sftp:
+      host: nas.example.lan
+      port: 22
+      user: hortix
+      path: /volume1/backups/hortix    # archives go to <path>/<agent-id>/<job>/
+      # An unencrypted OpenSSH or PEM key; its public key goes into the
+      # server's authorized_keys for this user.
+      private_key_file: /run/secrets/sftp_private_key
+      # The server's host key, checked on every connection. Take any SHA256
+      # line of:  ssh-keyscan -p 22 nas.example.lan | ssh-keygen -lf -
+      host_key: SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s
 
 policies:
   - id: nightly
     name: Nightly
     default: true                      # jobs without an assignment use it
     schedule: "0 3 * * *"
-    targets: [offsite]
+    targets: [offsite, nas]            # uploaded in this order
     retention:
       keep_last: 3
       keep_daily: 7
       keep_weekly: 4
       keep_monthly: 6
+    notifications: [ops-mail, chat]    # where its jobs' events go
+
+# Notification channels. Policies route their jobs' events (run_failed,
+# run_missed, run_recovered) to them; agent_offline and agent_online go to
+# every channel. events limits a channel to some kinds; leave it out for all.
+notifications:
+  - id: ops-mail
+    name: Ops e-mail
+    type: email
+    language: en                       # en or de
+    email:
+      host: smtp.example.com
+      port: 587                        # leave out for the default of the security
+      security: starttls               # starttls, tls, or none (no login then, except on loopback)
+      username: hortix@example.com
+      password_file: /run/secrets/smtp_password
+      from: Hortix <hortix@example.com>
+      to: [ops@example.com]
+  - id: chat
+    name: Team chat
+    type: webhook
+    language: de
+    events: [run_failed, run_missed, run_recovered, agent_offline, agent_online]
+    webhook:
+      url: ${CHAT_WEBHOOK_URL}         # a JSON POST; such URLs often carry a token
+      # Optional: signs each body, header X-Hortix-Signature: sha256=<hex HMAC>.
+      signing_secret: ${CHAT_SIGNING_SECRET}
 
 users:
   - username: admin

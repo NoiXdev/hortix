@@ -16,13 +16,22 @@
 #        mkdir -p secrets
 #        printf '%s' 'your S3 secret key' > secrets/s3_secret_key
 #        printf '%s' 'first admin password' > secrets/hortix_admin_password  # 10+ characters
-#   3. Edit hortix.example.yml: hub addresses, targets (endpoint, bucket),
-#      policies, users and credentials.
+#        ssh-keygen -t ed25519 -N '' -C hortix -f secrets/sftp_private_key  # SFTP target "nas"
+#        printf '%s' 'SMTP password' > secrets/smtp_password                # channel "ops-mail"
+#      Add secrets/sftp_private_key.pub to the SFTP user's authorized_keys,
+#      and put the server's host key fingerprint into the target:
+#        ssh-keyscan -p 22 nas.example.lan | ssh-keygen -lf -
+#      (any SHA256:... line of the output works).
+#   3. Edit hortix.example.yml: hub addresses, targets (endpoint, bucket,
+#      SFTP host), policies, notification channels, users and credentials.
+#      Drop what you do not use, with its secret below.
 #   4. Put the remaining variables into .env:
 #        HORTIX_GRPC_PUBLIC_ADDR=hortix.example.com:8443  # what agents dial
 #        HORTIX_PUBLIC_URL=https://hortix.example.com  # only behind https; unset for plain http
 #        S3_ACCESS_KEY=...       # target "offsite"
 #        SHOP_DB_PASSWORD=...    # credential "shop-db"
+#        CHAT_WEBHOOK_URL=https://...  # channel "chat"
+#        CHAT_SIGNING_SECRET=...       # channel "chat": openssl rand -hex 32
 #      and check the file:
 #        docker compose -f hub.yml run --rm hub config validate /etc/hortix/hortix.yml
 #   5. docker compose -f hub.yml up -d
@@ -35,6 +44,10 @@
 #
 # The hub itself never stops application containers, so it needs no long
 # stop grace period; agents do (see agent.yml).
+#
+# Monitoring: with a metrics token set (hub.metrics_token_file), Prometheus
+# scrapes /metrics and a probe reads /health (503 when something needs
+# attention) on the web port, both with "Authorization: Bearer <token>".
 
 services:
   hub:
@@ -52,18 +65,31 @@ services:
       # Secrets referenced from the config file.
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       SHOP_DB_PASSWORD: ${SHOP_DB_PASSWORD}
+      CHAT_WEBHOOK_URL: ${CHAT_WEBHOOK_URL}
+      CHAT_SIGNING_SECRET: ${CHAT_SIGNING_SECRET}
     volumes:
       - ./hortix.example.yml:/etc/hortix/hortix.yml:ro
       - hortix-data:/var/lib/hortix
     secrets:
       - s3_secret_key
       - hortix_admin_password
+      - sftp_private_key
+      - smtp_password
+      # - hortix_metrics_token  # with hub.metrics_token_file
 
 secrets:
   s3_secret_key:
     file: ./secrets/s3_secret_key
   hortix_admin_password:
     file: ./secrets/hortix_admin_password
+  sftp_private_key:
+    file: ./secrets/sftp_private_key
+  smtp_password:
+    file: ./secrets/smtp_password
+  # Metrics: openssl rand -hex 32 > secrets/hortix_metrics_token, then
+  # uncomment hub.metrics_token_file in hortix.example.yml.
+  # hortix_metrics_token:
+  #   file: ./secrets/hortix_metrics_token
 
 volumes:
   hortix-data:
