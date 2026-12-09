@@ -11,6 +11,7 @@ export const enAccount = {
     wrongCurrent: 'The current password is wrong.',
     tooShort: 'At least {min} characters.',
     mismatch: 'The passwords do not match.',
+    managed: 'Your account and its password are set in the config file, so the password cannot be changed here.',
     done: 'Password changed. Your other sessions were signed out.',
   },
   totp: {

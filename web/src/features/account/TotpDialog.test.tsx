@@ -141,13 +141,37 @@ describe('TotpDialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Set up two-factor authentication' })).not.toBeInTheDocument());
   });
 
-  it('shows the refusal of the setup', async () => {
-    mockApi(routes({ enabled: false }, { 'POST /api/v1/session/totp/setup': () => problem(409, 'TOTP is already enabled; disable it first') }));
+  it('shows the refusal of the setup with a retry', async () => {
+    mockApi(routes({ enabled: false }, { 'POST /api/v1/session/totp/setup': () => problem(500, 'setup broke') }));
     renderApp('/account');
     const card = await screen.findByRole('region', { name: 'Two-factor authentication' });
     await userEvent.click(within(card).getByRole('button', { name: 'Enable' }));
     const dialog = await screen.findByRole('dialog', { name: 'Set up two-factor authentication' });
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('setup broke');
+    expect(within(dialog).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('refetches the session and offers no retry when TOTP was enabled elsewhere (409)', async () => {
+    const state = { enabled: false };
+    const fetchMock = mockApi(
+      routes(state, {
+        'POST /api/v1/session/totp/setup': () => {
+          state.enabled = true; // as if enabled in another tab
+          return problem(409, 'TOTP is already enabled; disable it first');
+        },
+      }),
+    );
+    renderApp('/account');
+    const card = await screen.findByRole('region', { name: 'Two-factor authentication' });
+    const sessionsBefore = requestsTo(fetchMock, 'GET /api/v1/session').length;
+    await userEvent.click(within(card).getByRole('button', { name: 'Enable' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Set up two-factor authentication' });
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('TOTP is already enabled; disable it first');
+    expect(within(dialog).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    await waitFor(() => expect(requestsTo(fetchMock, 'GET /api/v1/session').length).toBeGreaterThan(sessionsBefore));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Set up two-factor authentication' })).not.toBeInTheDocument());
+    expect(await within(card).findByText(/^Enabled/)).toBeInTheDocument();
   });
 
   it('disables TOTP with the password and refetches the session', async () => {

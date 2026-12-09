@@ -32,8 +32,9 @@ const EMPTY: Values = { current: '', next: '', repeat: '' };
  * with the current one). A mismatched repeat or a short password is refused
  * before any request; a wrong current password shows at its field with the
  * input kept. The hub ends the user's other sessions and keeps this one.
- * After success the fields and the mutation (which carried both passwords)
- * are cleared.
+ * After success, and on the first edit after a refusal, the mutation (which
+ * carried both passwords) is reset; after success the fields are cleared
+ * too. A config-managed user gets no form (AccountPage).
  */
 export function PasswordForm() {
   const t = useT();
@@ -56,6 +57,13 @@ export function PasswordForm() {
     },
   });
 
+  // Editing after a refusal drops the refused request, passwords and all,
+  // from the mutation cache (and its message from the form).
+  const clearRefusal = () => {
+    if (change.isError) change.reset();
+  };
+  const field = (name: keyof Values) => register(name, { onChange: clearRefusal });
+
   const wrongCurrent = isApiError(change.error, 403);
   // The hub's minimum length is the client's too; a 422 for it still lands
   // at the field.
@@ -69,13 +77,13 @@ export function PasswordForm() {
         label={t('account.password.current')}
         error={errors.current?.message ?? (wrongCurrent ? t('account.password.wrongCurrent') : null)}
       >
-        <Input id="password-current" type="password" autoComplete="current-password" {...register('current')} />
+        <Input id="password-current" type="password" autoComplete="current-password" {...field('current')} />
       </Field>
       <Field id="password-new" label={t('account.password.new')} error={errors.next?.message ?? tooShort}>
-        <Input id="password-new" type="password" autoComplete="new-password" {...register('next')} />
+        <Input id="password-new" type="password" autoComplete="new-password" {...field('next')} />
       </Field>
       <Field id="password-repeat" label={t('account.password.repeat')} error={errors.repeat?.message}>
-        <Input id="password-repeat" type="password" autoComplete="new-password" {...register('repeat')} />
+        <Input id="password-repeat" type="password" autoComplete="new-password" {...field('repeat')} />
       </Field>
       <div className="flex justify-end">
         <Button type="submit" variant="primary" busy={change.isPending}>

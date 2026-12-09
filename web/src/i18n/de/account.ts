@@ -13,6 +13,7 @@ export const deAccount: Catalogue['account'] = {
     wrongCurrent: 'Das aktuelle Passwort ist falsch.',
     tooShort: 'Mindestens {min} Zeichen.',
     mismatch: 'Die Passwörter stimmen nicht überein.',
+    managed: 'Ihr Konto und sein Passwort stehen in der Konfigurationsdatei, daher kann das Passwort hier nicht geändert werden.',
     done: 'Passwort geändert. Ihre anderen Sitzungen wurden abgemeldet.',
   },
   totp: {

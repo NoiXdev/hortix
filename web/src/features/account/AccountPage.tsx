@@ -5,6 +5,7 @@ import { sessionQuery, useSession } from '../../lib/session.ts';
 import { Button } from '../../ui/button.tsx';
 import { Field } from '../../ui/field.tsx';
 import { LanguageSelect } from '../../ui/language-select.tsx';
+import { ManagedBadge } from '../../ui/managed-badge.tsx';
 import { PageHeader } from '../../ui/page-header.tsx';
 import { PasswordForm } from './PasswordForm.tsx';
 import { TotpDialog } from './TotpDialog.tsx';
@@ -12,13 +13,15 @@ import { TotpDisableDialog } from './TotpDisableDialog.tsx';
 
 /**
  * AccountPage is the signed-in user's own page, for every role: who they
- * are, the password, two-factor authentication (enabled per GET /session)
+ * are, the password (not for a config-managed user, whose password the
+ * hub refuses to change), two-factor authentication (both per GET /session)
  * and the interface language (stored by the i18n provider in hortix.lang).
  */
 export function AccountPage() {
   const t = useT();
   const { user, role } = useSession();
-  const totpEnabled = useQuery(sessionQuery).data?.totp_enabled ?? false;
+  const session = useQuery(sessionQuery).data;
+  const totpEnabled = session?.totp_enabled ?? false;
   const [dialog, setDialog] = useState<'enable' | 'disable' | null>(null);
 
   return (
@@ -34,7 +37,14 @@ export function AccountPage() {
           </dl>
         </Section>
         <Section title={t('account.password.title')}>
-          <PasswordForm />
+          {session?.managed ? (
+            <div className="flex flex-col items-start gap-2">
+              <ManagedBadge />
+              <p className="text-sm text-muted">{t('account.password.managed')}</p>
+            </div>
+          ) : (
+            <PasswordForm />
+          )}
         </Section>
         <Section title={t('account.totp.title')}>
           <div className="flex flex-wrap items-center justify-between gap-3">

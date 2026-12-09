@@ -53,7 +53,18 @@ export function TotpDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const setup = useOneTimeRequest(() => unwrap(api.POST('/api/v1/session/totp/setup')));
+  const setup = useOneTimeRequest(async () => {
+    try {
+      return await unwrap(api.POST('/api/v1/session/totp/setup'));
+    } catch (err) {
+      // TOTP is already enabled (in another tab): the page learns it from
+      // the session.
+      if (isApiError(err, 409)) void queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+      throw err;
+    }
+  });
+  // A 409 will not change on a retry; anything else may.
+  const retryable = Boolean(setup.error) && !isApiError(setup.error, 409);
   const { run } = setup;
   const started = useRef(false);
   useEffect(() => {
@@ -83,8 +94,8 @@ export function TotpDialog({ onClose }: { onClose: () => void }) {
           {setup.busy && <p className="text-sm text-muted">{t('account.totp.setup.loading')}</p>}
           <ErrorBanner error={setup.error} />
           <div className="flex justify-end gap-2">
-            <Button onClick={onClose}>{t('common.cancel')}</Button>
-            {Boolean(setup.error) && (
+            <Button onClick={onClose}>{setup.error ? t('common.close') : t('common.cancel')}</Button>
+            {retryable && (
               <Button variant="primary" onClick={() => run(undefined)}>
                 {t('common.errors.retry')}
               </Button>
