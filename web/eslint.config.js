@@ -24,6 +24,13 @@ export default tseslint.config(
     },
   },
   {
+    // Playwright specs run in Node. Playwright's fixture callback is named
+    // `use`, which the React hooks rules would take for React's use().
+    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    languageOptions: { globals: globals.node },
+    rules: { 'react-hooks/rules-of-hooks': 'off' },
+  },
+  {
     files: ['scripts/**/*.mjs'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },

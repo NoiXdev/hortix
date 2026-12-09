@@ -17,6 +17,7 @@
     "pretest": "npm run brand",
     "test": "vitest run",
     "test:watch": "vitest",
+    "e2e": "playwright test",
     "api:gen": "bash scripts/api-gen.sh"
   },
   "dependencies": {

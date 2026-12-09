@@ -1,4 +1,4 @@
-.PHONY: test test-integration test-e2e lint build image web-deps web-build web-test web-lint api-gen proto-tools proto-lint proto-gen
+.PHONY: test test-integration test-e2e lint build image web-deps web-build web-test web-lint web-e2e api-gen proto-tools proto-lint proto-gen
 
 VERSION ?= $(shell sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' version.json)
 LDFLAGS := -X github.com/noixdev/hortix/internal/buildinfo.Version=$(VERSION)
@@ -35,6 +35,12 @@ web-test: web-deps
 
 web-lint: web-deps
 	cd web && npm run lint
+
+# Browser flows (Playwright, web/e2e) against the real binary: the suite runs
+# `make build` once, then starts a hub of its own per test. No Docker needed;
+# Chromium is: `cd web && npx playwright install chromium`.
+web-e2e: web-deps
+	cd web && npm run e2e
 
 # Regenerates web/src/api/schema.d.ts from `hortix openapi`. Run it after
 # changing an API shape and commit the result; CI fails on a stale schema.
