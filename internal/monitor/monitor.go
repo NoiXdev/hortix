@@ -83,8 +83,10 @@ type Monitor struct {
 	// longer than the hub has run.
 	Started time.Time
 	// Grace is how long after its slot a run may start; 0 means
-	// config.DefaultMissedGrace.
-	Grace time.Duration
+	// config.DefaultMissedGrace. It is read on every check, so a reloaded
+	// value applies at once; GraceFunc, when set, takes precedence.
+	Grace     time.Duration
+	GraceFunc func() time.Duration
 	// Tick is the interval between checks; 0 means one minute.
 	Tick time.Duration
 	// Ticks, when set, replaces the ticker; tests drive the loop with it.
@@ -133,10 +135,14 @@ func (m *Monitor) Check(ctx context.Context) error {
 }
 
 func (m *Monitor) grace() time.Duration {
-	if m.Grace <= 0 {
+	g := m.Grace
+	if m.GraceFunc != nil {
+		g = m.GraceFunc()
+	}
+	if g <= 0 {
 		return config.DefaultMissedGrace
 	}
-	return m.Grace
+	return g
 }
 
 func (m *Monitor) log() *slog.Logger {

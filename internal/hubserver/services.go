@@ -84,11 +84,11 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 }
 
 // monitor returns the missed-run and offline monitor of a hub that started
-// at started, with the current file's missed grace.
+// at started; the missed grace is read from the current file on every check.
 func (h *hubProc) monitor(started time.Time) *monitor.Monitor {
 	return &monitor.Monitor{
 		DB: h.st.DB(), Catalog: h.catalog, Runs: h.runs, Enroll: h.enroll, Online: h.reg, Notify: h.notify,
-		Now: h.d.Now, Started: started, Grace: h.cfg.Load().Hub.MissedGrace, Log: h.log,
+		Now: h.d.Now, Started: started, GraceFunc: func() time.Duration { return h.cfg.Load().Hub.MissedGrace }, Log: h.log,
 	}
 }
 

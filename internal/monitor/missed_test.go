@@ -307,3 +307,14 @@ func TestMissedAlertRetried(t *testing.T) {
 	f.checkAt(at(3, 31))
 	wantMissed(t, f, agent, at(3, 0))
 }
+
+func TestReloadedGraceAppliesOnNextCheck(t *testing.T) {
+	f, agent := nightly(t)
+	grace := 30 * time.Minute
+	f.m.GraceFunc = func() time.Duration { return grace }
+	f.checkAt(at(3, 20))
+	wantQuiet(t, f, agent)
+	grace = 10 * time.Minute
+	f.checkAt(at(3, 21))
+	wantMissed(t, f, agent, at(3, 0))
+}
