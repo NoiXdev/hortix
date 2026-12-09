@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
+import { target } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
 
 afterEach(() => {
@@ -39,6 +40,25 @@ describe('LoginPage', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/policies'));
     const [req] = requestsTo(fetchMock, 'POST /api/v1/session');
     expect(await req.clone().json()).toEqual({ username: 'alice', password: 'correct horse' });
+  });
+
+  it('shows the config file path on managed items right after signing in', async () => {
+    let signedInNow = false;
+    mockApi({
+      'GET /api/v1/setup/status': () => json({ needed: false }),
+      'POST /api/v1/session': () => {
+        signedInNow = true;
+        return json({ username: 'alice', role: 'admin' });
+      },
+      'GET /api/v1/session': () =>
+        signedInNow ? json({ username: 'alice', role: 'admin', config_path: '/etc/hortix/hortix.yml' }) : problem(401, 'authentication required'),
+      'GET /api/v1/status': () => json({ version: '1.2.3', agents_online: 1, agents_total: 2 }),
+      'GET /api/v1/targets': () => json({ targets: [target({ managed: true })] }),
+    });
+    renderApp('/login?next=%2Ftargets');
+    await signIn();
+    expect(await screen.findByText('/etc/hortix/hortix.yml')).toBeInTheDocument();
+    expect(screen.getByText(/Managed by config/)).toHaveTextContent('Managed by config · /etc/hortix/hortix.yml');
   });
 
   it('goes to the overview without next, and ignores a next that leaves the site', async () => {

@@ -42,7 +42,8 @@ export function requestsTo(fn: ReturnType<typeof mockApi>, key: string): Request
     .filter((req) => `${req.method} ${new URL(req.url).pathname}` === key);
 }
 
-/** The routes every signed-in page needs: setup done, a session and the status. */
+/** The routes every signed-in page needs: setup done, a session (with the
+ *  hub's config file path when given) and the status. */
 export function signedIn(
   role: 'admin' | 'viewer',
   username = role === 'admin' ? 'alice' : 'victor',

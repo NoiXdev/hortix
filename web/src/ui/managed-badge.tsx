@@ -4,7 +4,7 @@ import { Badge } from './badge.tsx';
 
 /**
  * ManagedBadge marks an item the config file owns: "Managed by config ·
- * <path>" (path in mono, from GET /status). With `removed` (the file no
+ * <path>" (path in mono, from GET /session). With `removed` (the file no
  * longer lists it but it is still in use) it reads "Removed from config,
  * still in use". Targets, policies and credentials share it.
  */
