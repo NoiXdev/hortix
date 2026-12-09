@@ -59,7 +59,7 @@ func (f *fixture) report(agent uuid.UUID, zone string, jobs ...*agentpb.Inventor
 // minute later.
 func (f *fixture) finished(agent uuid.UUID, job string, st agentpb.Status, started time.Time, size int64, outcomes ...*agentpb.TargetOutcome) {
 	f.t.Helper()
-	if err := f.runs.RunResult(context.Background(), agent, &agentpb.RunResult{
+	if _, err := f.runs.RunResult(context.Background(), agent, &agentpb.RunResult{
 		RunId: uuid.NewString(), Job: job, Trigger: agentpb.Trigger_TRIGGER_SCHEDULE, Status: st,
 		StartedAt: timestamppb.New(started), FinishedAt: timestamppb.New(started.Add(time.Minute)),
 		SizeBytes: size, Targets: outcomes,

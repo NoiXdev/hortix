@@ -36,9 +36,22 @@ func (s *Service) RunStarted(ctx context.Context, agentID uuid.UUID, m *agentpb.
 	return nil
 }
 
+// Ingested is what RunResult did with a result. New is true only when the
+// call stored the run's final status for the first time; then Run is the
+// stored run, Previous the job's newest final run that started before it
+// (nil for none) and Error the error the agent reported. Otherwise every
+// other field is zero.
+type Ingested struct {
+	New      bool
+	Run      Run
+	Previous *Run
+	Error    string
+}
+
 // RunResult stores a finished run: it inserts the run, or completes the
-// agent's running run. Every other delivery returns nil without storing
-// anything, so the hub still acknowledges it and the agent stops resending:
+// agent's running run, and reports it as New. Every other delivery returns
+// a zero Ingested and a nil error without storing anything, so the hub
+// still acknowledges it and the agent stops resending:
 //
 //   - the run is already final (a duplicate delivery from the outbox);
 //   - the run id belongs to another agent (logged: only a forged id can
@@ -47,14 +60,14 @@ func (s *Service) RunStarted(ctx context.Context, agentID uuid.UUID, m *agentpb.
 //
 // An unspecified status is stored as failed and an unspecified trigger as
 // schedule, both with a warning.
-func (s *Service) RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RunResult) error {
+func (s *Service) RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RunResult) (Ingested, error) {
 	id, ok := s.runID(ctx, agentID, m.GetRunId())
 	if !ok {
-		return nil
+		return Ingested{}, nil
 	}
 	raw, err := proto.Marshal(m)
 	if err != nil {
-		return fmt.Errorf("marshal run result %s: %w", id, err)
+		return Ingested{}, fmt.Errorf("marshal run result %s: %w", id, err)
 	}
 	now := s.now()
 	res, err := s.DB.ExecContext(ctx,
@@ -70,16 +83,40 @@ func (s *Service) RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.R
 		millis(m.GetStartedAt(), now), millis(m.GetFinishedAt(), now), m.GetArchiveName(), m.GetSizeBytes(), raw, now.UnixMilli(),
 		StatusRunning)
 	if err != nil {
-		return fmt.Errorf("upsert run result %s: %w", id, err)
+		return Ingested{}, fmt.Errorf("upsert run result %s: %w", id, err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("count stored run result %s: %w", id, err)
+		return Ingested{}, fmt.Errorf("count stored run result %s: %w", id, err)
 	}
 	if n == 0 {
-		return s.checkOwner(ctx, agentID, id)
+		return Ingested{}, s.checkOwner(ctx, agentID, id)
 	}
-	return nil
+	return s.ingested(ctx, id, m.GetError())
+}
+
+// ingested reads the run id that was just stored and the job's previous
+// final run.
+func (s *Service) ingested(ctx context.Context, id, errText string) (Ingested, error) {
+	run, err := scanRun(s.DB.QueryRowContext(ctx, selectRun+` FROM runs WHERE id = ?`, id))
+	if err != nil {
+		return Ingested{}, fmt.Errorf("read stored run %s: %w", id, err)
+	}
+	ing := Ingested{New: true, Run: run, Error: errText}
+	// "Before" mirrors List's order: started_at descending, then id.
+	prev, err := scanRun(s.DB.QueryRowContext(ctx, selectRun+` FROM runs
+		WHERE agent_id = ?1 AND job = ?2 AND status <> ?3 AND id <> ?4
+		  AND (started_at < ?5 OR (started_at = ?5 AND id > ?4))
+		ORDER BY started_at DESC, id LIMIT 1`,
+		run.AgentID.String(), run.Job, StatusRunning, id, run.StartedAt.UnixMilli()))
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return Ingested{}, fmt.Errorf("read previous run of %s: %w", id, err)
+	default:
+		ing.Previous = &prev
+	}
+	return ing, nil
 }
 
 // checkOwner warns when a result was not stored because its run belongs to

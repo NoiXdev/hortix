@@ -87,7 +87,7 @@ func (h *hubProc) serve(ctx context.Context) error {
 func (h *hubProc) grpcServer(publicAddr string) *grpc.Server {
 	stream := hubrpc.NewStreamHandler(hubrpc.StreamDeps{
 		Registry: h.reg,
-		Sink:     &hub.Sink{Inventories: h.inv, Policies: h.pusher, Runs: h.runs},
+		Sink:     &hub.Sink{Inventories: h.inv, Policies: h.pusher, Runs: h.runs, Alerts: h.notify},
 		Now:      h.d.Now,
 		Revoked:  h.enroll.Revoked,
 		Log:      h.log,

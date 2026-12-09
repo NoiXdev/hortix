@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/runs"
 )
 
 // recorder implements every part of the sink and records "<part>.<method>".
@@ -28,8 +29,8 @@ func (r recorder) Inventory(context.Context, uuid.UUID, *agentpb.Inventory) erro
 func (r recorder) RunStarted(context.Context, uuid.UUID, *agentpb.RunStarted) error {
 	return r.note("RunStarted")
 }
-func (r recorder) RunResult(context.Context, uuid.UUID, *agentpb.RunResult) error {
-	return r.note("RunResult")
+func (r recorder) RunResult(context.Context, uuid.UUID, *agentpb.RunResult) (runs.Ingested, error) {
+	return runs.Ingested{}, r.note("RunResult")
 }
 func (r recorder) PolicyAck(context.Context, uuid.UUID, string) error { return r.note("PolicyAck") }
 func (r recorder) OnConnect(context.Context, uuid.UUID) error         { return r.note("OnConnect") }
@@ -68,3 +69,68 @@ func TestSinkRoutes(t *testing.T) {
 		})
 	}
 }
+
+// fakeRuns reports each run id as new on its first result only, or fails
+// with err.
+type fakeRuns struct {
+	recorder
+	seen map[string]bool
+}
+
+func (f *fakeRuns) RunResult(_ context.Context, agentID uuid.UUID, m *agentpb.RunResult) (runs.Ingested, error) {
+	if f.err != nil {
+		return runs.Ingested{}, f.err
+	}
+	if f.seen[m.GetRunId()] {
+		return runs.Ingested{}, nil
+	}
+	f.seen[m.GetRunId()] = true
+	return runs.Ingested{New: true, Run: runs.Run{ID: uuid.MustParse(m.GetRunId()), AgentID: agentID, Job: m.GetJob()}}, nil
+}
+
+// fakeAlerts records the runs it was told about.
+type fakeAlerts struct{ got []runs.Ingested }
+
+func (f *fakeAlerts) RunFinished(_ context.Context, ing runs.Ingested) { f.got = append(f.got, ing) }
+
+func TestSinkCallsAlertsOnce(t *testing.T) {
+	ctx, agent := context.Background(), uuid.New()
+	first, second := uuid.NewString(), uuid.NewString()
+	t.Run("only a newly stored result", func(t *testing.T) {
+		alerts := &fakeAlerts{}
+		s := &Sink{Runs: &fakeRuns{seen: map[string]bool{}}, Alerts: alerts}
+		for _, id := range []string{first, first, second, first} {
+			if err := s.RunResult(ctx, agent, &agentpb.RunResult{RunId: id, Job: "blog"}); err != nil {
+				t.Fatalf("RunResult(%s) = %v", id, err)
+			}
+		}
+		var got []string
+		for _, ing := range alerts.got {
+			got = append(got, ing.Run.ID.String())
+			if !ing.New || ing.Run.AgentID != agent || ing.Run.Job != "blog" {
+				t.Errorf("alerted %+v, want the new run of agent %s", ing, agent)
+			}
+		}
+		if want := []string{first, second}; !slices.Equal(got, want) {
+			t.Errorf("alerted runs %v, want %v", got, want)
+		}
+	})
+	t.Run("not when storing fails", func(t *testing.T) {
+		alerts := &fakeAlerts{}
+		s := &Sink{Runs: &fakeRuns{recorder: recorder{err: errBoom}}, Alerts: alerts}
+		if err := s.RunResult(ctx, agent, &agentpb.RunResult{RunId: first}); !errors.Is(err, errBoom) {
+			t.Fatalf("RunResult = %v, want %v", err, errBoom)
+		}
+		if len(alerts.got) != 0 {
+			t.Errorf("alerted %+v for a result that was not stored", alerts.got)
+		}
+	})
+	t.Run("without alerts", func(t *testing.T) {
+		s := &Sink{Runs: &fakeRuns{seen: map[string]bool{}}}
+		if err := s.RunResult(ctx, agent, &agentpb.RunResult{RunId: first}); err != nil {
+			t.Fatalf("RunResult = %v", err)
+		}
+	})
+}
+
+var errBoom = errors.New("boom")

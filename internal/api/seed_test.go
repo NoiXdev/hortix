@@ -70,7 +70,7 @@ func (f *fixture) seed() seeded {
 		f.t.Fatal(err)
 	}
 	run := uuid.New()
-	if err := f.runs.RunResult(ctx, agent, &agentpb.RunResult{
+	if _, err := f.runs.RunResult(ctx, agent, &agentpb.RunResult{
 		RunId: run.String(), Job: "shop", Trigger: agentpb.Trigger_TRIGGER_SCHEDULE, Status: agentpb.Status_STATUS_OK,
 		StartedAt: timestamppb.New(t0.Add(-time.Hour)), FinishedAt: timestamppb.New(t0.Add(-time.Hour + time.Minute)),
 		ArchiveName: "shop-20261208T090000Z.tar.zst.age", SizeBytes: 2048,

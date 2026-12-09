@@ -81,7 +81,7 @@ func started(id, job string, at time.Time) *agentpb.RunStarted {
 
 func mustResult(t *testing.T, svc *Service, agent uuid.UUID, r *agentpb.RunResult) {
 	t.Helper()
-	if err := svc.RunResult(context.Background(), agent, r); err != nil {
+	if _, err := svc.RunResult(context.Background(), agent, r); err != nil {
 		t.Fatal(err)
 	}
 }

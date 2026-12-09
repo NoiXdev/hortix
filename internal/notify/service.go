@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -47,7 +48,8 @@ type Sender interface {
 	Send(ctx context.Context, ch catalog.Channel, s Secrets, msg Message) error
 }
 
-// Service emits events into the outbox and sends test notifications.
+// Service emits events into the outbox, tracks the alert state of jobs and
+// sends test notifications. Use it by pointer.
 type Service struct {
 	DB      *sql.DB
 	Catalog Catalog
@@ -63,6 +65,10 @@ type Service struct {
 	PublicURL string
 	// Version goes into the webhook User-Agent.
 	Version string
+
+	// alertMu serializes JobOutcome: it reads a job's alert state, emits and
+	// writes the state back.
+	alertMu sync.Mutex
 }
 
 // SendError is a failed send. Msg and Summary are cut and free of the

@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/runs"
 )
 
 // inventorySink is the part of *Inventory the sink uses.
@@ -24,7 +25,7 @@ type policySink interface {
 // runSink is the part of *runs.Service the sink uses.
 type runSink interface {
 	RunStarted(ctx context.Context, agentID uuid.UUID, m *agentpb.RunStarted) error
-	RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RunResult) error
+	RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RunResult) (runs.Ingested, error)
 }
 
 // Sink is the hub's stream sink (hubrpc.Sink): it routes what agents report
@@ -33,6 +34,15 @@ type Sink struct {
 	Inventories inventorySink
 	Policies    policySink
 	Runs        runSink
+	// Alerts, when set, hears of every newly stored final run. It handles
+	// its own failures: they never reach the stream.
+	Alerts Alerts
+}
+
+// Alerts turns a newly stored final run into notifications
+// (*notify.Service).
+type Alerts interface {
+	RunFinished(ctx context.Context, ing runs.Ingested)
 }
 
 // Seen records a heartbeat.
@@ -50,9 +60,17 @@ func (s *Sink) RunStarted(ctx context.Context, agentID uuid.UUID, m *agentpb.Run
 	return s.Runs.RunStarted(ctx, agentID, m)
 }
 
-// RunResult stores a finished run.
+// RunResult stores a finished run and, once it is stored for the first
+// time, tells Alerts about it.
 func (s *Sink) RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RunResult) error {
-	return s.Runs.RunResult(ctx, agentID, m)
+	ing, err := s.Runs.RunResult(ctx, agentID, m)
+	if err != nil {
+		return err
+	}
+	if ing.New && s.Alerts != nil {
+		s.Alerts.RunFinished(ctx, ing)
+	}
+	return nil
 }
 
 // PolicyAck records the policy revision the agent applied.

@@ -32,7 +32,7 @@ func TestRunsPaging(t *testing.T) {
 	viewerC := f.viewerCookie()
 	add := func(id string, at time.Time, job string) string {
 		t.Helper()
-		if err := f.runs.RunResult(context.Background(), s.agent, &agentpb.RunResult{
+		if _, err := f.runs.RunResult(context.Background(), s.agent, &agentpb.RunResult{
 			RunId: id, Job: job, Status: agentpb.Status_STATUS_OK, Trigger: agentpb.Trigger_TRIGGER_MANUAL,
 			StartedAt: timestamppb.New(at), FinishedAt: timestamppb.New(at.Add(time.Second)),
 		}); err != nil {

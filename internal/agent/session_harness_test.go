@@ -69,7 +69,7 @@ func (s *runsSink) RunStarted(ctx context.Context, id uuid.UUID, m *agentpb.RunS
 }
 
 func (s *runsSink) RunResult(ctx context.Context, id uuid.UUID, m *agentpb.RunResult) error {
-	if err := s.runs.RunResult(ctx, id, m); err != nil {
+	if _, err := s.runs.RunResult(ctx, id, m); err != nil {
 		return err
 	}
 	s.events <- "result " + m.GetRunId()

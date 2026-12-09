@@ -19,13 +19,15 @@ import (
 // Status is the stored state of a run.
 type Status string
 
-// Run states. Every state but StatusRunning is final.
+// Run states. Every state but StatusRunning is final. StatusMissed is a
+// scheduled run that never started; the hub records it, never an agent.
 const (
 	StatusRunning     Status = "running"
 	StatusOK          Status = "ok"
 	StatusPartial     Status = "partial"
 	StatusFailed      Status = "failed"
 	StatusSkippedBusy Status = "skipped_busy"
+	StatusMissed      Status = "missed"
 )
 
 // Trigger is what started a run.

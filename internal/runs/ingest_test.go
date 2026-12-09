@@ -41,7 +41,7 @@ func TestRunResultIdempotent(t *testing.T) {
 			a := addAgent(t, db)
 			for i, r := range tc.deliveries {
 				// nil means the hub acknowledges the delivery.
-				if err := svc.RunResult(context.Background(), a, r); err != nil {
+				if _, err := svc.RunResult(context.Background(), a, r); err != nil {
 					t.Fatalf("delivery %d: RunResult = %v, want nil so it is acked", i+1, err)
 				}
 			}
@@ -220,5 +220,97 @@ func TestRunIngestAnomalies(t *testing.T) {
 				t.Errorf("no warning naming %q and the agent:\n%s", tc.wantWarn, logged)
 			}
 		})
+	}
+}
+
+func TestRunResultReportsNew(t *testing.T) {
+	ctx := context.Background()
+	svc, db, _ := newService(t)
+	a, other := addAgent(t, db), addAgent(t, db)
+	ids := map[string]string{}
+	id := func(name string) string {
+		if ids[name] == "" {
+			ids[name] = uuid.NewString()
+		}
+		return ids[name]
+	}
+	failed := result(id("failed"), "blog", agentpb.Status_STATUS_FAILED, t0.Add(2*time.Hour))
+	failed.Error = "dump: exit status 1"
+
+	// Each step delivers msg as agent (a unless other is set) and checks
+	// what RunResult reports; previous names the wanted Previous run, ""
+	// for none.
+	steps := []struct {
+		name     string
+		start    *agentpb.RunStarted
+		msg      *agentpb.RunResult
+		other    bool
+		wantNew  bool
+		previous string
+	}{
+		{name: "the job's first final run has no previous run",
+			msg: result(id("first"), "blog", agentpb.Status_STATUS_OK, t0), wantNew: true},
+		{name: "a duplicate is not new",
+			msg: result(id("first"), "blog", agentpb.Status_STATUS_OK, t0)},
+		{name: "another job's run is not a previous run",
+			msg: result(id("wiki"), "wiki", agentpb.Status_STATUS_OK, t0.Add(time.Hour)), wantNew: true},
+		{name: "a run that completes its running start is new",
+			start: started(id("failed"), "blog", t0.Add(2*time.Hour)), msg: failed, wantNew: true, previous: "first"},
+		{name: "the same result again is not new",
+			msg: failed},
+		{name: "a run reported late gets the newest final run that started before it",
+			msg: result(id("late"), "blog", agentpb.Status_STATUS_PARTIAL, t0.Add(time.Hour)), wantNew: true, previous: "first"},
+		{name: "a running run is never the previous run",
+			start: started(id("running"), "blog", t0.Add(3*time.Hour)),
+			msg:   result(id("next"), "blog", agentpb.Status_STATUS_OK, t0.Add(4*time.Hour)), wantNew: true, previous: "failed"},
+		{name: "another agent's result for a known run id is not new",
+			msg: result(id("next"), "blog", agentpb.Status_STATUS_FAILED, t0.Add(4*time.Hour)), other: true},
+		{name: "a run id that is not a UUID is not new",
+			msg: result("not-a-uuid", "blog", agentpb.Status_STATUS_FAILED, t0.Add(5*time.Hour))},
+	}
+	for _, st := range steps {
+		agent := a
+		if st.other {
+			agent = other
+		}
+		if st.start != nil {
+			mustStarted(t, svc, agent, st.start)
+		}
+		got, err := svc.RunResult(ctx, agent, st.msg)
+		if err != nil {
+			t.Fatalf("%s: RunResult = %v", st.name, err)
+		}
+		if got.New != st.wantNew {
+			t.Fatalf("%s: New = %v, want %v", st.name, got.New, st.wantNew)
+		}
+		if !st.wantNew {
+			if got.Run.ID != uuid.Nil || got.Previous != nil || got.Error != "" {
+				t.Errorf("%s: a result that is not new reports %+v", st.name, got)
+			}
+			continue
+		}
+		stored, _, err := svc.Get(ctx, uuid.MustParse(st.msg.GetRunId()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertRun(t, got.Run, stored)
+		if got.Run.AgentID != a || got.Run.Status == StatusRunning {
+			t.Errorf("%s: run = %+v, want a's final run", st.name, got.Run)
+		}
+		if got.Error != st.msg.GetError() {
+			t.Errorf("%s: Error = %q, want %q", st.name, got.Error, st.msg.GetError())
+		}
+		switch {
+		case st.previous == "" && got.Previous != nil:
+			t.Errorf("%s: Previous = %s, want none", st.name, got.Previous.ID)
+		case st.previous != "" && got.Previous == nil:
+			t.Errorf("%s: no Previous, want %s", st.name, st.previous)
+		case st.previous != "":
+			want, _, err := svc.Get(ctx, uuid.MustParse(id(st.previous)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertRun(t, *got.Previous, want)
+		}
 	}
 }
