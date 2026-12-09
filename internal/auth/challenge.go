@@ -18,11 +18,36 @@ const (
 	challengeTTL = 5 * time.Minute
 	// maxChallengeAttempts is how many wrong codes delete a challenge.
 	maxChallengeAttempts = 5
+
+	// The user's own budget of wrong codes, across challenges: a new
+	// challenge costs only a password check, so the per-challenge limit
+	// alone does not bound guessing. The lockAfterFailures-th wrong code in
+	// a row and each later one lock TOTP for lockBase, doubling per wrong
+	// code, at most lockMax; an accepted code, a reset and disabling clear
+	// it. That leaves about two dozen guesses a day once an attack runs.
+	lockAfterFailures = 5
+	lockBase          = time.Minute
+	lockMax           = time.Hour
 )
 
-// ErrInvalidChallenge means the login challenge is malformed, unknown,
-// expired, used up, or its user was disabled or lost TOTP meanwhile.
-var ErrInvalidChallenge = errors.New("invalid or expired challenge")
+var (
+	// ErrInvalidChallenge means the login challenge is malformed, unknown,
+	// expired, used up, or its user was disabled or lost TOTP meanwhile.
+	ErrInvalidChallenge = errors.New("invalid or expired challenge")
+	// ErrTOTPLocked means too many wrong codes were given in a row; codes
+	// are refused unchecked until the lock ends. Only a caller that passed
+	// the password step can see it.
+	ErrTOTPLocked = errors.New("too many wrong codes; try again later")
+)
+
+// lockFor is how long the failures-th wrong code in a row locks TOTP.
+func lockFor(failures int) time.Duration {
+	n := failures - lockAfterFailures
+	if n >= 6 { // 1 min << 6 is past the 1 h cap
+		return lockMax
+	}
+	return min(lockBase<<n, lockMax)
+}
 
 // newChallenge purges expired challenges and stores a new one for the user
 // id, as long as it is enabled and has TOTP. It returns the challenge: 32
@@ -56,8 +81,10 @@ func (s *Service) newChallenge(ctx context.Context, id uuid.UUID) (string, error
 // A challenge is single-use, expires after 5 minutes and is deleted after 5
 // wrong codes; then, and for any challenge that is not valid, it is
 // ErrInvalidChallenge. A wrong code, or one whose step was already used, is
-// ErrInvalidCode; then the result's User names the challenge's user (for the
-// audit log) and nothing else is set. The check of the code, the record of
+// ErrInvalidCode and counts against the user's budget across challenges;
+// while that budget locks TOTP every code is refused unchecked with
+// ErrTOTPLocked. On ErrInvalidCode and ErrTOTPLocked the result's User names
+// the challenge's user (for the audit log) and nothing else is set. The check of the code, the record of
 // its step and the new session share one transaction, so the same code
 // submitted twice at once signs in only once.
 func (s *Service) LoginTOTP(ctx context.Context, challenge, code string) (LoginResult, error) {
@@ -93,12 +120,14 @@ func (s *Service) answerChallenge(ctx context.Context, tx *sql.Tx, sum []byte, c
 		attempts int
 		sealed   []byte
 		lastStep int64
+		failures int
+		locked   sql.NullInt64
 	)
 	row := tx.QueryRowContext(ctx,
-		`SELECT c.expires_at, c.attempts, u.totp_secret_sealed, u.totp_last_step, `+userColumns+`
+		`SELECT c.expires_at, c.attempts, u.totp_secret_sealed, u.totp_last_step, u.totp_failures, u.totp_locked_until, `+userColumns+`
 		 FROM login_challenges c JOIN users u ON u.id = c.user_id WHERE c.id_sha256 = ?`, sum)
 	u, _, err := scanUser(scanFunc(func(dest ...any) error {
-		return row.Scan(append([]any{&expires, &attempts, &sealed, &lastStep}, dest...)...)
+		return row.Scan(append([]any{&expires, &attempts, &sealed, &lastStep, &failures, &locked}, dest...)...)
 	}))
 	if errors.Is(err, sql.ErrNoRows) {
 		return answer{refusal: ErrInvalidChallenge}, nil
@@ -114,6 +143,10 @@ func (s *Service) answerChallenge(ctx context.Context, tx *sql.Tx, sum []byte, c
 		return answer{refusal: ErrInvalidChallenge}, nil
 	}
 
+	if locked.Valid && now.UnixMilli() < locked.Int64 {
+		return answer{res: LoginResult{User: u}, refusal: ErrTOTPLocked}, nil
+	}
+
 	step, ok, err := s.matchCode(u.ID, sealed, code, now)
 	if err != nil {
 		return answer{}, err
@@ -121,7 +154,8 @@ func (s *Service) answerChallenge(ctx context.Context, tx *sql.Tx, sum []byte, c
 	if ok {
 		// Claim the step; a step at or below the last one used is a replay.
 		res, err := tx.ExecContext(ctx,
-			`UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_last_step < ?`, step, u.ID.String(), step)
+			`UPDATE users SET totp_last_step = ?, totp_failures = 0, totp_locked_until = NULL
+			 WHERE id = ? AND totp_last_step < ?`, step, u.ID.String(), step)
 		if err != nil {
 			return answer{}, fmt.Errorf("record totp step: %w", err)
 		}
@@ -132,6 +166,9 @@ func (s *Service) answerChallenge(ctx context.Context, tx *sql.Tx, sum []byte, c
 		ok = n == 1
 	}
 	if !ok {
+		if err := countFailure(ctx, tx, u.ID, failures+1, now); err != nil {
+			return answer{}, err
+		}
 		if attempts+1 >= maxChallengeAttempts {
 			err = deleteChallenge(ctx, tx, sum)
 		} else {
@@ -151,6 +188,20 @@ func (s *Service) answerChallenge(ctx context.Context, tx *sql.Tx, sum []byte, c
 		return answer{}, err
 	}
 	return answer{res: LoginResult{User: u, Token: token}}, nil
+}
+
+// countFailure records the user's failures-th wrong code in a row and, from
+// lockAfterFailures on, locks TOTP (see lockFor).
+func countFailure(ctx context.Context, tx *sql.Tx, id uuid.UUID, failures int, now time.Time) error {
+	var until any
+	if failures >= lockAfterFailures {
+		until = now.Add(lockFor(failures)).UnixMilli()
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET totp_failures = ?, totp_locked_until = ? WHERE id = ?`,
+		failures, until, id.String()); err != nil {
+		return fmt.Errorf("count totp failure: %w", err)
+	}
+	return nil
 }
 
 func deleteChallenge(ctx context.Context, tx *sql.Tx, sum []byte) error {

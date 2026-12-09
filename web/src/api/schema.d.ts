@@ -397,7 +397,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enable the pending TOTP secret with a code from it; ends every other session of the user */
+        /** Enable the pending TOTP secret with the password and a code from it; ends every other session of the user */
         post: operations["confirm-totp"];
         delete?: never;
         options?: never;
@@ -573,7 +573,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Disable a user's TOTP, config-managed users included, and end the user's sessions; for a lost authenticator */
+        /** Disable another user's TOTP, config-managed users included, and end the user's sessions; for a lost authenticator */
         delete: operations["reset-user-totp"];
         options?: never;
         head?: never;
@@ -1225,6 +1225,8 @@ export interface components {
             readonly $schema?: string;
             /** @description The current code of the pending secret */
             code: string;
+            /** @description The signed-in user's password */
+            password: string;
         };
         TotpDisableInputBody: {
             /**

@@ -3,7 +3,9 @@ package auth
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base32"
+	"encoding/base64"
 	"errors"
 	"strings"
 	"sync"
@@ -55,7 +57,7 @@ func totpUser(t *testing.T) (*Service, *testClock, User, string) {
 	if err != nil {
 		t.Fatalf("SetupTOTP: %v", err)
 	}
-	if err := s.ConfirmTOTP(ctx, u.ID, "", codeAt(t, key.Secret, clk.Now())); err != nil {
+	if err := s.ConfirmTOTP(ctx, u.ID, "", "alice-password", codeAt(t, key.Secret, clk.Now())); err != nil {
 		t.Fatalf("ConfirmTOTP: %v", err)
 	}
 	clk.Add(30 * time.Second)
@@ -172,8 +174,17 @@ func TestTOTPLoginOpensSession(t *testing.T) {
 	if n := countRows(t, s.DB, `SELECT count(*) FROM sessions`); n != 0 {
 		t.Fatalf("the password alone opened %d sessions", n)
 	}
-	if n := countRows(t, s.DB, `SELECT count(*) FROM login_challenges WHERE id_sha256 = ?`, []byte(ch)); n != 0 {
-		t.Error("the challenge is stored in plain text")
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(ch)
+	if err != nil || len(raw) != 32 {
+		t.Fatalf("challenge %q is not 32 bytes of base64url: %v", ch, err)
+	}
+	sum := sha256.Sum256(raw)
+	var stored []byte
+	if err := s.DB.QueryRow(`SELECT id_sha256 FROM login_challenges`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(stored, sum[:]) {
+		t.Error("the stored key is not sha256 of the challenge bytes")
 	}
 	r, err := s.LoginTOTP(ctx, ch, codeAt(t, secret, clk.Now()))
 	if err != nil {

@@ -64,7 +64,7 @@ func TestResetTOTPCommand(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := s.ConfirmTOTP(ctx, u.ID, "", code); err != nil {
+		if err := s.ConfirmTOTP(ctx, u.ID, "", "bob-password-1", code); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Login(ctx, "bob", "bob-password-1"); err != nil {

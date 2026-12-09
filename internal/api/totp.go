@@ -36,7 +36,8 @@ type totpSetupOutput struct {
 type totpConfirmInput struct {
 	Session string `cookie:"hortix_session"`
 	Body    struct {
-		Code string `json:"code" maxLength:"16" doc:"The current code of the pending secret"`
+		Password string `json:"password" maxLength:"1024" doc:"The signed-in user's password"`
+		Code     string `json:"code" maxLength:"16" doc:"The current code of the pending secret"`
 	}
 }
 
@@ -65,7 +66,7 @@ func (s *server) totpRoutes() {
 	}, s.setupTOTP)
 	route(s, viewer, huma.Operation{
 		OperationID: "confirm-totp", Method: http.MethodPost, Path: "/session/totp/confirm", DefaultStatus: http.StatusNoContent,
-		Summary: "Enable the pending TOTP secret with a code from it; ends every other session of the user",
+		Summary: "Enable the pending TOTP secret with the password and a code from it; ends every other session of the user",
 	}, s.confirmTOTP)
 	route(s, viewer, huma.Operation{
 		OperationID: "disable-totp", Method: http.MethodDelete, Path: "/session/totp", DefaultStatus: http.StatusNoContent,
@@ -79,6 +80,9 @@ func (s *server) loginTOTPOp(ctx context.Context, in *totpLoginInput) (*sessionO
 	case errors.Is(err, auth.ErrInvalidCode):
 		s.audit(ctx, "anonymous", "session.login_failed", res.User.Username, loginFailure{Reason: "invalid code"})
 		return nil, huma.Error401Unauthorized("invalid code")
+	case errors.Is(err, auth.ErrTOTPLocked):
+		s.audit(ctx, "anonymous", "session.login_failed", res.User.Username, loginFailure{Reason: "locked"})
+		return nil, huma.Error429TooManyRequests(auth.ErrTOTPLocked.Error())
 	case errors.Is(err, auth.ErrInvalidChallenge):
 		return nil, huma.Error401Unauthorized(auth.ErrInvalidChallenge.Error())
 	case err != nil:
@@ -104,7 +108,13 @@ func (s *server) setupTOTP(ctx context.Context, _ *struct{}) (*totpSetupOutput, 
 
 func (s *server) confirmTOTP(ctx context.Context, in *totpConfirmInput) (*struct{}, error) {
 	u, _ := auth.UserFrom(ctx)
-	if err := s.d.Auth.ConfirmTOTP(ctx, u.ID, in.Session, in.Body.Code); err != nil {
+	release, err := s.acquireHashSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	err = s.d.Auth.ConfirmTOTP(ctx, u.ID, in.Session, in.Body.Password, in.Body.Code)
+	release()
+	if err != nil {
 		return nil, s.totpErr(err)
 	}
 	s.audit(ctx, u.Username, "session.totp_enable", u.Username, nil)

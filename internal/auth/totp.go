@@ -41,6 +41,10 @@ var (
 	errNoBox = errors.New("no secret box to seal TOTP secrets")
 )
 
+// clearTOTP is the SET clause that removes a user's TOTP with its replay
+// and failure state.
+const clearTOTP = `totp_secret_sealed = NULL, totp_enabled_at = NULL, totp_last_step = 0, totp_failures = 0, totp_locked_until = NULL`
+
 // TOTPKey is a freshly set-up TOTP secret, shown once to the user.
 type TOTPKey struct {
 	// Secret is the base32 secret.
@@ -110,7 +114,7 @@ func (s *Service) SetupTOTP(ctx context.Context, id uuid.UUID) (TOTPKey, error) 
 			return fmt.Errorf("seal secret: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE users SET totp_secret_sealed = ?, totp_last_step = 0 WHERE id = ?`, sealed, id.String()); err != nil {
+			`UPDATE users SET totp_secret_sealed = ?, totp_last_step = 0, totp_failures = 0, totp_locked_until = NULL WHERE id = ?`, sealed, id.String()); err != nil {
 			return fmt.Errorf("store secret: %w", err)
 		}
 		key = TOTPKey{Secret: k.Secret(), URL: k.URL()}
@@ -122,37 +126,68 @@ func (s *Service) SetupTOTP(ctx context.Context, id uuid.UUID) (TOTPKey, error) 
 	return key, nil
 }
 
-// ConfirmTOTP enables the pending secret of the user id once code is valid
-// for it, and ends every session of the user except the one of keepToken.
-// ErrNoTOTPSetup without a pending secret, ErrTOTPEnabled when it is already
-// enabled, ErrInvalidCode for a wrong code.
-func (s *Service) ConfirmTOTP(ctx context.Context, id uuid.UUID, keepToken, code string) error {
-	err := s.tx(ctx, func(tx *sql.Tx) error {
-		st, err := readTOTP(ctx, tx, id)
-		switch {
-		case err != nil:
-			return err
-		case st.user.TOTPEnabled:
-			return ErrTOTPEnabled
-		case st.sealed == nil:
-			return ErrNoTOTPSetup
-		}
-		now := s.Now()
-		step, ok, err := s.matchCode(id, st.sealed, code, now)
+// ConfirmTOTP enables the pending secret of the user id once pw is the
+// user's password and code is valid for the secret, and ends every session of
+// the user except the one of keepToken. The password keeps a stolen session
+// from enabling TOTP and so locking the owner out. ErrNoTOTPSetup without a
+// pending secret, ErrTOTPEnabled when it is already enabled,
+// ErrWrongPassword for a wrong password (also when it changed concurrently),
+// ErrInvalidCode for a wrong code. It runs one argon2 verification.
+func (s *Service) ConfirmTOTP(ctx context.Context, id uuid.UUID, keepToken, pw, code string) error {
+	st, err := readTOTP(ctx, s.DB, id)
+	if err == nil {
+		err = st.pendingErr()
+	}
+	if err != nil {
+		return fmt.Errorf("confirm totp: %w", err)
+	}
+	ok, err := s.checkPassword(st.hash, pw)
+	if err != nil {
+		return fmt.Errorf("confirm totp: %w", err)
+	}
+	if !ok {
+		return fmt.Errorf("confirm totp: %w", ErrWrongPassword)
+	}
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		cur, err := readTOTP(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		if !ok || step <= st.lastStep {
+		if err := cur.pendingErr(); err != nil {
+			return err
+		}
+		if cur.hash != st.hash {
+			return ErrWrongPassword
+		}
+		now := s.Now()
+		step, ok, err := s.matchCode(id, cur.sealed, code, now)
+		if err != nil {
+			return err
+		}
+		if !ok || step <= cur.lastStep {
 			return ErrInvalidCode
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE users SET totp_enabled_at = ?, totp_last_step = ? WHERE id = ?`, now.UnixMilli(), step, id.String()); err != nil {
+			`UPDATE users SET totp_enabled_at = ?, totp_last_step = ?, totp_failures = 0, totp_locked_until = NULL WHERE id = ?`,
+			now.UnixMilli(), step, id.String()); err != nil {
 			return fmt.Errorf("enable: %w", err)
 		}
 		return endSessions(ctx, tx, id, keepToken)
 	})
 	if err != nil {
 		return fmt.Errorf("confirm totp: %w", err)
+	}
+	return nil
+}
+
+// pendingErr is ErrTOTPEnabled while TOTP is enabled and ErrNoTOTPSetup
+// without a pending secret; nil when there is one to confirm.
+func (st totpState) pendingErr() error {
+	switch {
+	case st.user.TOTPEnabled:
+		return ErrTOTPEnabled
+	case st.sealed == nil:
+		return ErrNoTOTPSetup
 	}
 	return nil
 }
@@ -179,8 +214,7 @@ func (s *Service) DisableTOTP(ctx context.Context, id uuid.UUID, keepToken, pw s
 	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx,
-			`UPDATE users SET totp_secret_sealed = NULL, totp_enabled_at = NULL, totp_last_step = 0
-			 WHERE id = ? AND password_hash = ?`, id.String(), st.hash)
+			`UPDATE users SET `+clearTOTP+` WHERE id = ? AND password_hash = ?`, id.String(), st.hash)
 		if err != nil {
 			return fmt.Errorf("clear secret: %w", err)
 		}
@@ -215,7 +249,7 @@ func (s *Service) ResetTOTP(ctx context.Context, id uuid.UUID) (User, error) {
 			return nil
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE users SET totp_secret_sealed = NULL, totp_enabled_at = NULL, totp_last_step = 0 WHERE id = ?`,
+			`UPDATE users SET `+clearTOTP+` WHERE id = ?`,
 			id.String()); err != nil {
 			return fmt.Errorf("clear secret: %w", err)
 		}

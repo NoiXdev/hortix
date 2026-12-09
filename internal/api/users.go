@@ -85,7 +85,7 @@ func (s *server) userRoutes() {
 	}, s.deleteUser)
 	route(s, admin, huma.Operation{
 		OperationID: "reset-user-totp", Method: http.MethodDelete, Path: "/users/{id}/totp", DefaultStatus: http.StatusNoContent,
-		Summary: "Disable a user's TOTP, config-managed users included, and end the user's sessions; for a lost authenticator",
+		Summary: "Disable another user's TOTP, config-managed users included, and end the user's sessions; for a lost authenticator",
 	}, s.resetUserTOTP)
 }
 
@@ -161,6 +161,10 @@ func (s *server) resetUserTOTP(ctx context.Context, in *userIDInput) (*struct{},
 	id, err := uuid.Parse(in.ID)
 	if err != nil {
 		return nil, huma.Error404NotFound("user not found")
+	}
+	// The own TOTP goes off only with the password (DELETE /session/totp).
+	if me, _ := auth.UserFrom(ctx); me.ID == id {
+		return nil, huma.Error409Conflict("use DELETE /api/v1/session/totp to disable your own TOTP")
 	}
 	u, err := s.d.Auth.ResetTOTP(ctx, id)
 	if err != nil {

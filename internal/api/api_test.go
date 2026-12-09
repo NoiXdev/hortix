@@ -228,7 +228,7 @@ func TestAuditWritten(t *testing.T) {
 		"session.totp_enable": func(t *testing.T) any {
 			totpSecret = f.setupTOTP(adminC).Secret
 			totpCodeUsed = totpCode(t, totpSecret, f.clk.Now())
-			return map[string]any{"code": totpCodeUsed}
+			return map[string]any{"password": adminPW, "code": totpCodeUsed}
 		},
 	}
 	var token string

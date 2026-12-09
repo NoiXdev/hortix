@@ -205,6 +205,8 @@ func TestPasswordHashConcurrencyCap(t *testing.T) {
 			body: map[string]string{"current": adminPW, "new": "admin-password-2"}}},
 		{"disable TOTP", request{method: http.MethodDelete, path: "/api/v1/session/totp", cookie: adminC,
 			body: map[string]string{"password": adminPW}}},
+		{"confirm TOTP", request{method: http.MethodPost, path: "/api/v1/session/totp/confirm", cookie: adminC,
+			body: map[string]string{"password": adminPW, "code": "123456"}}},
 	}
 	for _, b := range blocked {
 		t.Run(b.name, func(t *testing.T) {

@@ -68,10 +68,10 @@ func (f *fixture) setupTOTP(c *http.Cookie) totpKeyResp {
 	return decode[totpKeyResp](f.t, w)
 }
 
-// confirmTOTP confirms the pending setup with code.
-func (f *fixture) confirmTOTP(c *http.Cookie, code string) *httptest.ResponseRecorder {
+// confirmTOTP confirms the pending setup with the password and code.
+func (f *fixture) confirmTOTP(c *http.Cookie, pw, code string) *httptest.ResponseRecorder {
 	f.t.Helper()
-	return f.do(request{method: http.MethodPost, path: "/api/v1/session/totp/confirm", body: map[string]string{"code": code}, cookie: c})
+	return f.do(request{method: http.MethodPost, path: "/api/v1/session/totp/confirm", body: map[string]string{"password": pw, "code": code}, cookie: c})
 }
 
 // enableTOTP signs the user in, enables TOTP and advances the clock past
@@ -80,7 +80,7 @@ func (f *fixture) enableTOTP(username, pw string) (*http.Cookie, string) {
 	f.t.Helper()
 	c := f.login(username, pw)
 	key := f.setupTOTP(c)
-	if w := f.confirmTOTP(c, totpCode(f.t, key.Secret, f.clk.Now())); w.Code != http.StatusNoContent {
+	if w := f.confirmTOTP(c, pw, totpCode(f.t, key.Secret, f.clk.Now())); w.Code != http.StatusNoContent {
 		f.t.Fatalf("confirm TOTP: %d %s", w.Code, w.Body)
 	}
 	f.clk.Add(30 * time.Second)
@@ -230,7 +230,7 @@ func TestTOTPSetupConfirmDisable(t *testing.T) {
 		return f.do(request{method: http.MethodDelete, path: "/api/v1/session/totp", body: map[string]string{"password": password}, cookie: c})
 	}
 
-	wantProblem(t, f.confirmTOTP(c, "123456"), http.StatusConflict, "no TOTP setup in progress")
+	wantProblem(t, f.confirmTOTP(c, pw, "123456"), http.StatusConflict, "no TOTP setup in progress")
 	wantProblem(t, disable(c, pw), http.StatusConflict, "TOTP is not enabled")
 
 	first := f.setupTOTP(c)
@@ -255,16 +255,22 @@ func TestTOTPSetupConfirmDisable(t *testing.T) {
 	}
 
 	t.Run("the replaced secret no longer confirms", func(t *testing.T) {
-		wantProblem(t, f.confirmTOTP(c, totpCode(t, first.Secret, f.clk.Now())), http.StatusUnprocessableEntity, "invalid code")
+		wantProblem(t, f.confirmTOTP(c, pw, totpCode(t, first.Secret, f.clk.Now())), http.StatusUnprocessableEntity, "invalid code")
 	})
 	t.Run("a wrong code", func(t *testing.T) {
-		wantProblem(t, f.confirmTOTP(c, badCode(t, second.Secret, f.clk.Now())), http.StatusUnprocessableEntity, "invalid code")
+		wantProblem(t, f.confirmTOTP(c, pw, badCode(t, second.Secret, f.clk.Now())), http.StatusUnprocessableEntity, "invalid code")
 	})
 	if f.sessionStatus(other) != http.StatusOK {
 		t.Fatal("a refused confirmation ended the other session")
 	}
+	t.Run("a wrong password", func(t *testing.T) {
+		wantProblem(t, f.confirmTOTP(c, "wrong-password-1", totpCode(t, second.Secret, f.clk.Now())), http.StatusForbidden, "current password is wrong")
+		if enabled() {
+			t.Error("a wrong password enabled TOTP")
+		}
+	})
 	t.Run("confirm", func(t *testing.T) {
-		if w := f.confirmTOTP(c, totpCode(t, second.Secret, f.clk.Now())); w.Code != http.StatusNoContent {
+		if w := f.confirmTOTP(c, pw, totpCode(t, second.Secret, f.clk.Now())); w.Code != http.StatusNoContent {
 			t.Fatalf("confirm: %d %s", w.Code, w.Body)
 		}
 		if !enabled() {
@@ -279,7 +285,7 @@ func TestTOTPSetupConfirmDisable(t *testing.T) {
 	})
 	t.Run("setup while enabled is refused", func(t *testing.T) {
 		wantProblem(t, f.do(request{method: http.MethodPost, path: "/api/v1/session/totp/setup", cookie: c}), http.StatusConflict, "TOTP is already enabled; disable it first")
-		wantProblem(t, f.confirmTOTP(c, totpCode(t, second.Secret, f.clk.Now())), http.StatusConflict, "TOTP is already enabled; disable it first")
+		wantProblem(t, f.confirmTOTP(c, pw, totpCode(t, second.Secret, f.clk.Now())), http.StatusConflict, "TOTP is already enabled; disable it first")
 	})
 	t.Run("disable needs the password", func(t *testing.T) {
 		wantProblem(t, disable(c, "wrong-password-1"), http.StatusForbidden, "current password is wrong")
@@ -349,6 +355,7 @@ func TestAdminResetTOTP(t *testing.T) {
 	}{
 		{"unknown user", "/api/v1/users/" + anyUserID + "/totp", http.StatusNotFound, "user not found"},
 		{"malformed id", "/api/v1/users/nope/totp", http.StatusNotFound, "user not found"},
+		{"own TOTP", "/api/v1/users/" + f.userID("admin") + "/totp", http.StatusConflict, "use DELETE /api/v1/session/totp to disable your own TOTP"},
 		{"reset", bob, http.StatusNoContent, ""},
 		{"reset again is a no-op", bob, http.StatusNoContent, ""},
 	}
