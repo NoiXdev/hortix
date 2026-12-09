@@ -9,6 +9,12 @@ import (
 	"github.com/noixdev/hortix/internal/agentpb"
 )
 
+// uploadScanRuns bounds how many of a job's newest ok or partial runs
+// LatestUploadSizes reads. The overview polls it, so the cost must not grow
+// with the run history: a job that does not upload to every target would
+// otherwise have all its runs read and decoded on every call.
+const uploadScanRuns = 50
+
 // LatestUploadSizes returns, for each of targetIDs, the sum over jobs of the
 // size_bytes of each job's newest run whose outcome for that target has
 // uploaded=true: the size of the latest backups the target holds for those
@@ -16,8 +22,10 @@ import (
 //
 // Only runs with status ok or partial can have uploaded (the agent marks a
 // run failed when no upload succeeded). A job's runs are read newest first
-// through the runs_agent_job_started index, and only until every target has
-// its upload.
+// through the runs_agent_job_started index, until every target has its
+// upload, and at most uploadScanRuns of them: a target the job last uploaded
+// to before that window (one its policy no longer sends to, or that failed
+// that many runs in a row) counts 0 for the job.
 func (s *Service) LatestUploadSizes(ctx context.Context, jobs []JobKey, targetIDs []string) (map[string]int64, error) {
 	out := make(map[string]int64, len(targetIDs))
 	for _, id := range targetIDs {
@@ -39,7 +47,7 @@ func (s *Service) LatestUploadSizes(ctx context.Context, jobs []JobKey, targetID
 func (s *Service) addLatestUploads(ctx context.Context, job JobKey, sums map[string]int64) error {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, size_bytes, result_pb FROM runs
 		WHERE agent_id = ? AND job = ? AND status IN ('ok', 'partial') AND result_pb IS NOT NULL
-		ORDER BY started_at DESC, id`, job.AgentID.String(), job.Job)
+		ORDER BY started_at DESC, id LIMIT ?`, job.AgentID.String(), job.Job, uploadScanRuns)
 	if err != nil {
 		return fmt.Errorf("list uploads of %s/%s: %w", job.AgentID, job.Job, err)
 	}

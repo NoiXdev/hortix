@@ -1187,7 +1187,7 @@ export interface components {
             id: string;
             /**
              * Format: int64
-             * @description The size of the latest backups on the target: per present job of a non-revoked agent, the size of its newest run that uploaded to the target, summed
+             * @description The size of the latest backups on the target: per present job of a non-revoked agent, the size of its newest run that uploaded to the target, summed. Only the newest 50 ok or partial runs of each job are considered
              */
             latest_size_bytes: number;
             /** @description The config file owns the target; it is read-only here */

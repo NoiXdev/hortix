@@ -19,7 +19,7 @@ type targetView struct {
 	Managed       bool     `json:"managed" doc:"The config file owns the target; it is read-only here"`
 	ConfigRemoved bool     `json:"config_removed" doc:"The config file no longer lists the target, but a policy still uses it"`
 	UsedBy        []string `json:"used_by" doc:"Names of the policies that use the target"`
-	LatestSize    int64    `json:"latest_size_bytes" doc:"The size of the latest backups on the target: per present job of a non-revoked agent, the size of its newest run that uploaded to the target, summed"`
+	LatestSize    int64    `json:"latest_size_bytes" doc:"The size of the latest backups on the target: per present job of a non-revoked agent, the size of its newest run that uploaded to the target, summed. Only the newest 50 ok or partial runs of each job are considered"`
 }
 
 type s3View struct {
