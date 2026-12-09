@@ -19,6 +19,7 @@ type statusOutput struct {
 		Version      string `json:"version"`
 		AgentsOnline int    `json:"agents_online"`
 		AgentsTotal  int    `json:"agents_total" doc:"Enrolled agents that are not revoked"`
+		ConfigPath   string `json:"config_path" doc:"The hub's config file; empty when it runs without one"`
 	}
 }
 
@@ -92,6 +93,7 @@ func (s *server) status(ctx context.Context, _ *struct{}) (*statusOutput, error)
 	}
 	out := &statusOutput{}
 	out.Body.Version = s.d.Version
+	out.Body.ConfigPath = s.d.ConfigPath
 	for _, a := range agents {
 		if a.RevokedAt != nil {
 			continue

@@ -70,6 +70,8 @@ type option func(*Deps)
 
 func withHubURL(u string) option { return func(d *Deps) { d.HubURL = u } }
 
+func withConfigPath(p string) option { return func(d *Deps) { d.ConfigPath = p } }
+
 func withPublicURL(u string) option { return func(d *Deps) { d.PublicURL = u } }
 
 // newFixture builds the API over a fresh hub database with real services and

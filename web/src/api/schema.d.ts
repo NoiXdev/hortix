@@ -1129,6 +1129,8 @@ export interface components {
              * @description Enrolled agents that are not revoked
              */
             agents_total: number;
+            /** @description The hub's config file; empty when it runs without one */
+            config_path: string;
             version: string;
         };
         StepView: {

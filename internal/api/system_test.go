@@ -111,6 +111,28 @@ func TestStatus(t *testing.T) {
 	}
 }
 
+func TestStatusConfigPath(t *testing.T) {
+	tests := []struct {
+		name string
+		opts []option
+		want string
+	}{
+		{"with a config file", []option{withConfigPath("/etc/hortix/hortix.yml")}, "/etc/hortix/hortix.yml"},
+		{"without a config file", nil, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t, tt.opts...)
+			got := decode[struct {
+				ConfigPath *string `json:"config_path"`
+			}](t, f.do(request{method: http.MethodGet, path: "/api/v1/status"}))
+			if got.ConfigPath == nil || *got.ConfigPath != tt.want {
+				t.Errorf("config_path = %v, want %q", got.ConfigPath, tt.want)
+			}
+		})
+	}
+}
+
 func TestRecipients(t *testing.T) {
 	f := newFixture(t)
 	viewerC := f.viewerCookie()

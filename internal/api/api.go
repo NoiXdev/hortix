@@ -71,9 +71,12 @@ type Deps struct {
 	PublicURL string
 	// HubURL is the hub's public gRPC address that enrollment commands use;
 	// "" when not configured.
-	HubURL  string
-	Version string
-	Now     func() time.Time
+	HubURL string
+	// ConfigPath is the hub's config file, "" when it runs without one; the
+	// UI names it on config-managed items.
+	ConfigPath string
+	Version    string
+	Now        func() time.Time
 	// Log receives internal errors; nil discards.
 	Log *slog.Logger
 }
