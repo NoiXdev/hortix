@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -66,7 +69,9 @@ type policyStore interface {
 // the Outbox only when the hub acknowledges it; every new session sends what
 // is still buffered. RunStarted and inventory updates are best effort: they
 // are dropped while the agent is not connected, and every new session starts
-// with the current inventory. An inventory carries the zone schedules are
+// with the current inventory and the RunStarted of every run still in
+// flight (started, its result not yet delivered), so a run that started
+// while the hub was unreachable is not taken for a missed one. An inventory carries the zone schedules are
 // evaluated in (the Scheduler's rule: the policy's zone, else Timezone); a
 // pushed policy that changes it is reported with the next discovery.
 type Session struct {
@@ -83,6 +88,9 @@ type Session struct {
 	send func(*agentpb.AgentMessage) error
 	// gen counts sessions, so a failed send clears only its own session.
 	gen uint64
+	// running holds the start of every run in flight, by run id: OnStart
+	// adds it, deliver removes it.
+	running map[string]*agentpb.RunStarted
 
 	// invMu serialises inventory reports, so they reach the hub in the order
 	// they were built; it is held across the (bounded) send.
@@ -95,8 +103,10 @@ type Session struct {
 }
 
 // OnConnect starts a session: it sends the current inventory (once there
-// has been a discovery), then every buffered result, oldest first, without
-// waiting for acks in between.
+// has been a discovery), then the start of every run in flight, oldest
+// first, then every buffered result, oldest first, without waiting for acks
+// in between. A start sent again, or after its result, changes nothing on
+// the hub.
 func (s *Session) OnConnect(send func(*agentpb.AgentMessage) error) error {
 	s.invMu.Lock()
 	s.mu.Lock()
@@ -111,6 +121,12 @@ func (s *Session) OnConnect(send func(*agentpb.AgentMessage) error) error {
 	s.invMu.Unlock()
 	if err != nil {
 		return fmt.Errorf("send inventory: %w", err)
+	}
+
+	for _, m := range s.inFlight() {
+		if err := send(startedMessage(m)); err != nil {
+			return fmt.Errorf("send start of run in flight %s: %w", m.GetRunId(), err)
+		}
 	}
 
 	pending, err := s.Outbox.Pending()
@@ -201,15 +217,38 @@ func (s *Session) reportLocked(inv *agentpb.Inventory) error {
 	return nil
 }
 
-// OnStart is the Executor's OnStart: it tells the hub a run started, if the
-// agent is connected. It is not buffered.
+// OnStart is the Executor's OnStart: it notes the run as in flight and
+// tells the hub it started, if the agent is connected. It is not buffered:
+// every new session sends the starts of the runs still in flight.
 func (s *Session) OnStart(runID, job string, trigger agentpb.Trigger, startedAt time.Time) {
-	m := &agentpb.AgentMessage{Body: &agentpb.AgentMessage_RunStarted{RunStarted: &agentpb.RunStarted{
-		RunId: runID, Job: job, Trigger: trigger, StartedAt: timestamppb.New(startedAt),
-	}}}
-	if err := s.sendBounded(m); err != nil && !errors.Is(err, errNotConnected) {
+	m := &agentpb.RunStarted{RunId: runID, Job: job, Trigger: trigger, StartedAt: timestamppb.New(startedAt)}
+	s.mu.Lock()
+	if s.running == nil {
+		s.running = map[string]*agentpb.RunStarted{}
+	}
+	s.running[runID] = m
+	s.mu.Unlock()
+	if err := s.sendBounded(startedMessage(m)); err != nil && !errors.Is(err, errNotConnected) {
 		s.log().Warn("session: report run start", "run_id", runID, "job", job, "err", err)
 	}
+}
+
+// inFlight returns the starts of the runs in flight, oldest first.
+func (s *Session) inFlight() []*agentpb.RunStarted {
+	s.mu.Lock()
+	out := slices.Collect(maps.Values(s.running))
+	s.mu.Unlock()
+	slices.SortFunc(out, func(a, b *agentpb.RunStarted) int {
+		if c := a.GetStartedAt().AsTime().Compare(b.GetStartedAt().AsTime()); c != 0 {
+			return c
+		}
+		return strings.Compare(a.GetRunId(), b.GetRunId())
+	})
+	return out
+}
+
+func startedMessage(m *agentpb.RunStarted) *agentpb.AgentMessage {
+	return &agentpb.AgentMessage{Body: &agentpb.AgentMessage_RunStarted{RunStarted: m}}
 }
 
 // Exec is the Scheduler's Exec: it runs the job on the policy snapshot it is
@@ -218,10 +257,13 @@ func (s *Session) Exec(ctx context.Context, job discovery.Job, pol *agentpb.Poli
 	s.deliver(s.Executor.Run(ctx, job, pol, p, trigger))
 }
 
-// deliver buffers r and then, if connected, sends it. A result that cannot
-// be buffered is not sent: it could never be re-sent, and the hub's ack
-// would have nothing to remove.
+// deliver ends the run in flight, buffers r and then, if connected, sends
+// it. A result that cannot be buffered is not sent: it could never be
+// re-sent, and the hub's ack would have nothing to remove.
 func (s *Session) deliver(r *agentpb.RunResult) {
+	s.mu.Lock()
+	delete(s.running, r.GetRunId())
+	s.mu.Unlock()
 	if err := s.Outbox.Put(r); err != nil {
 		s.log().Error("session: buffer run result; the result is lost",
 			"run_id", r.GetRunId(), "job", r.GetJob(), "status", r.GetStatus().String(), "err", err)

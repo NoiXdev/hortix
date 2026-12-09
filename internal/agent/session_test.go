@@ -321,15 +321,55 @@ func TestSessionRunLifecycle(t *testing.T) {
 func TestSessionStartWhileDisconnectedDoesNotBlock(t *testing.T) {
 	e := newSessionEnv(t)
 	began := time.Now()
-	e.sess.OnStart(uuid.NewString(), "blog", agentpb.Trigger_TRIGGER_SCHEDULE, sessionT0)
+	runID := uuid.NewString()
+	e.sess.OnStart(runID, "blog", agentpb.Trigger_TRIGGER_SCHEDULE, sessionT0)
 	e.sess.OnDiscover(blogJobs("pg"), nil)
 	if d := time.Since(began); d > 100*time.Millisecond {
 		t.Errorf("OnStart and OnDiscover took %v without a connection", d)
 	}
-	// The dropped start is not sent later; the deferred inventory is.
+	// The deferred inventory and the start of the run, still in flight, are
+	// sent on connect.
 	e.start(t)
-	e.expect(t, "connect", "inventory")
+	e.expect(t, "connect", "inventory", "started "+runID)
 	e.expectQuiet(t)
+}
+
+// TestSessionResendsStartsOfRunsInFlight: a run that started while the
+// agent was not connected (or whose start the hub never stored) is reported
+// as started on every new session until its result is delivered, so the
+// hub's monitor does not take it for a missed run. A run that finished is
+// not reported as started again.
+func TestSessionResendsStartsOfRunsInFlight(t *testing.T) {
+	e := newSessionEnv(t)
+	e.discovered(blogJobs("pg"), nil)
+	inFlight := uuid.NewString()
+	e.sess.OnStart(inFlight, "blog", agentpb.Trigger_TRIGGER_SCHEDULE, sessionT0)
+	done := sessionResult(sessionT0.Add(time.Minute))
+	e.sess.Executor = runnerFunc(func(_ context.Context, j discovery.Job, _ *agentpb.PolicySpec, _ *agentpb.EffectivePolicy, tr agentpb.Trigger) *agentpb.RunResult {
+		e.sess.OnStart(done.GetRunId(), j.Name, tr, done.GetStartedAt().AsTime())
+		return done
+	})
+	pol := sessionPolicy("rev-1")
+	e.sess.Exec(context.Background(), blogJobs("pg")[0], pol.GetPolicies()[0], pol, agentpb.Trigger_TRIGGER_SCHEDULE)
+
+	e.start(t)
+	e.expect(t, "connect", "inventory", "started "+inFlight, "result "+done.GetRunId())
+	e.waitOutboxEmpty(t)
+	e.expectQuiet(t)
+	run, _, err := e.sink.runs.Get(context.Background(), uuid.MustParse(inFlight))
+	if err != nil || run.Status != "running" || run.Job != "blog" || !run.StartedAt.Equal(sessionT0) {
+		t.Errorf("hub stored the run in flight as %+v, %v; want blog running since %s", run, err, sessionT0)
+	}
+
+	// Once delivered, the run is no longer in flight.
+	finished := sessionResult(sessionT0)
+	finished.RunId = inFlight
+	e.sess.deliver(finished)
+	e.expect(t, "result "+inFlight)
+	e.waitOutboxEmpty(t)
+	if starts := e.sess.inFlight(); len(starts) != 0 {
+		t.Errorf("runs in flight after their results = %v, want none", starts)
+	}
 }
 
 func TestSessionInventoryUpdates(t *testing.T) {
