@@ -1,0 +1,123 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { json, mockApi, problem, signedIn } from './test/api.ts';
+import { renderApp } from './test/render.tsx';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const ALL = ['Overview', 'Agents', 'Targets', 'Policies', 'Credentials', 'Users', 'Audit', 'Encryption key', 'Account'];
+const ADMIN_ONLY = ['Users', 'Audit', 'Encryption key'];
+
+function navLabels(): string[] {
+  const nav = screen.getByRole('navigation', { name: 'Main' });
+  return within(nav)
+    .getAllByRole('link')
+    .map((a) => a.textContent ?? '');
+}
+
+describe('the app shell', () => {
+  it('shows an admin every page, in order', async () => {
+    mockApi(signedIn('admin'));
+    renderApp('/');
+    await screen.findByRole('heading', { name: 'Overview' });
+    expect(navLabels()).toEqual(ALL);
+  });
+
+  it('hides the admin-only pages from a viewer', async () => {
+    mockApi(signedIn('viewer'));
+    renderApp('/');
+    await screen.findByRole('heading', { name: 'Overview' });
+    expect(navLabels()).toEqual(ALL.filter((l) => !ADMIN_ONLY.includes(l)));
+  });
+
+  it('shows the user, the role and the hub version', async () => {
+    mockApi(signedIn('viewer', 'victor'));
+    renderApp('/');
+    expect(await screen.findByText('v1.2.3')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /victor/ }));
+    expect(screen.getByText('Viewer')).toBeInTheDocument();
+  });
+
+  it('logs out and returns to the login page', async () => {
+    const fetchMock = mockApi({ ...signedIn('admin'), 'DELETE /api/v1/session': () => new Response(null, { status: 204 }) });
+    const { router } = renderApp('/targets');
+    await userEvent.click(await screen.findByRole('button', { name: /alice/ }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    expect(fetchMock.mock.calls.some(([r]) => r instanceof Request && r.method === 'DELETE')).toBe(true);
+  });
+
+  it('switches the language and remembers it', async () => {
+    mockApi(signedIn('admin'));
+    renderApp('/');
+    await screen.findByRole('heading', { name: 'Overview' });
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'de');
+    expect(await screen.findByRole('heading', { name: 'Übersicht' })).toBeInTheDocument();
+    expect(localStorage.getItem('hortix.lang')).toBe('de');
+  });
+});
+
+describe('the route guard', () => {
+  it.each(['/users', '/audit', '/encryption'])('sends a viewer from %s to the overview', async (path) => {
+    mockApi(signedIn('viewer'));
+    const { router } = renderApp(path);
+    await screen.findByRole('heading', { name: 'Overview' });
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('lets an admin open an admin-only page', async () => {
+    mockApi(signedIn('admin'));
+    const { router } = renderApp('/encryption');
+    await screen.findByRole('heading', { name: 'Encryption key' });
+    expect(router.state.location.pathname).toBe('/encryption');
+  });
+
+  it.each(['/', '/agents', '/targets', '/policies', '/credentials', '/account'])('opens %s for a viewer', async (path) => {
+    mockApi(signedIn('viewer'));
+    const { router } = renderApp(path);
+    await waitFor(() => expect(router.state.status).toBe('idle'));
+    expect(router.state.location.pathname).toBe(path);
+  });
+
+  it('sends a visitor without a session to the login page, keeping the page', async () => {
+    mockApi({
+      'GET /api/v1/setup/status': () => json({ needed: false }),
+      'GET /api/v1/session': () => problem(401, 'unauthorized'),
+    });
+    const { router } = renderApp('/policies');
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/login');
+    expect(router.state.location.search).toEqual({ next: '/policies' });
+  });
+
+  it('sends every page to setup while no admin exists', async () => {
+    mockApi({ 'GET /api/v1/setup/status': () => json({ needed: true }) });
+    const { router } = renderApp('/agents');
+    expect(await screen.findByRole('button', { name: 'Create admin' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/setup');
+  });
+
+  it('sends login to setup while no admin exists', async () => {
+    mockApi({ 'GET /api/v1/setup/status': () => json({ needed: true }) });
+    const { router } = renderApp('/login');
+    await screen.findByRole('button', { name: 'Create admin' });
+    expect(router.state.location.pathname).toBe('/setup');
+  });
+
+  it('answers an unknown path with a page of its own', async () => {
+    mockApi(signedIn('admin'));
+    renderApp('/no-such-page');
+    expect(await screen.findByText('This page does not exist.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to the overview' })).toHaveAttribute('href', '/');
+  });
+
+  it('sends setup to login once an admin exists', async () => {
+    mockApi({ 'GET /api/v1/setup/status': () => json({ needed: false }) });
+    const { router } = renderApp('/setup');
+    await screen.findByRole('button', { name: 'Sign in' });
+    expect(router.state.location.pathname).toBe('/login');
+  });
+});

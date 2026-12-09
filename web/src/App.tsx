@@ -1,22 +1,23 @@
-import { useQuery } from '@tanstack/react-query';
-import type { components } from './api/schema';
-import mark from './brand/hortix-mark.svg';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { RouterProvider } from '@tanstack/react-router';
+import { I18nProvider } from './i18n/I18nProvider.tsx';
+import type { Lang } from './i18n/types.ts';
+import type { AppRouter } from './router.tsx';
+import { ConfirmProvider } from './ui/confirm.tsx';
+import { ToastProvider } from './ui/toast.tsx';
 
-type Status = components['schemas']['StatusOutputBody'];
-
-async function fetchStatus(): Promise<Status> {
-  const res = await fetch('/api/v1/status');
-  if (!res.ok) throw new Error(`GET /api/v1/status: ${res.status}`);
-  return (await res.json()) as Status;
-}
-
-// Placeholder page until the app shell lands: the mark and the hub version.
-export function App() {
-  const status = useQuery({ queryKey: ['status'], queryFn: fetchStatus });
+/** App puts the providers around the router: queries, the language (above
+ *  everything that shows text), toasts and the confirmation dialog. */
+export function App({ router, queryClient, lang }: { router: AppRouter; queryClient: QueryClient; lang?: Lang }) {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6">
-      <img src={mark} alt="Hortix" className="h-24 w-24" />
-      <p className="font-mono text-sm text-muted">{status.data ? `v${status.data.version}` : '…'}</p>
-    </main>
+    <QueryClientProvider client={queryClient}>
+      <I18nProvider lang={lang}>
+        <ToastProvider>
+          <ConfirmProvider>
+            <RouterProvider router={router} />
+          </ConfirmProvider>
+        </ToastProvider>
+      </I18nProvider>
+    </QueryClientProvider>
   );
 }

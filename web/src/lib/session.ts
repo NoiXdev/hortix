@@ -1,0 +1,95 @@
+import { useCallback, useEffect } from 'react';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from '@tanstack/react-router';
+import { api, onUnauthorized, unwrap } from '../api/client.ts';
+import type { components } from '../api/schema';
+
+export type Session = components['schemas']['SessionView'];
+export type Role = Session['role'];
+
+/** GET /session: the signed-in user. Fetched by the route guard and kept
+ *  until the session changes (login, logout, a 401). */
+export const sessionQuery = queryOptions({
+  queryKey: ['session'],
+  queryFn: () => unwrap(api.GET('/api/v1/session')),
+  staleTime: Infinity,
+  retry: false,
+});
+
+/** GET /setup/status: whether the first admin must still be created. */
+export const setupStatusQuery = queryOptions({
+  queryKey: ['setup-status'],
+  queryFn: () => unwrap(api.GET('/api/v1/setup/status')),
+  staleTime: Infinity,
+});
+
+export interface SessionInfo {
+  user: string;
+  role: Role;
+  isAdmin: boolean;
+}
+
+/**
+ * useSession returns the signed-in user. Pages under the shell always have
+ * one (the route guard loaded it); anything else reads as a viewer, so a
+ * missing session never shows an admin control.
+ */
+export function useSession(): SessionInfo {
+  const { data } = useQuery(sessionQuery);
+  const role: Role = data?.role ?? 'viewer';
+  return { user: data?.username ?? '', role, isAdmin: role === 'admin' };
+}
+
+/** The pages that need no session; a 401 there is not an ended session. */
+const PUBLIC_PATHS = new Set(['/login', '/setup']);
+
+/**
+ * safeNext returns the `next` search parameter when it is a path on this
+ * site (and not the login page itself), else '/'. It keeps a crafted link
+ * from sending a user elsewhere after signing in.
+ */
+export function safeNext(next: unknown): string {
+  if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/';
+  const path = next.split(/[?#]/)[0];
+  return PUBLIC_PATHS.has(path) ? '/' : next;
+}
+
+/**
+ * useSessionExpiryRedirect turns the 401s of an ended session (expired,
+ * logged out in another tab, user disabled) into one navigation to
+ * /login?next=<the page>. Requests that fail together while the navigation
+ * runs are ignored, and once it has landed the cached data of the old
+ * session is dropped. Mounted once, by the root route.
+ */
+export function useSessionExpiryRedirect(): void {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    let redirecting = false;
+    return onUnauthorized(() => {
+      const { pathname, href } = router.state.location;
+      if (redirecting || PUBLIC_PATHS.has(pathname)) return;
+      redirecting = true;
+      void router.navigate({ to: '/login', search: { next: href } }).finally(() => {
+        redirecting = false;
+        queryClient.clear();
+      });
+    });
+  }, [router, queryClient]);
+}
+
+/** useLogout ends the session, goes to the login page and then drops the
+ *  cache (after, so the page being left does not refetch into it). */
+export function useLogout(): () => Promise<void> {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  return useCallback(async () => {
+    try {
+      await api.DELETE('/api/v1/session');
+    } catch {
+      // The session is gone either way; go to the login page.
+    }
+    await router.navigate({ to: '/login', search: {} });
+    queryClient.clear();
+  }, [router, queryClient]);
+}

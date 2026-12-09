@@ -1,0 +1,124 @@
+import { useState, type FormEvent } from 'react';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { api, unwrap } from '../../api/client.ts';
+import { isApiError } from '../../api/problem.ts';
+import { useT } from '../../i18n/useT.ts';
+import { safeNext, sessionQuery, type Session } from '../../lib/session.ts';
+import { AuthShell } from '../../ui/auth-shell.tsx';
+import { Button } from '../../ui/button.tsx';
+import { errorText } from '../../ui/errorText.ts';
+import { Field, Input } from '../../ui/field.tsx';
+import { TotpStep } from './TotpStep.tsx';
+
+/** The detail of the 401 for a wrong code (internal/api/totp.go); any
+ *  other 401 of the code step means the challenge is gone. */
+const INVALID_CODE = 'invalid code';
+
+/**
+ * LoginPage signs in with username and password, then, for a user with
+ * TOTP, with the code (POST /session/totp and the challenge). It then goes
+ * to `next` (a path on this site) or the overview.
+ *
+ * Passwords and codes go through plain requests, not useMutation, so they
+ * never sit in the mutation cache. A 429 (too many codes, or a busy hub)
+ * shows the server's reason and is not retried.
+ */
+export function LoginPage() {
+  const t = useT();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { next } = useSearch({ from: '/login' });
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function signedIn(session: Session) {
+    // A new session starts from an empty cache: nothing of a previous one
+    // on this tab may be shown to this user.
+    queryClient.clear();
+    queryClient.setQueryData(sessionQuery.queryKey, { username: session.username, role: session.role });
+    await navigate({ href: safeNext(next), replace: true });
+  }
+
+  async function submitPassword(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await unwrap(api.POST('/api/v1/session', { body: { username, password } }));
+      setPassword('');
+      if (res.totp_required && res.challenge) {
+        setChallenge(res.challenge);
+      } else {
+        await signedIn(res);
+      }
+    } catch (err) {
+      setPassword('');
+      setError(isApiError(err, 401) ? t('auth.login.invalid') : errorText(err, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitCode(code: string): Promise<boolean> {
+    if (!challenge) return false;
+    setBusy(true);
+    setError(null);
+    try {
+      await signedIn(await unwrap(api.POST('/api/v1/session/totp', { body: { challenge, code } })));
+      return true;
+    } catch (err) {
+      if (isApiError(err, 401) && err.detail === INVALID_CODE) {
+        setError(t('auth.totp.wrongCode'));
+      } else if (isApiError(err, 401)) {
+        setChallenge(null);
+        setError(t('auth.totp.expired'));
+      } else {
+        setError(errorText(err, t));
+      }
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (challenge) {
+    return (
+      <AuthShell title={t('auth.totp.title')}>
+        <TotpStep
+          busy={busy}
+          error={error}
+          onSubmit={submitCode}
+          onBack={() => {
+            setChallenge(null);
+            setError(null);
+          }}
+        />
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell title={t('auth.login.title')}>
+      <form onSubmit={submitPassword} className="flex flex-col gap-4">
+        <Field id="login-username" label={t('auth.username')}>
+          <Input id="login-username" autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} />
+        </Field>
+        <Field id="login-password" label={t('auth.password')}>
+          <Input id="login-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        {error && (
+          <p role="alert" className="text-sm text-fail">
+            {error}
+          </p>
+        )}
+        <Button type="submit" variant="primary" busy={busy}>
+          {t('auth.login.submit')}
+        </Button>
+      </form>
+    </AuthShell>
+  );
+}

@@ -1,0 +1,20 @@
+export const enCommon = {
+  product: 'Hortix',
+  loading: 'Loading…',
+  save: 'Save',
+  cancel: 'Cancel',
+  confirm: 'Confirm',
+  confirmTitle: 'Are you sure?',
+  close: 'Close',
+  required: 'Required.',
+  items: { one: '{count} item', other: '{count} items' },
+  errors: {
+    network: 'The hub cannot be reached.',
+    unexpected: 'Something went wrong.',
+    usedBy: 'Still used by:',
+    pageFailed: 'This page could not be loaded.',
+    retry: 'Try again',
+    notFound: 'This page does not exist.',
+    toOverview: 'Go to the overview',
+  },
+};
