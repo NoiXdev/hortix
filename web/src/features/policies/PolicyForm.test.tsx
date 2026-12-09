@@ -36,7 +36,6 @@ describe('PolicyForm', () => {
       name: 'nightly',
       schedule: '0 3 * * *',
       target_ids: ['t1'],
-      channel_ids: [],
       retention: { keep_last: 0, keep_daily: 7, keep_weekly: 4, keep_monthly: 0 },
     });
   });
@@ -141,6 +140,23 @@ describe('PolicyForm', () => {
       await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(requestsTo(fetchMock, 'PUT /api/v1/policies/p1')).toHaveLength(1));
       expect((await requestsTo(fetchMock, 'PUT /api/v1/policies/p1')[0].clone().json()).channel_ids).toEqual([]);
+    });
+
+    it('omits channel_ids when the picker is untouched, so channels changed elsewhere are kept', async () => {
+      const fetchMock = mockApi(
+        routes({
+          'GET /api/v1/policies': () => json({ policies: [policy({ channel_ids: ['c1'] })] }),
+          'PUT /api/v1/policies/p1': () => new Response(null, { status: 204 }),
+        }),
+      );
+      renderApp('/policies');
+      const dialog = await openEdit();
+      const channels = within(dialog).getByRole('group', { name: 'Notifications' });
+      expect(await within(channels).findByRole('checkbox', { name: 'ops-mail' })).toBeChecked();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(requestsTo(fetchMock, 'PUT /api/v1/policies/p1')).toHaveLength(1));
+      const body = await requestsTo(fetchMock, 'PUT /api/v1/policies/p1')[0].clone().json();
+      expect(body).not.toHaveProperty('channel_ids');
     });
 
     it('puts an unknown-channel 422 at the channel picker', async () => {

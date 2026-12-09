@@ -30,16 +30,23 @@ function where(channel: Channel): string {
 const DELIVERY_HEALTH: Record<'sent' | 'pending' | 'failed', Health> = { sent: 'ok', pending: 'warning', failed: 'failed' };
 
 /** Delivery is the newest delivery attempt of a channel: its status, how long
- *  ago, and the (secret-free) error as the tooltip of the status. */
+ *  ago, and the (secret-free) error as the tooltip of the status. The status
+ *  then takes keyboard focus and carries the error as screen-reader text. */
 function Delivery({ channel }: { channel: Channel }) {
   const t = useT();
   const last = channel.last_delivery;
   if (!last) return <span className="text-muted">{t('notifications.delivery.none')}</span>;
+  const badge = <StatusBadge health={DELIVERY_HEALTH[last.status]} label={t(`notifications.delivery.${last.status}`)} />;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span title={last.error || undefined}>
-        <StatusBadge health={DELIVERY_HEALTH[last.status]} label={t(`notifications.delivery.${last.status}`)} />
-      </span>
+      {last.error ? (
+        <span title={last.error} tabIndex={0} className="cursor-help rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          {badge}
+          <span className="sr-only">{t('notifications.delivery.error', { error: last.error })}</span>
+        </span>
+      ) : (
+        badge
+      )}
       <Age date={last.at} />
     </div>
   );

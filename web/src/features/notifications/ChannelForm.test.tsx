@@ -84,7 +84,7 @@ describe('ChannelForm', () => {
     });
   });
 
-  it('sends the checked events, and events: [] when all are checked', async () => {
+  it('starts with every event checked and sends only the checked ones', async () => {
     const fetchMock = mockApi(routes([], { 'POST /api/v1/notifications': () => json({ id: 'c9' }, 201) }));
     renderApp('/notifications');
     const dialog = await openNew();

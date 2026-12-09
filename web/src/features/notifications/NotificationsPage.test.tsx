@@ -50,6 +50,15 @@ describe('NotificationsPage', () => {
     expect(within(await rowOf('fresh')).getByText('No delivery yet')).toBeInTheDocument();
   });
 
+  it('makes the last delivery error reachable by keyboard and screen readers', async () => {
+    mockApi(routes([webhookChannel({ id: 'c3', name: 'broken', last_delivery: { at: ago(3_600_000), error: 'smtp 535 authentication failed', status: 'failed' } })]));
+    renderApp('/notifications');
+    const broken = await rowOf('broken');
+    const status = within(broken).getByText('Failed').closest('[title]') as HTMLElement;
+    expect(status).toHaveAttribute('tabindex', '0');
+    expect(within(status).getByText('Last error: smtp 535 authentication failed')).toHaveClass('sr-only');
+  });
+
   it('shows a viewer the list without controls', async () => {
     mockApi({ ...routes([channel(), webhookChannel({ webhook: { signing_secret_set: true, url: 'https://hooks.example.com/…' } })]), ...signedIn('viewer') });
     renderApp('/notifications');

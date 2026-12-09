@@ -60,14 +60,16 @@ function defaults(p?: Policy): Values {
   };
 }
 
-// Every rule is sent, 0 included, so a rule set to 0 is explicit.
-function toBody(v: Values): components['schemas']['PolicyBody'] {
+// Every rule is sent, 0 included, so a rule set to 0 is explicit. The
+// channels are sent only when the picker was changed: omitted keeps them on
+// the hub, so a stale policies list can't undo channels changed elsewhere,
+// and [] clears them.
+function toBody(v: Values, channelsChanged: boolean): components['schemas']['PolicyBody'] {
   return {
     name: v.name,
     schedule: v.schedule,
     target_ids: v.target_ids,
-    // Always sent: the form holds the channels, so [] clears them.
-    channel_ids: v.channel_ids,
+    ...(channelsChanged ? { channel_ids: v.channel_ids } : {}),
     retention: { keep_last: Number(v.keep_last), keep_daily: Number(v.keep_daily), keep_weekly: Number(v.keep_weekly), keep_monthly: Number(v.keep_monthly) },
   };
 }
@@ -92,14 +94,14 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
     handleSubmit,
     control,
     setValue,
-    formState: { errors, isSubmitted },
+    formState: { errors, isSubmitted, dirtyFields },
   } = useForm<Values>({ resolver, defaultValues: defaults(policy) });
   const selected = useWatch({ control, name: 'target_ids' });
   const selectedChannels = useWatch({ control, name: 'channel_ids' });
 
   const save = useMutation({
     mutationFn: async (values: Values) => {
-      const body = toBody(values);
+      const body = toBody(values, dirtyFields.channel_ids !== undefined);
       if (policy) await unwrap(api.PUT('/api/v1/policies/{id}', { params: { path: { id: policy.id } }, body }));
       else await unwrap(api.POST('/api/v1/policies', { body }));
     },

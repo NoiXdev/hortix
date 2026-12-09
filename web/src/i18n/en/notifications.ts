@@ -14,7 +14,7 @@ export const enNotifications = {
     restore_finished: 'Restore finished',
     restore_failed: 'Restore failed',
   },
-  delivery: { sent: 'Sent', pending: 'Retrying', failed: 'Failed', none: 'No delivery yet' },
+  delivery: { sent: 'Sent', pending: 'Retrying', failed: 'Failed', none: 'No delivery yet', error: 'Last error: {error}' },
   test: { action: 'Send test', done: 'Test notification sent over {name}.' },
   form: {
     titleNew: 'New channel',

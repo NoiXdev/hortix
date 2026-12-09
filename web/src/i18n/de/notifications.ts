@@ -16,7 +16,7 @@ export const deNotifications: Catalogue['notifications'] = {
     restore_finished: 'Wiederherstellung abgeschlossen',
     restore_failed: 'Wiederherstellung fehlgeschlagen',
   },
-  delivery: { sent: 'Gesendet', pending: 'Neuer Versuch', failed: 'Fehlgeschlagen', none: 'Noch keine Zustellung' },
+  delivery: { sent: 'Gesendet', pending: 'Neuer Versuch', failed: 'Fehlgeschlagen', none: 'Noch keine Zustellung', error: 'Letzter Fehler: {error}' },
   test: { action: 'Test senden', done: 'Testbenachrichtigung über {name} gesendet.' },
   form: {
     titleNew: 'Neuer Kanal',
@@ -27,7 +27,7 @@ export const deNotifications: Catalogue['notifications'] = {
     languageHint: 'Die Sprache der Nachrichten, die dieser Kanal sendet.',
     events: 'Ereignisse',
     eventsHint: 'Sind alle Ereignisse angehakt, erhält der Kanal alle, auch später hinzukommende.',
-    eventsRequired: 'Wähle mindestens ein Ereignis.',
+    eventsRequired: 'Wählen Sie mindestens ein Ereignis.',
     host: 'Host',
     port: 'Port',
     portHint: 'Leer nutzt den Standard der Verschlüsselung: 587, 465 oder 25.',
