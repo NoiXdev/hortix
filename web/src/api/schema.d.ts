@@ -1089,6 +1089,8 @@ export interface components {
              * @example https://example.com/api/schemas/SessionView.json
              */
             readonly $schema?: string;
+            /** @description The hub's config file; only GET /session sets it, and it is absent when the hub runs without one */
+            config_path?: string;
             /** @enum {string} */
             role: "admin" | "viewer";
             username: string;
@@ -1129,8 +1131,6 @@ export interface components {
              * @description Enrolled agents that are not revoked
              */
             agents_total: number;
-            /** @description The hub's config file; empty when it runs without one and for a caller without a session */
-            config_path: string;
             version: string;
         };
         StepView: {
@@ -2473,10 +2473,7 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: {
-                /** @description Optional; with a valid session the answer includes config_path */
-                hortix_session?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {

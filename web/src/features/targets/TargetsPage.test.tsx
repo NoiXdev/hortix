@@ -9,8 +9,7 @@ const CONFIG = '/etc/hortix/hortix.yml';
 
 function routes(role: 'admin' | 'viewer', targets = [target()], overrides = {}) {
   return {
-    ...signedIn(role),
-    'GET /api/v1/status': () => json({ version: '1.2.3', agents_online: 1, agents_total: 2, config_path: CONFIG }),
+    ...signedIn(role, undefined, CONFIG),
     'GET /api/v1/targets': () => json({ targets }),
     ...overrides,
   };

@@ -43,10 +43,14 @@ export function requestsTo(fn: ReturnType<typeof mockApi>, key: string): Request
 }
 
 /** The routes every signed-in page needs: setup done, a session and the status. */
-export function signedIn(role: 'admin' | 'viewer', username = role === 'admin' ? 'alice' : 'victor'): Record<string, MockHandler> {
+export function signedIn(
+  role: 'admin' | 'viewer',
+  username = role === 'admin' ? 'alice' : 'victor',
+  configPath?: string,
+): Record<string, MockHandler> {
   return {
     'GET /api/v1/setup/status': () => json({ needed: false }),
-    'GET /api/v1/session': () => json({ username, role }),
+    'GET /api/v1/session': () => json({ username, role, ...(configPath ? { config_path: configPath } : {}) }),
     'GET /api/v1/status': () => json({ version: '1.2.3', agents_online: 1, agents_total: 2 }),
   };
 }

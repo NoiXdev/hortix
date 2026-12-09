@@ -48,6 +48,9 @@ func (in *loginInput) Resolve(ctx huma.Context) []error {
 type sessionView struct {
 	Username string `json:"username"`
 	Role     string `json:"role" enum:"admin,viewer"`
+	// ConfigPath is set by GET /session only: the hub's config file, which
+	// the UI names on config-managed items; absent without one.
+	ConfigPath string `json:"config_path,omitempty" doc:"The hub's config file; only GET /session sets it, and it is absent when the hub runs without one"`
 }
 
 // loginView answers the password step: the signed-in user, and for a user
@@ -194,7 +197,7 @@ func (s *server) loginOp(ctx context.Context, in *loginInput) (*loginOutput, err
 
 func (s *server) getSession(ctx context.Context, _ *struct{}) (*getSessionOutput, error) {
 	u, _ := auth.UserFrom(ctx)
-	return &getSessionOutput{Body: sessionView{Username: u.Username, Role: string(u.Role)}}, nil
+	return &getSessionOutput{Body: sessionView{Username: u.Username, Role: string(u.Role), ConfigPath: s.d.ConfigPath}}, nil
 }
 
 func (s *server) logoutOp(ctx context.Context, in *logoutInput) (*logoutOutput, error) {

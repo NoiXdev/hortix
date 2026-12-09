@@ -111,37 +111,6 @@ func TestStatus(t *testing.T) {
 	}
 }
 
-func TestStatusConfigPath(t *testing.T) {
-	tests := []struct {
-		name   string
-		opts   []option
-		cookie func(*fixture) *http.Cookie
-		want   string
-	}{
-		{"signed in, with a config file", []option{withConfigPath("/etc/hortix/hortix.yml")}, (*fixture).viewerCookie, "/etc/hortix/hortix.yml"},
-		{"signed in, without a config file", nil, (*fixture).viewerCookie, ""},
-		{"anonymous", []option{withConfigPath("/etc/hortix/hortix.yml")}, func(*fixture) *http.Cookie { return nil }, ""},
-		{"invalid session", []option{withConfigPath("/etc/hortix/hortix.yml")}, func(*fixture) *http.Cookie {
-			return &http.Cookie{Name: "hortix_session", Value: "bogus", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode}
-		}, ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newFixture(t, tt.opts...)
-			rec := f.do(request{method: http.MethodGet, path: "/api/v1/status", cookie: tt.cookie(f)})
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d", rec.Code)
-			}
-			got := decode[struct {
-				ConfigPath *string `json:"config_path"`
-			}](t, rec)
-			if got.ConfigPath == nil || *got.ConfigPath != tt.want {
-				t.Errorf("config_path = %v, want %q", got.ConfigPath, tt.want)
-			}
-		})
-	}
-}
-
 func TestRecipients(t *testing.T) {
 	f := newFixture(t)
 	viewerC := f.viewerCookie()

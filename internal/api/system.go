@@ -19,7 +19,6 @@ type statusOutput struct {
 		Version      string `json:"version"`
 		AgentsOnline int    `json:"agents_online"`
 		AgentsTotal  int    `json:"agents_total" doc:"Enrolled agents that are not revoked"`
-		ConfigPath   string `json:"config_path" doc:"The hub's config file; empty when it runs without one and for a caller without a session"`
 	}
 }
 
@@ -86,24 +85,13 @@ func (s *server) systemRoutes() {
 	}, s.listAudit)
 }
 
-// statusInput carries the session cookie, which the public status only reads
-// to decide whether the caller may see the config file path.
-type statusInput struct {
-	Session string `cookie:"hortix_session" doc:"Optional; with a valid session the answer includes config_path"`
-}
-
-func (s *server) status(ctx context.Context, in *statusInput) (*statusOutput, error) {
+func (s *server) status(ctx context.Context, _ *struct{}) (*statusOutput, error) {
 	agents, err := s.d.Enroll.ListAgents(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := &statusOutput{}
 	out.Body.Version = s.d.Version
-	if in.Session != "" {
-		if _, err := s.d.Auth.Session(ctx, in.Session); err == nil {
-			out.Body.ConfigPath = s.d.ConfigPath
-		}
-	}
 	for _, a := range agents {
 		if a.RevokedAt != nil {
 			continue

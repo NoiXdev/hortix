@@ -284,3 +284,33 @@ func TestSessionCookieRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionConfigPath(t *testing.T) {
+	tests := []struct {
+		name string
+		opts []option
+		want string
+	}{
+		{"with a config file", []option{withConfigPath("/etc/hortix/hortix.yml")}, "/etc/hortix/hortix.yml"},
+		{"without a config file", nil, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t, tt.opts...)
+			got := decode[struct {
+				ConfigPath string `json:"config_path"`
+			}](t, f.do(request{method: http.MethodGet, path: "/api/v1/session", cookie: f.viewerCookie()}))
+			if got.ConfigPath != tt.want {
+				t.Errorf("config_path = %q, want %q", got.ConfigPath, tt.want)
+			}
+		})
+	}
+}
+
+func TestStatusHasNoConfigPath(t *testing.T) {
+	f := newFixture(t, withConfigPath("/etc/hortix/hortix.yml"))
+	body := f.do(request{method: http.MethodGet, path: "/api/v1/status", cookie: f.viewerCookie()}).Body.String()
+	if strings.Contains(body, "config_path") || strings.Contains(body, "/etc/hortix") {
+		t.Errorf("status leaks the config path: %s", body)
+	}
+}

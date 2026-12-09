@@ -27,6 +27,8 @@ export interface SessionInfo {
   user: string;
   role: Role;
   isAdmin: boolean;
+  /** The hub's config file, "" without one (GET /session). */
+  configPath: string;
 }
 
 /**
@@ -37,7 +39,7 @@ export interface SessionInfo {
 export function useSession(): SessionInfo {
   const { data } = useQuery(sessionQuery);
   const role: Role = data?.role ?? 'viewer';
-  return { user: data?.username ?? '', role, isAdmin: role === 'admin' };
+  return { user: data?.username ?? '', role, isAdmin: role === 'admin', configPath: data?.config_path ?? '' };
 }
 
 /** The pages that need no session; a 401 there is not an ended session. */

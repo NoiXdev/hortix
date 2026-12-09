@@ -1,6 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { useT } from '../i18n/useT.ts';
-import { statusQuery } from '../lib/status.ts';
+import { useSession } from '../lib/session.ts';
 import { Badge } from './badge.tsx';
 
 /**
@@ -11,7 +10,7 @@ import { Badge } from './badge.tsx';
  */
 export function ManagedBadge({ removed = false }: { removed?: boolean }) {
   const t = useT();
-  const path = useQuery(statusQuery).data?.config_path;
+  const { configPath: path } = useSession();
   if (removed) return <Badge>{t('common.managed.removed')}</Badge>;
   return (
     <Badge>
