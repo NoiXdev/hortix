@@ -39,13 +39,24 @@ func TestTOTPLockedAfterWrongCodes(t *testing.T) {
 		w := f.codeStep(f.passwordStep("lou", pw), totpCode(t, secret, f.clk.Now()))
 		wantProblem(t, w, http.StatusTooManyRequests, "too many wrong codes; try again later")
 		wantNoSetCookie(t, w)
+		if got := w.Header().Get("Retry-After"); got != "60" {
+			t.Errorf("Retry-After = %q, want 60", got)
+		}
 		rows := f.auditRows("session.login_failed")
 		if last := rows[len(rows)-1]; last != `anonymous session.login_failed lou {"reason":"locked"}` {
 			t.Errorf("audit row = %q", last)
 		}
 	})
+	t.Run("Retry-After counts down, rounded up", func(t *testing.T) {
+		f.clk.Add(30*time.Second + time.Millisecond)
+		w := f.codeStep(f.passwordStep("lou", pw), totpCode(t, secret, f.clk.Now()))
+		wantProblem(t, w, http.StatusTooManyRequests, "too many wrong codes; try again later")
+		if got := w.Header().Get("Retry-After"); got != "30" {
+			t.Errorf("Retry-After = %q, want 30", got)
+		}
+	})
 	t.Run("the right code works after the lock", func(*testing.T) {
-		f.clk.Add(time.Minute)
+		f.clk.Add(30 * time.Second)
 		f.loginWithTOTP("lou", pw, secret)
 	})
 }

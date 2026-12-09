@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 )
@@ -69,6 +70,20 @@ func TestTOTPFailureBudget(t *testing.T) {
 	}
 	if err := answer(); !errors.Is(err, ErrTOTPLocked) {
 		t.Fatalf("right code while locked: %v, want ErrTOTPLocked", err)
+	}
+	// A locked refusal says how long the lock lasts, and spends the
+	// challenge's attempts (not the user's failures): at the fifth the
+	// challenge is gone.
+	ch := challenge(t, s)
+	for i := range maxChallengeAttempts {
+		_, err := s.LoginTOTP(ctx, ch, codeAt(t, secret, clk.Now()))
+		var le *LockedError
+		if !errors.Is(err, ErrTOTPLocked) || !errors.As(err, &le) || le.RetryAfter != time.Minute {
+			t.Fatalf("locked refusal %d: %v, want a LockedError with RetryAfter 1m", i+1, err)
+		}
+	}
+	if _, err := s.LoginTOTP(ctx, ch, codeAt(t, secret, clk.Now())); !errors.Is(err, ErrInvalidChallenge) {
+		t.Fatalf("after 5 locked refusals: %v, want ErrInvalidChallenge", err)
 	}
 	clk.Add(time.Minute - time.Millisecond)
 	if err := answer(); !errors.Is(err, ErrTOTPLocked) {
@@ -139,5 +154,27 @@ func TestConfirmTOTPNeedsPassword(t *testing.T) {
 	}
 	if err := s.ConfirmTOTP(ctx, u.ID, "", "alice-password", code); err != nil {
 		t.Fatalf("right password: %v", err)
+	}
+}
+
+func TestTOTPConcurrentFailuresCounted(t *testing.T) {
+	for round := range 10 {
+		s, clk, _, secret := totpUser(t)
+		chs := []string{challenge(t, s), challenge(t, s)}
+		code := wrongCode(t, secret, clk.Now())
+		errs := make([]error, len(chs))
+		var wg sync.WaitGroup
+		for i, ch := range chs {
+			wg.Go(func() { _, errs[i] = s.LoginTOTP(context.Background(), ch, code) })
+		}
+		wg.Wait()
+		for _, err := range errs {
+			if !errors.Is(err, ErrInvalidCode) {
+				t.Fatalf("round %d: %v, want ErrInvalidCode", round, err)
+			}
+		}
+		if n, _ := lockState(t, s); n != 2 {
+			t.Fatalf("round %d: failures = %d, want 2", round, n)
+		}
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -82,7 +84,7 @@ func (s *server) loginTOTPOp(ctx context.Context, in *totpLoginInput) (*sessionO
 		return nil, huma.Error401Unauthorized("invalid code")
 	case errors.Is(err, auth.ErrTOTPLocked):
 		s.audit(ctx, "anonymous", "session.login_failed", res.User.Username, loginFailure{Reason: "locked"})
-		return nil, huma.Error429TooManyRequests(auth.ErrTOTPLocked.Error())
+		return nil, lockedErr(err)
 	case errors.Is(err, auth.ErrInvalidChallenge):
 		return nil, huma.Error401Unauthorized(auth.ErrInvalidChallenge.Error())
 	case err != nil:
@@ -149,4 +151,17 @@ func (s *server) totpErr(err error) error {
 		return huma.Error422UnprocessableEntity(auth.ErrInvalidCode.Error())
 	}
 	return s.userErr(err)
+}
+
+// lockedErr is the 429 of a TOTP lock. Retry-After gives the seconds until
+// the lock ends, rounded up, so clients can tell it from the hash-slot 429.
+func lockedErr(err error) error {
+	wait := time.Second
+	var le *auth.LockedError
+	if errors.As(err, &le) && le.RetryAfter > 0 {
+		wait = le.RetryAfter
+	}
+	secs := int64((wait + time.Second - 1) / time.Second)
+	return huma.ErrorWithHeaders(huma.Error429TooManyRequests(auth.ErrTOTPLocked.Error()),
+		http.Header{"Retry-After": {strconv.FormatInt(secs, 10)}})
 }
