@@ -186,6 +186,31 @@ describe('TargetForm', () => {
       expect(body.sftp).toEqual({ host: 'nas.lan', port: 2222, user: 'backup', path: '/srv/hortix', host_key: FINGERPRINT });
     });
 
+    it('masks the private key textarea and shows its hint', async () => {
+      mockApi(routes());
+      renderApp('/targets');
+      const dialog = await openNew();
+      const key = within(dialog).getByLabelText('Private key');
+      expect(key.tagName).toBe('TEXTAREA');
+      expect(key).toHaveClass('[-webkit-text-security:disc]');
+      expect(within(dialog).getByText(/An unencrypted OpenSSH or PEM private key\./)).toBeInTheDocument();
+    });
+
+    it('edits with a newly typed key: sends sftp.private_key', async () => {
+      const fetchMock = mockApi(
+        routes({ 'GET /api/v1/targets': () => json({ targets: [sftpTarget()] }), 'PUT /api/v1/targets/t2': () => new Response(null, { status: 204 }) }),
+      );
+      renderApp('/targets');
+      const row = (await screen.findByRole('cell', { name: 'nas' })).closest('tr') as HTMLElement;
+      await userEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+      const dialog = await screen.findByRole('dialog', { name: /Edit target/ });
+      await userEvent.type(within(dialog).getByLabelText('Private key'), 'NEW-KEY');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(requestsTo(fetchMock, 'PUT /api/v1/targets/t2')).toHaveLength(1));
+      const body = await requestsTo(fetchMock, 'PUT /api/v1/targets/t2')[0].clone().json();
+      expect(body.sftp.private_key).toBe('NEW-KEY');
+    });
+
     it('does not offer a type choice on edit', async () => {
       mockApi(routes());
       renderApp('/targets');

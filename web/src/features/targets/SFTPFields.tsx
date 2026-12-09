@@ -29,6 +29,7 @@ export function SFTPFields({ register, error, target }: FieldsProps) {
         multiline
         id="target-private-key"
         label={t('targets.form.privateKey')}
+        hint={t('targets.form.privateKeyHint')}
         isSet={target?.sftp?.private_key_set ?? false}
         error={error('private_key', 'sftp.private_key')}
         {...register('private_key')}

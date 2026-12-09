@@ -16,9 +16,9 @@ import { SFTPFields } from './SFTPFields.tsx';
 import { FIELDS, defaults, kindOf, schema, toBody, type Kind, type Target, type Values } from './targetModel.ts';
 
 /**
- * TargetFormDialog creates (no `target`) or edits an S3 or SFTP target. The type is
- * chosen on create and fixed afterwards. The secret
- * fields are never prefilled; a stored one shows as "set" and an empty field
+ * TargetFormDialog creates (no `target`) or edits an S3 or SFTP target. The
+ * type is chosen on create and fixed afterwards. The secret fields are never
+ * prefilled; a stored one shows as "set" and an empty field
  * keeps it. A refusal stays in the dialog: field messages next to their
  * field, anything else in a banner, and the input is kept. The save
  * mutation is dropped from the cache as soon as the dialog closes (gcTime
