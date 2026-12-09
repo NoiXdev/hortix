@@ -78,7 +78,10 @@ The suite runs `make build` once. Every test then starts its own
 random secret key, reads the setup token from the hub's log, and stops the
 hub afterwards. No Docker is needed. On a failure, the report has a trace, a
 screenshot and the hub's log with the setup token removed; the artifacts go
-to `web/.tmp/test-results`.
+to `web/.tmp/test-results`, and in CI the HTML report to
+`web/.tmp/playwright-report`. When the CI job fails, both are uploaded as
+the `web-e2e-report` artifact (kept for 7 days); the job times out after 20
+minutes.
 
 Run one spec with `npx playwright test e2e/totp.spec.ts`, or watch it with
 `--headed` or `--ui`.
