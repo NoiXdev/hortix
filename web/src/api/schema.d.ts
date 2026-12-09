@@ -1091,6 +1091,8 @@ export interface components {
             readonly $schema?: string;
             /** @description The hub's config file; only GET /session sets it, and it is absent when the hub runs without one */
             config_path?: string;
+            /** @description The config file owns the user, whose password cannot be changed here; only GET /session sets it, and it is absent when false */
+            managed?: boolean;
             /** @enum {string} */
             role: "admin" | "viewer";
             /** @description The user signs in with a TOTP code; only GET /session sets it, and it is absent when false */

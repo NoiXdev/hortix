@@ -315,20 +315,41 @@ func TestStatusHasNoConfigPath(t *testing.T) {
 	}
 }
 
-func TestSessionTOTPEnabled(t *testing.T) {
-	f := newFixture(t)
+// TestSessionAccountFlags checks the account flags GET /session adds for
+// the account page: each is true when it applies, else false or absent.
+func TestSessionAccountFlags(t *testing.T) {
 	const pw = "vic-password-1"
-	f.addUser("vic", pw, auth.RoleViewer)
-	get := func(c *http.Cookie) map[string]any {
-		t.Helper()
-		return decode[map[string]any](t, f.do(request{method: http.MethodGet, path: "/api/v1/session", cookie: c}))
+	tests := []struct {
+		name    string
+		prepare func(f *fixture) *http.Cookie
+		want    map[string]bool
+	}{
+		{"a plain user", func(f *fixture) *http.Cookie { return f.login("vic", pw) },
+			map[string]bool{"totp_enabled": false, "managed": false}},
+		{"with TOTP", func(f *fixture) *http.Cookie { c, _ := f.enableTOTP("vic", pw); return c },
+			map[string]bool{"totp_enabled": true, "managed": false}},
+		{"managed by the config file", func(f *fixture) *http.Cookie {
+			if _, err := f.db.Exec(`UPDATE users SET managed = 1 WHERE username = 'vic'`); err != nil {
+				f.t.Fatal(err)
+			}
+			return f.login("vic", pw)
+		}, map[string]bool{"totp_enabled": false, "managed": true}},
 	}
-
-	if got := get(f.login("vic", pw))["totp_enabled"]; got != nil && got != false {
-		t.Errorf("without TOTP: totp_enabled = %v, want false or absent", got)
-	}
-	c, _ := f.enableTOTP("vic", pw)
-	if got := get(c)["totp_enabled"]; got != true {
-		t.Errorf("with TOTP: totp_enabled = %v, want true", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.addUser("vic", pw, auth.RoleViewer)
+			c := tt.prepare(f)
+			got := decode[map[string]any](t, f.do(request{method: http.MethodGet, path: "/api/v1/session", cookie: c}))
+			for key, want := range tt.want {
+				v, present := got[key]
+				if want && v != true {
+					t.Errorf("%s = %v, want true", key, v)
+				}
+				if !want && present && v != false {
+					t.Errorf("%s = %v, want false or absent", key, v)
+				}
+			}
+		})
 	}
 }

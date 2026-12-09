@@ -54,6 +54,9 @@ type sessionView struct {
 	// TOTPEnabled is set by GET /session only, for the account page: the
 	// user signs in with a TOTP code after the password.
 	TOTPEnabled bool `json:"totp_enabled,omitempty" doc:"The user signs in with a TOTP code; only GET /session sets it, and it is absent when false"`
+	// Managed is set by GET /session only, for the account page: the config
+	// file owns the user, so the hub refuses a password change.
+	Managed bool `json:"managed,omitempty" doc:"The config file owns the user, whose password cannot be changed here; only GET /session sets it, and it is absent when false"`
 }
 
 // loginView answers the password step: the signed-in user, and for a user
@@ -201,7 +204,7 @@ func (s *server) loginOp(ctx context.Context, in *loginInput) (*loginOutput, err
 func (s *server) getSession(ctx context.Context, _ *struct{}) (*getSessionOutput, error) {
 	u, _ := auth.UserFrom(ctx)
 	return &getSessionOutput{Body: sessionView{
-		Username: u.Username, Role: string(u.Role), ConfigPath: s.d.ConfigPath, TOTPEnabled: u.TOTPEnabled,
+		Username: u.Username, Role: string(u.Role), ConfigPath: s.d.ConfigPath, TOTPEnabled: u.TOTPEnabled, Managed: u.Managed,
 	}}, nil
 }
 
