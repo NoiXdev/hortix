@@ -2,9 +2,8 @@ import { Link } from '@tanstack/react-router';
 import { useT } from '../../i18n/useT.ts';
 import { Age } from '../../ui/age.tsx';
 import { Badge } from '../../ui/badge.tsx';
-import { StatusBadge } from '../../ui/status.tsx';
+import { RunStatusBadge, StatusBadge } from '../../ui/status.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
-import { RunStatus } from './RunStatus.tsx';
 import { sortJobs, type Job } from './sortJobs.ts';
 
 /**
@@ -65,7 +64,7 @@ export function JobsTable({
             <Td>
               {job.last_run ? (
                 <span className="inline-flex items-center gap-2">
-                  <RunStatus status={job.last_run.status} />
+                  <RunStatusBadge status={job.last_run.status} />
                   <Age date={job.last_run.finished_at ?? job.last_run.started_at} />
                 </span>
               ) : (

@@ -3,6 +3,8 @@ import type { Catalogue } from '../types.ts';
 export const deOverview: Catalogue['overview'] = {
   tiles: {
     agents: 'Hosts online',
+    offline: 'Hosts offline',
+    allOnline: 'Alle Hosts sind online.',
     jobs: 'Jobs nach Zustand',
     sizes: 'Größe der letzten Backups',
     noTargets: 'Keine Ziele konfiguriert.',

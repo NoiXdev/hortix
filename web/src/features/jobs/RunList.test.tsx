@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, requestsTo, signedIn } from '../../test/api.ts';
 import { job, run } from '../../test/fixtures.ts';
+import { formatDateTime } from '../../i18n/format.ts';
 import { renderApp } from '../../test/render.tsx';
 
 const AGENT = '11111111-1111-4111-8111-111111111111';
@@ -62,5 +63,31 @@ describe('RunList', () => {
     expect(cells.getByText('30 s')).toBeInTheDocument();
     expect(cells.getByText('3.0 MiB')).toBeInTheDocument();
     expect(cells.getAllByRole('link')[0]).toHaveAttribute('href', `/jobs/${AGENT}/db/runs/${id(1)}`);
+  });
+
+  it.each([
+    ['en', 'Missed: expected at'],
+    ['de', 'Ausgeblieben: erwartet um'],
+  ] as const)('shows a missed run (%s) with its expected time and no link to a result', async (lang, text) => {
+    const expected = '2026-12-09T03:00:00Z';
+    mockApi({
+      ...signedIn('viewer'),
+      [`GET /api/v1/jobs/${AGENT}/db`]: () => json(job()),
+      'GET /api/v1/policies': () => json({ policies: [] }),
+      'GET /api/v1/targets': () => json({ targets: [] }),
+      'GET /api/v1/runs': () =>
+        json({
+          runs: [mk(1, { status: 'missed', result: null, archive_name: '', size_bytes: 0, started_at: expected, finished_at: expected }), mk(2)],
+          next_cursor: '',
+        }),
+    });
+    renderApp(`/jobs/${AGENT}/db`, { lang });
+    await waitFor(() => expect(within(screen.getByRole('table', { name: lang === 'en' ? 'Runs' : 'Läufe' })).getAllByRole('row')).toHaveLength(3));
+    const missed = within(screen.getByRole('table', { name: lang === 'en' ? 'Runs' : 'Läufe' })).getAllByRole('row')[1];
+    const time = formatDateTime(expected).slice(0, 16).replace('T', ' ');
+    const badge = within(missed).getByText(`${text} ${time}`).closest('[data-health]');
+    expect(badge).toHaveAttribute('data-health', 'failed');
+    expect(within(missed).queryByRole('link')).not.toBeInTheDocument();
+    expect(within(missed).queryByText('0 ms')).not.toBeInTheDocument();
   });
 });

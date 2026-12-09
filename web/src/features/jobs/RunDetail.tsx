@@ -8,9 +8,9 @@ import { POLL_MS } from '../../lib/queryClient.ts';
 import { Age } from '../../ui/age.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { PageHeader } from '../../ui/page-header.tsx';
+import { RunStatusBadge } from '../../ui/status.tsx';
 import { Table, Td, Th } from '../../ui/table.tsx';
 import { formatDuration, runDuration } from './duration.ts';
-import { RunStatus } from './RunStatus.tsx';
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -66,7 +66,7 @@ export function RunDetail() {
 
       <dl className="grid gap-4 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3">
         <Detail label={t('jobPage.run.status')}>
-          <RunStatus status={r.status} />
+          <RunStatusBadge status={r.status} />
         </Detail>
         <Detail label={t('jobPage.run.trigger')}>{t(`jobPage.runs.triggerKind.${r.trigger}`)}</Detail>
         <Detail label={t('jobPage.runs.duration')}>

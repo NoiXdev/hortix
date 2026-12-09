@@ -1,6 +1,8 @@
 export const enOverview = {
   tiles: {
     agents: 'Hosts online',
+    offline: 'Offline hosts',
+    allOnline: 'All hosts are online.',
     jobs: 'Jobs by health',
     sizes: 'Size of latest backups',
     noTargets: 'No targets configured.',

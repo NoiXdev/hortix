@@ -40,6 +40,7 @@ export const enJobPage = {
     size: 'Size',
     empty: 'No runs yet.',
     loadMore: 'Load more',
+    missedAt: 'Missed: expected at {time}',
     triggerKind: { schedule: 'Scheduled', manual: 'Manual' },
   },
   run: {

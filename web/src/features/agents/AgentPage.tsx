@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { api, unwrap } from '../../api/client.ts';
 import { agentQuery, jobsQuery } from '../../api/queries.ts';
+import { formatDateTime, useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
 import { useSession } from '../../lib/session.ts';
@@ -26,11 +27,13 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** AgentPage is the host page, keyed by the agent id: details, label
- *  problems and the host's jobs. Admins can rename and revoke. */
+/** AgentPage is the host page, keyed by the agent id: details (an offline
+ *  host says since when, from its last contact), label problems and the
+ *  host's jobs. Admins can rename and revoke. */
 export function AgentPage() {
   const { id } = useParams({ from: '/app/agents/$id' });
   const t = useT();
+  const format = useFormat();
   const { isAdmin } = useSession();
   const confirm = useConfirm();
   const toast = useToast();
@@ -95,7 +98,11 @@ export function AgentPage() {
           <span className="font-mono">{a.version}</span>
         </Detail>
         <Detail label={t('agents.details.state')}>
-          <Badge>{t(`agents.state.${state}`)}</Badge>
+          {state === 'offline' && a.last_seen_at ? (
+            <Badge title={formatDateTime(a.last_seen_at)}>{t('agents.offlineSince', { age: format.age(a.last_seen_at) })}</Badge>
+          ) : (
+            <Badge>{t(`agents.state.${state}`)}</Badge>
+          )}
         </Detail>
         <Detail label={t('agents.details.lastSeen')}>
           {a.last_seen_at ? <Age date={a.last_seen_at} /> : <span className="text-muted">{t('agents.details.never')}</span>}

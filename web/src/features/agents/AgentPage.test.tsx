@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { job } from '../../test/fixtures.ts';
+import { formatDateTime } from '../../i18n/format.ts';
 import { renderApp } from '../../test/render.tsx';
 
 const detail = {
@@ -94,5 +95,23 @@ describe('AgentPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     expect(requestsTo(fetchMock, 'DELETE /api/v1/agents/a-web')).toHaveLength(0);
+  });
+
+  it.each([
+    ['en', 'Offline since 10 min ago'],
+    ['de', 'Offline, zuletzt gesehen vor 10 min'],
+  ] as const)('says since when an offline host is offline (%s)', async (lang, text) => {
+    const seen = new Date(Date.now() - 600_000).toISOString();
+    mockApi(routes('viewer', { 'GET /api/v1/agents/a-web': () => json({ ...detail, online: false, last_seen_at: seen }) }));
+    renderApp('/agents/a-web', { lang });
+    const state = await screen.findByText(text);
+    expect(state.closest('[title]')).toHaveAttribute('title', formatDateTime(seen));
+  });
+
+  it('shows an offline host that was never seen as just offline', async () => {
+    mockApi(routes('viewer', { 'GET /api/v1/agents/a-web': () => json({ ...detail, online: false, last_seen_at: null }) }));
+    renderApp('/agents/a-web');
+    expect(await screen.findByText('Offline')).toBeInTheDocument();
+    expect(screen.queryByText(/Offline since/)).not.toBeInTheDocument();
   });
 });

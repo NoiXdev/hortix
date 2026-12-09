@@ -118,4 +118,41 @@ describe('OverviewPage', () => {
     expect(within(dbRow).getByText('revoked')).toBeInTheDocument();
     expect(within(dbRow).queryByText('offline')).not.toBeInTheDocument();
   });
+
+  it('sorts a job whose last run was missed with the failed ones and shows the run as missed', async () => {
+    const missed = job({
+      agent_id: 'a-web',
+      agent_name: 'web-1',
+      name: 'beta',
+      health: 'failed',
+      last_run: { ...job().last_run!, status: 'missed', result: null, archive_name: '', size_bytes: 0 },
+    });
+    mockApi(routes({ 'GET /api/v1/jobs': () => json({ jobs: [...jobs, missed] }) }));
+    renderApp('/');
+    const list = await rows();
+    const order = list.map((r) => within(within(r).getAllByRole('cell')[2]).getByRole('link').textContent);
+    expect(order).toEqual(['mysql', 'alpha', 'beta', 'zeta', 'redis', 'pg', 'files']);
+    const row = list.find((r) => within(r).queryByText('beta'))!;
+    expect(within(row).getByText('Missed').closest('[data-health]')).toHaveAttribute('data-health', 'failed');
+  });
+
+  it('lists the offline hosts in a tile, with when each was last seen', async () => {
+    const old = agent({ id: 'a-old', name: 'old-1', online: false, revoked: true });
+    const fresh = agent({ id: 'a-new', name: 'new-1', online: false, last_seen_at: null });
+    mockApi(routes({ 'GET /api/v1/agents': () => json({ agents: [web, { ...db, last_seen_at: new Date(Date.now() - 600_000).toISOString() }, old, fresh] }) }));
+    renderApp('/');
+    const tile = await screen.findByRole('region', { name: 'Offline hosts' });
+    expect(within(tile).getByRole('link', { name: 'db-1' })).toHaveAttribute('href', '/agents/a-db');
+    expect(within(tile).getByText('10 min ago')).toBeInTheDocument();
+    expect(within(tile).getByRole('link', { name: 'new-1' })).toBeInTheDocument();
+    expect(within(tile).getByText('never')).toBeInTheDocument();
+    expect(within(tile).queryByText('old-1')).not.toBeInTheDocument();
+  });
+
+  it('says so in the offline tile when every host is online', async () => {
+    mockApi(routes({ 'GET /api/v1/agents': () => json({ agents: [web, { ...db, online: true }] }) }));
+    renderApp('/');
+    const tile = await screen.findByRole('region', { name: 'Offline hosts' });
+    expect(within(tile).getByText('All hosts are online.')).toBeInTheDocument();
+  });
 });

@@ -42,6 +42,7 @@ export const deJobPage: Catalogue['jobPage'] = {
     size: 'Größe',
     empty: 'Noch keine Läufe.',
     loadMore: 'Mehr laden',
+    missedAt: 'Ausgeblieben: erwartet um {time}',
     triggerKind: { schedule: 'Geplant', manual: 'Manuell' },
   },
   run: {

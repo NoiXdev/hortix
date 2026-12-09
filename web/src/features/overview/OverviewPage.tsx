@@ -1,9 +1,11 @@
+import { useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { agentsQuery, jobsQuery, targetsQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
+import { Age } from '../../ui/age.tsx';
 import { buttonClass } from '../../ui/buttonStyles.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { PageHeader } from '../../ui/page-header.tsx';
@@ -15,9 +17,12 @@ const HEALTHS: Health[] = ['failed', 'warning', 'unknown', 'ok'];
 const HEALTH_COLOR: Record<Health, string> = { failed: 'text-fail', warning: 'text-warn', unknown: 'text-unknown', ok: 'text-ok' };
 
 function Tile({ title, children }: { title: string; children: React.ReactNode }) {
+  const id = useId();
   return (
-    <section className="rounded-lg border border-border bg-surface p-4">
-      <h2 className="mb-2 text-xs font-semibold text-muted">{title}</h2>
+    <section aria-labelledby={id} className="rounded-lg border border-border bg-surface p-4">
+      <h2 id={id} className="mb-2 text-xs font-semibold text-muted">
+        {title}
+      </h2>
       {children}
     </section>
   );
@@ -29,8 +34,10 @@ function countByHealth(jobs: readonly Job[]): Record<Health, number> {
   return counts;
 }
 
-/** OverviewPage: summary tiles and every job, urgent first. Refetches every
- *  15 s; a failed refetch keeps the last data and shows a banner. */
+/** OverviewPage: summary tiles (the offline hosts with their last contact
+ *  among them) and every job, urgent first: a failed or missed last run
+ *  makes a job failed. Refetches every 15 s; a failed refetch keeps the last
+ *  data and shows a banner. */
 export function OverviewPage() {
   const t = useT();
   const format = useFormat();
@@ -67,7 +74,8 @@ export function OverviewPage() {
   }
 
   const online = live.filter((a) => a.online).length;
-  const offline = new Set(live.filter((a) => !a.online).map((a) => a.id));
+  const down = live.filter((a) => !a.online).sort((a, b) => a.name.localeCompare(b.name));
+  const offline = new Set(down.map((a) => a.id));
   const revoked = new Set(agents.data.filter((a) => a.revoked).map((a) => a.id));
   const counts = countByHealth(jobs.data);
 
@@ -76,11 +84,27 @@ export function OverviewPage() {
       <PageHeader title={title} />
       <div className="flex flex-col gap-6">
         <ErrorBanner error={error} />
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Tile title={t('overview.tiles.agents')}>
             <p className="font-mono text-2xl">
               {online} / {live.length}
             </p>
+          </Tile>
+          <Tile title={t('overview.tiles.offline')}>
+            {down.length > 0 ? (
+              <ul className="flex flex-col gap-1 text-sm">
+                {down.map((a) => (
+                  <li key={a.id} className="flex justify-between gap-3">
+                    <Link to="/agents/$id" params={{ id: a.id }} className="hover:text-accent">
+                      {a.name}
+                    </Link>
+                    {a.last_seen_at ? <Age date={a.last_seen_at} /> : <span className="text-muted">{t('agents.details.never')}</span>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">{t('overview.tiles.allOnline')}</p>
+            )}
           </Tile>
           <Tile title={t('overview.tiles.jobs')}>
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

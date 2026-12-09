@@ -1,18 +1,24 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { jobRunsQuery } from '../../api/queries.ts';
-import { useFormat } from '../../i18n/format.ts';
+import { formatDateTime, useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
 import { Age } from '../../ui/age.tsx';
 import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
+import { RunStatusBadge } from '../../ui/status.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { runDuration } from './duration.ts';
-import { RunStatus } from './RunStatus.tsx';
+
+// expectedAt is a missed run's slot, to the minute, in the browser's zone:
+// "2026-12-09 04:00". The full timestamp is the tooltip.
+const expectedAt = (date: string) => formatDateTime(date).slice(0, 16).replace('T', ' ');
 
 /**
- * RunList: a job's runs, newest first, 50 per page. "Load more" follows
+ * RunList: a job's runs, newest first, 50 per page. A missed run (a
+ * scheduled slot the agent never reported) says when it was expected and has
+ * no detail link, as there is no result to show. "Load more" follows
  * `next_cursor` and appends; a run that two pages both carry (a refetch
  * moved the page edge) is shown once, by id. Refetches every 15 s; a failed
  * refetch keeps the rows and shows a banner.
@@ -46,15 +52,25 @@ export function RunList({ agent, job }: { agent: string; job: string }) {
             {rows.map((r) => (
               <tr key={r.id}>
                 <Td>
-                  <Link to="/jobs/$agent/$job/runs/$id" params={{ agent, job, id: r.id }} className="hover:text-accent">
+                  {r.status === 'missed' ? (
                     <Age date={r.started_at} />
-                  </Link>
+                  ) : (
+                    <Link to="/jobs/$agent/$job/runs/$id" params={{ agent, job, id: r.id }} className="hover:text-accent">
+                      <Age date={r.started_at} />
+                    </Link>
+                  )}
                 </Td>
                 <Td>{t(`jobPage.runs.triggerKind.${r.trigger}`)}</Td>
                 <Td>
-                  <RunStatus status={r.status} />
+                  {r.status === 'missed' ? (
+                    <span title={formatDateTime(r.started_at)}>
+                      <RunStatusBadge status="missed" label={t('jobPage.runs.missedAt', { time: expectedAt(r.started_at) })} />
+                    </span>
+                  ) : (
+                    <RunStatusBadge status={r.status} />
+                  )}
                 </Td>
-                <Td mono>{runDuration(r) ?? t('jobs.none')}</Td>
+                <Td mono>{r.status === 'missed' ? t('jobs.none') : (runDuration(r) ?? t('jobs.none'))}</Td>
                 <Td mono>{r.size_bytes > 0 ? format.bytes(r.size_bytes) : t('jobs.none')}</Td>
               </tr>
             ))}

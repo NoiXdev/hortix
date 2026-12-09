@@ -1,3 +1,4 @@
+import type { components } from '../api/schema';
 import { useT } from '../i18n/useT.ts';
 
 export type Health = 'ok' | 'warning' | 'failed' | 'unknown';
@@ -30,4 +31,26 @@ export function StatusBadge({ health, label }: { health: Health; label?: string 
       {label ?? t(`status.${health}`)}
     </span>
   );
+}
+
+export type RunStatusValue = components['schemas']['RunView']['status'];
+
+// A run's status in the colour of the health it gives its job; a running
+// run has none yet. A missed run is a failure.
+const RUN_HEALTH: Record<RunStatusValue, Health> = {
+  running: 'unknown',
+  ok: 'ok',
+  partial: 'warning',
+  failed: 'failed',
+  skipped_busy: 'warning',
+  missed: 'failed',
+};
+
+/** RunStatusBadge shows a run's status as a StatusBadge in the colour of
+ *  the job health that status gives (missed in the failed colour). `label`
+ *  replaces the status word where there is more to say ("Missed: expected
+ *  at …"). */
+export function RunStatusBadge({ status, label }: { status: RunStatusValue; label?: string }) {
+  const t = useT();
+  return <StatusBadge health={RUN_HEALTH[status]} label={label ?? t(`jobs.runStatus.${status}`)} />;
 }
