@@ -1,6 +1,9 @@
+import { enAgents } from './agents.ts';
 import { enAuth } from './auth.ts';
 import { enCommon } from './common.ts';
 import { enFormat } from './format.ts';
+import { enJobs } from './jobs.ts';
+import { enOverview } from './overview.ts';
 import { enShell } from './shell.ts';
 import { enStatus } from './status.ts';
 
@@ -11,9 +14,12 @@ import { enStatus } from './status.ts';
  * placeholders, or a plural `{ one, other }` picked by `{count}`.
  */
 export const en = {
+  agents: enAgents,
   auth: enAuth,
   common: enCommon,
   format: enFormat,
+  jobs: enJobs,
+  overview: enOverview,
   shell: enShell,
   status: enStatus,
 };

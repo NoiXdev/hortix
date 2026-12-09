@@ -1,8 +1,10 @@
 import { createRootRouteWithContext, createRoute, createRouter, redirect, type RouterHistory } from '@tanstack/react-router';
 import type { QueryClient } from '@tanstack/react-query';
 import { isApiError } from './api/problem.ts';
+import { AgentPage } from './features/agents/AgentPage.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
 import { SetupPage } from './features/auth/SetupPage.tsx';
+import { OverviewPage } from './features/overview/OverviewPage.tsx';
 import { sessionQuery, setupStatusQuery } from './lib/session.ts';
 import { Placeholder } from './ui/placeholder.tsx';
 import { RootLayout } from './ui/root-layout.tsx';
@@ -82,8 +84,9 @@ const adminRoute = createRoute({
 // One route per navigation entry. A page built by a later change replaces
 // its route's Placeholder component (and adds its sub-routes, e.g.
 // /agents/$id, under appRoute or adminRoute).
-const overviewRoute = createRoute({ getParentRoute: () => appRoute, path: '/', component: () => <Placeholder title="shell.nav.overview" /> });
+const overviewRoute = createRoute({ getParentRoute: () => appRoute, path: '/', component: OverviewPage });
 const agentsRoute = createRoute({ getParentRoute: () => appRoute, path: '/agents', component: () => <Placeholder title="shell.nav.agents" /> });
+const agentRoute = createRoute({ getParentRoute: () => appRoute, path: '/agents/$id', component: AgentPage });
 const targetsRoute = createRoute({ getParentRoute: () => appRoute, path: '/targets', component: () => <Placeholder title="shell.nav.targets" /> });
 const policiesRoute = createRoute({ getParentRoute: () => appRoute, path: '/policies', component: () => <Placeholder title="shell.nav.policies" /> });
 const credentialsRoute = createRoute({ getParentRoute: () => appRoute, path: '/credentials', component: () => <Placeholder title="shell.nav.credentials" /> });
@@ -98,6 +101,7 @@ const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     overviewRoute,
     agentsRoute,
+    agentRoute,
     targetsRoute,
     policiesRoute,
     credentialsRoute,

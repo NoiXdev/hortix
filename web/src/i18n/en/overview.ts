@@ -1,0 +1,14 @@
+export const enOverview = {
+  tiles: {
+    agents: 'Hosts online',
+    jobs: 'Jobs by health',
+    sizes: 'Size of latest backups',
+    noTargets: 'No targets configured.',
+  },
+  jobsTitle: 'Jobs',
+  empty: {
+    title: 'No hosts yet',
+    body: 'Enroll a host and its labeled containers show up here as backup jobs.',
+    cta: 'Add your first host',
+  },
+};

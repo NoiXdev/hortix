@@ -10,6 +10,8 @@ export default defineConfig({
     // A real origin, so relative /api/... URLs resolve under jsdom.
     environmentOptions: { jsdom: { url: 'http://localhost:3000/' } },
     globals: true,
+    // Spies (vi.spyOn) are restored after each test, so none leaks across tests.
+    restoreMocks: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     // e2e/ holds Playwright specs, run by Playwright, never by Vitest.
