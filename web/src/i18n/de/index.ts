@@ -1,4 +1,5 @@
 import type { Catalogue } from '../types.ts';
+import { deAccount } from './account.ts';
 import { deAgents } from './agents.ts';
 import { deAudit } from './audit.ts';
 import { deAuth } from './auth.ts';
@@ -14,9 +15,11 @@ import { deShell } from './shell.ts';
 import { deStatus } from './status.ts';
 import { deSystem } from './system.ts';
 import { deTargets } from './targets.ts';
+import { deUsers } from './users.ts';
 
 /** The German catalogue: the same areas and keys as en/index.ts. */
 export const de: Catalogue = {
+  account: deAccount,
   agents: deAgents,
   audit: deAudit,
   auth: deAuth,
@@ -32,4 +35,5 @@ export const de: Catalogue = {
   status: deStatus,
   system: deSystem,
   targets: deTargets,
+  users: deUsers,
 };

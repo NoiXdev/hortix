@@ -58,3 +58,17 @@ export function Input({ className, mono = false, ...props }: ComponentProps<'inp
     />
   );
 }
+
+/** Select is the native select of a form, in the look of Input. */
+export function Select({ className, ...props }: ComponentProps<'select'>) {
+  return (
+    <select
+      className={cn(
+        'h-9 w-full rounded-md border border-border bg-ink px-3 text-sm text-text',
+        'focus-visible:border-accent focus-visible:outline-none aria-invalid:border-fail disabled:opacity-50',
+        className,
+      )}
+      {...props}
+    />
+  );
+}

@@ -10,7 +10,8 @@ export interface DeleteDialogProps {
   message?: string;
   /** The error of the delete request; an in-use 409 lists its refs as links. */
   error: unknown;
-  refs: { kind: RefKind; agents?: RefAgent[] };
+  /** How to link the refs of an in-use 409; without it, any refs stay text. */
+  refs?: { kind: RefKind; agents?: RefAgent[] };
   busy: boolean;
   onConfirm: () => void;
   onClose: () => void;

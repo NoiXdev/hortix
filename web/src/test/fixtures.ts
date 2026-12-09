@@ -128,3 +128,19 @@ export function credential(over: Partial<CredentialFixture> = {}): CredentialFix
     ...over,
   };
 }
+
+export type UserFixture = Schemas['UserView'];
+
+/** user builds an enabled, UI-owned viewer without TOTP. */
+export function user(over: Partial<UserFixture> = {}): UserFixture {
+  return {
+    created_at: '2026-12-01T10:00:00Z',
+    disabled: false,
+    id: '44444444-4444-4444-8444-444444444444',
+    managed: false,
+    role: 'viewer',
+    totp_enabled: false,
+    username: 'bob',
+    ...over,
+  };
+}

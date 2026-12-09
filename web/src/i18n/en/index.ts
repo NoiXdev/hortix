@@ -1,3 +1,4 @@
+import { enAccount } from './account.ts';
 import { enAgents } from './agents.ts';
 import { enAudit } from './audit.ts';
 import { enAuth } from './auth.ts';
@@ -13,6 +14,7 @@ import { enShell } from './shell.ts';
 import { enStatus } from './status.ts';
 import { enSystem } from './system.ts';
 import { enTargets } from './targets.ts';
+import { enUsers } from './users.ts';
 
 /**
  * The English catalogue, the source of every key (types.ts: Catalogue).
@@ -21,6 +23,7 @@ import { enTargets } from './targets.ts';
  * placeholders, or a plural `{ one, other }` picked by `{count}`.
  */
 export const en = {
+  account: enAccount,
   agents: enAgents,
   audit: enAudit,
   auth: enAuth,
@@ -36,4 +39,5 @@ export const en = {
   status: enStatus,
   system: enSystem,
   targets: enTargets,
+  users: enUsers,
 };

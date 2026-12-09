@@ -16,5 +16,4 @@ export const enShell = {
   logout: 'Log out',
   version: 'v{version}',
   roles: { admin: 'Admin', viewer: 'Viewer' },
-  placeholder: 'This page is not built yet.',
 };

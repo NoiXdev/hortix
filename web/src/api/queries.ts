@@ -90,3 +90,9 @@ export const auditQuery = infiniteQueryOptions({
   queryFn: ({ pageParam }) => unwrap(api.GET('/api/v1/audit', { params: { query: { limit: AUDIT_PAGE_SIZE, ...(pageParam ? { cursor: pageParam } : {}) } } })),
   getNextPageParam: (last) => last.next_cursor || undefined,
 });
+
+/** GET /users (admins only), config-managed users included. */
+export const usersQuery = queryOptions({
+  queryKey: ['users'],
+  queryFn: async () => (await unwrap(api.GET('/api/v1/users'))).users ?? [],
+});

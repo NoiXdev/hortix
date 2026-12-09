@@ -18,5 +18,4 @@ export const deShell: Catalogue['shell'] = {
   logout: 'Abmelden',
   version: 'v{version}',
   roles: { admin: 'Admin', viewer: 'Betrachter' },
-  placeholder: 'Diese Seite ist noch nicht fertig.',
 };
