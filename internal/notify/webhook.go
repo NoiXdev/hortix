@@ -33,7 +33,7 @@ type WebhookSender struct {
 // errors name the URL's scheme and host only, since the path may carry a
 // token.
 func (w *WebhookSender) Send(ctx context.Context, ch catalog.Channel, s Secrets, msg Message) error {
-	where := maskURL(ch.Webhook.URL)
+	where := MaskURL(ch.Webhook.URL)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ch.Webhook.URL, bytes.NewReader(msg.JSON))
 	if err != nil {
 		return fmt.Errorf("build webhook request to %s: invalid URL", where)
@@ -41,6 +41,9 @@ func (w *WebhookSender) Send(ctx context.Context, ch catalog.Channel, s Secrets,
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "hortix/"+w.Version)
 	req.Header.Set("X-Hortix-Event", string(msg.Kind))
+	if msg.ID != "" {
+		req.Header.Set("X-Hortix-Delivery", msg.ID)
+	}
 	if s.SigningSecret != "" {
 		mac := hmac.New(sha256.New, []byte(s.SigningSecret))
 		mac.Write(msg.JSON)
@@ -57,13 +60,26 @@ func (w *WebhookSender) Send(ctx context.Context, ch catalog.Channel, s Secrets,
 	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		detail := strings.TrimSpace(string(body))
-		if detail != "" {
-			detail = ": " + detail
-		}
-		return fmt.Errorf("webhook %s answered %s%s", where, resp.Status, detail)
+		return &responseError{where: where, status: resp.Status, body: strings.TrimSpace(string(body))}
 	}
 	return nil
+}
+
+// responseError is a webhook's non-2xx answer. Its text holds an excerpt of
+// the body, which may echo the URL or other details; summary leaves it out.
+type responseError struct {
+	where, status, body string
+}
+
+func (e *responseError) summary() string {
+	return fmt.Sprintf("webhook %s answered %s", e.where, e.status)
+}
+
+func (e *responseError) Error() string {
+	if e.body == "" {
+		return e.summary()
+	}
+	return e.summary() + ": " + e.body
 }
 
 // client is w.Client, or a default client, that follows no redirect.
@@ -77,11 +93,12 @@ func (w *WebhookSender) client() *http.Client {
 	return c
 }
 
-// maskURL is raw cut to scheme://host/…, without user info, path or query.
-func maskURL(raw string) string {
+// MaskURL is raw cut to scheme://host/…, without user info, path or query,
+// which may carry a token; "…" when raw is not an absolute URL.
+func MaskURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme == "" || u.Host == "" {
-		return "the webhook URL"
+		return "…"
 	}
 	return u.Scheme + "://" + u.Host + "/…"
 }

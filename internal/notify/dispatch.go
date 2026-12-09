@@ -27,13 +27,17 @@ func retryDelay(attempt int) (time.Duration, bool) {
 	return delays[attempt-1], true
 }
 
-// Dispatcher sends the outbox's due rows.
+// Dispatcher sends the outbox's due rows. Exactly one dispatcher may run per
+// database: rows are not claimed, so a second one would send them twice.
 type Dispatcher struct {
 	Service *Service
 	// Tick is the interval between sends; 0 means 10 s.
 	Tick time.Duration
 	// Ticks, when set, replaces the ticker; tests drive the loop with it.
 	Ticks <-chan time.Time
+	// markContext bounds recording an attempt; nil means markTimeout,
+	// detached from ctx so a shutdown does not lose the record.
+	markContext func(ctx context.Context) (context.Context, context.CancelFunc)
 }
 
 // Run sends due rows once at start and then on every tick until ctx ends.
@@ -100,14 +104,14 @@ func (d *Dispatcher) DispatchDue(ctx context.Context) error {
 
 // deliver sends one row and records the attempt; it reports whether the send
 // succeeded. A send cut short by ctx ending is not counted as an attempt.
+// The record's own deadline starts after the send, which may take up to
+// sendTimeout.
 func (d *Dispatcher) deliver(ctx context.Context, r outboxRow) bool {
 	s := d.Service
-	mctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), markTimeout)
-	defer cancel()
 	if r.BadEvent != nil {
-		if merr := s.markFailed(mctx, r.ID, s.Now(), nil, errorText(r.BadEvent)); merr != nil {
-			s.log().ErrorContext(ctx, "record notification", "row", r.ID, "error", merr)
-		}
+		d.record(ctx, r.ID, func(mctx context.Context) error {
+			return s.markFailed(mctx, r.ID, s.Now(), nil, errorText(r.BadEvent))
+		})
 		return true
 	}
 	err := d.send(ctx, r)
@@ -116,9 +120,7 @@ func (d *Dispatcher) deliver(ctx context.Context, r outboxRow) bool {
 	}
 	now := s.Now()
 	if err == nil {
-		if merr := s.markSent(mctx, r.ID, now); merr != nil {
-			s.log().ErrorContext(ctx, "record notification", "row", r.ID, "error", merr)
-		}
+		d.record(ctx, r.ID, func(mctx context.Context) error { return s.markSent(mctx, r.ID, now) })
 		return true
 	}
 	msg := errorText(err)
@@ -128,12 +130,26 @@ func (d *Dispatcher) deliver(ctx context.Context, r outboxRow) bool {
 		n := now.Add(wait)
 		next = &n
 	}
-	if merr := s.markFailed(mctx, r.ID, now, next, msg); merr != nil {
-		s.log().ErrorContext(ctx, "record notification", "row", r.ID, "error", merr)
-	}
+	d.record(ctx, r.ID, func(mctx context.Context) error { return s.markFailed(mctx, r.ID, now, next, msg) })
 	s.log().WarnContext(ctx, "notification not delivered", "channel_id", r.ChannelID, "event", string(r.Event.Kind),
 		"attempt", attempt, "final", next == nil, "error", msg)
 	return false
+}
+
+// record runs mark under a fresh mark context; a failure is logged.
+func (d *Dispatcher) record(ctx context.Context, rowID string, mark func(context.Context) error) {
+	mctx, cancel := d.markCtx(ctx)
+	defer cancel()
+	if err := mark(mctx); err != nil {
+		d.Service.log().ErrorContext(ctx, "record notification", "row", rowID, "error", err)
+	}
+}
+
+func (d *Dispatcher) markCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	if d.markContext != nil {
+		return d.markContext(ctx)
+	}
+	return context.WithTimeout(context.WithoutCancel(ctx), markTimeout)
 }
 
 // send reads the channel and sends the row's event over it.
@@ -143,16 +159,17 @@ func (d *Dispatcher) send(ctx context.Context, r outboxRow) error {
 	if err != nil {
 		return err
 	}
-	return s.send(ctx, ch, r.Event)
+	return s.send(ctx, ch, r.Event, r.ID)
 }
 
-// errorText is the stored text of a failed attempt. A *SendError is already
-// cleaned; any other error (reading the channel or its secrets) carries no
+// errorText is the stored text of a failed attempt, which viewers see. A
+// *SendError gives its summary, already cleaned and without a response
+// body; any other error (reading the channel or its secrets) carries no
 // secret and is only cut.
 func errorText(err error) string {
 	var se *SendError
 	if errors.As(err, &se) {
-		return se.Msg
+		return se.Summary
 	}
 	return cleanError(err.Error(), Secrets{})
 }

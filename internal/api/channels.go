@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -213,12 +212,14 @@ func (s *server) deleteChannel(ctx context.Context, in *channelIDInput) (*struct
 	return nil, nil
 }
 
-// channelTestAudit is the audit detail of a test send; the send error is
-// not recorded.
+// channelTestAudit is the audit detail of a test send. Outcome is sent,
+// failed (the server refused or was unreachable) or error (the hub could not
+// send, for example its secrets did not open); the error text is not
+// recorded.
 type channelTestAudit struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Result string `json:"result"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Outcome string `json:"outcome"`
 }
 
 func (s *server) testChannel(ctx context.Context, in *channelIDInput) (*struct{}, error) {
@@ -228,12 +229,18 @@ func (s *server) testChannel(ctx context.Context, in *channelIDInput) (*struct{}
 	}
 	err = s.d.Notify.SendTest(ctx, ch.ID)
 	var se *notify.SendError
+	outcome := "error"
 	switch {
 	case err == nil:
-		s.audit(ctx, actor(ctx), "channel.test", ch.ID, channelTestAudit{ID: ch.ID, Name: ch.Name, Result: "sent"})
-		return nil, nil
+		outcome = "sent"
 	case errors.As(err, &se):
-		s.audit(ctx, actor(ctx), "channel.test", ch.ID, channelTestAudit{ID: ch.ID, Name: ch.Name, Result: "failed"})
+		outcome = "failed"
+	}
+	s.audit(ctx, actor(ctx), "channel.test", ch.ID, channelTestAudit{ID: ch.ID, Name: ch.Name, Outcome: outcome})
+	switch {
+	case err == nil:
+		return nil, nil
+	case se != nil:
 		return nil, huma.NewError(http.StatusBadGateway, se.Msg)
 	}
 	return nil, catalogErr(err)
@@ -276,7 +283,7 @@ func newChannelView(ch catalog.Channel, usedBy []string, fullURL bool) channelVi
 	case config.ChannelWebhook:
 		u := ch.Webhook.URL
 		if !fullURL {
-			u = maskURL(u)
+			u = notify.MaskURL(u)
 		}
 		v.Webhook = &webhookView{URL: u, SigningSecretSet: ch.HasSigningSecret}
 	}
@@ -287,14 +294,4 @@ func newChannelView(ch catalog.Channel, usedBy []string, fullURL bool) channelVi
 func isAdmin(ctx context.Context) bool {
 	u, ok := auth.UserFrom(ctx)
 	return ok && u.Role == auth.RoleAdmin
-}
-
-// maskURL is raw cut to scheme://host/…, without user info, path or query,
-// which may carry a token; "…" when raw does not parse.
-func maskURL(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return "…"
-	}
-	return u.Scheme + "://" + u.Host + "/…"
 }

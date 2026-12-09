@@ -7,7 +7,7 @@ import (
 	"mime/quotedprintable"
 	"net"
 	"net/mail"
-	"regexp"
+	"net/smtp"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,6 +44,7 @@ func TestEmailSender(t *testing.T) {
 	ev := Event{Kind: KindRunFailed, At: now, AgentID: renderAgent, AgentName: "büro-1", Job: "größe", RunID: "r1",
 		Status: "failed", Error: "dump: exit 1"}
 	msg := Render(ev, "de", "https://hortix.example.com")
+	msg.ID = "row-7c"
 	secrets := Secrets{Password: testPassword}
 
 	t.Run("starttls with a login", func(t *testing.T) {
@@ -180,8 +181,6 @@ func TestEmailSender(t *testing.T) {
 	})
 }
 
-var messageID = regexp.MustCompile(`^<[^<>@\s]+@example\.com>$`)
-
 func checkHeaders(t *testing.T, data string, msg Message, now time.Time) {
 	t.Helper()
 	m, err := mail.ReadMessage(strings.NewReader(data))
@@ -203,8 +202,8 @@ func checkHeaders(t *testing.T, data string, msg Message, now time.Time) {
 	if d, err := h.Date(); err != nil || !d.Equal(now) {
 		t.Errorf("date = %v (%v), want %v", d, err, now)
 	}
-	if id := h.Get("Message-ID"); !messageID.MatchString(id) {
-		t.Errorf("message id = %q", id)
+	if id := h.Get("Message-ID"); id != "<"+msg.ID+"@example.com>" {
+		t.Errorf("message id = %q, want one from the delivery id %q", id, msg.ID)
 	}
 	if ct := h.Get("Content-Type"); ct != "text/plain; charset=utf-8" {
 		t.Errorf("content type = %q", ct)
@@ -228,5 +227,33 @@ func checkHeaders(t *testing.T, data string, msg Message, now time.Time) {
 	}
 	if got := strings.ReplaceAll(string(b), "\r\n", "\n"); strings.TrimRight(got, "\n") != strings.TrimRight(msg.Text, "\n") {
 		t.Errorf("body = %q, want %q", got, msg.Text)
+	}
+}
+
+func TestPlainAuthRefusesPlainText(t *testing.T) {
+	tests := []struct {
+		name     string
+		tls      bool
+		loopback bool
+		wantErr  bool
+	}{
+		{"plain to a remote host", false, false, true},
+		{"plain to loopback", false, true, false},
+		{"tls to a remote host", true, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := &plainAuth{user: "u", pass: testPassword, loopback: tt.loopback}
+			mech, ir, err := a.Start(&smtp.ServerInfo{Name: "mail.test", TLS: tt.tls, Auth: []string{"PLAIN"}})
+			if tt.wantErr {
+				if err == nil || len(ir) != 0 || strings.Contains(err.Error(), testPassword) {
+					t.Fatalf("start = %q, %q, %v; want a refusal without the login", mech, ir, err)
+				}
+				return
+			}
+			if err != nil || mech != "PLAIN" || string(ir) != "\x00u\x00"+testPassword {
+				t.Fatalf("start = %q, %q, %v", mech, ir, err)
+			}
+		})
 	}
 }

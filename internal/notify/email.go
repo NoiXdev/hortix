@@ -142,7 +142,8 @@ func (e *EmailSender) dial(ctx context.Context, addr string) (net.Conn, error) {
 }
 
 // compose builds the message: headers, then the text as quoted-printable
-// UTF-8. Header values are encoded, so a name with a line break cannot add a
+// UTF-8. The Message-ID derives from the delivery id, so a retry of one
+// delivery keeps it. Header values are encoded, so a name with a line break cannot add a
 // header.
 func (e *EmailSender) compose(from *mail.Address, to []*mail.Address, msg Message) []byte {
 	now := time.Now
@@ -160,7 +161,11 @@ func (e *EmailSender) compose(from *mail.Address, to []*mail.Address, msg Messag
 	header("To", strings.Join(tos, ", "))
 	header("Subject", mime.QEncoding.Encode("utf-8", msg.Subject))
 	header("Date", now().Format(time.RFC1123Z))
-	header("Message-ID", "<"+uuid.NewString()+"@"+domain+">")
+	id := msg.ID
+	if id == "" {
+		id = uuid.NewString()
+	}
+	header("Message-ID", "<"+id+"@"+domain+">")
 	header("MIME-Version", "1.0")
 	header("Content-Type", "text/plain; charset=utf-8")
 	header("Content-Transfer-Encoding", "quoted-printable")

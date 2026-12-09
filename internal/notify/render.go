@@ -11,8 +11,11 @@ import (
 )
 
 // Message is an event rendered for one channel: Subject and Text for e-mail,
-// JSON for a webhook. Kind is the event's kind.
+// JSON for a webhook. Kind is the event's kind. ID identifies the delivery:
+// the outbox row's id, the same on every retry, so receivers can drop a
+// repeat; a test send has a fresh one. Render leaves it empty.
 type Message struct {
+	ID            string
 	Kind          Kind
 	Subject, Text string
 	JSON          []byte

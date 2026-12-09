@@ -89,6 +89,17 @@ func TestWebhookSender(t *testing.T) {
 		}
 	})
 
+	t.Run("delivery id", func(t *testing.T) {
+		m := msg
+		m.ID = "row-1"
+		if err := s.Send(t.Context(), hookChannel(srv.URL+"/ok"), Secrets{}, m); err != nil {
+			t.Fatalf("send: %v", err)
+		}
+		if v := last().Header.Get("X-Hortix-Delivery"); v != "row-1" {
+			t.Fatalf("X-Hortix-Delivery = %q, want row-1", v)
+		}
+	})
+
 	t.Run("unsigned", func(t *testing.T) {
 		if err := s.Send(t.Context(), hookChannel(srv.URL+"/ok"), Secrets{}, msg); err != nil {
 			t.Fatalf("send: %v", err)

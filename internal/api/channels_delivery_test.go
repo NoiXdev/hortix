@@ -49,8 +49,16 @@ func TestChannelTestRoute(t *testing.T) {
 		t.Fatalf("sends = %d, want 2", n)
 	}
 
+	// A send the hub cannot even start (its sealed secret does not open) is
+	// a 500, and audited as well.
+	if _, err := f.db.Exec(`UPDATE notification_channels SET password_sealed = x'00' WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, f.do(request{method: http.MethodPost, path: path, cookie: adminC}), http.StatusInternalServerError, "")
+
 	rows := f.auditRows("channel.test")
-	if len(rows) != 2 || !strings.Contains(rows[0], `"result":"sent"`) || !strings.Contains(rows[1], `"result":"failed"`) {
+	if len(rows) != 3 || !strings.Contains(rows[0], `"outcome":"sent"`) || !strings.Contains(rows[1], `"outcome":"failed"`) ||
+		!strings.Contains(rows[2], `"outcome":"error"`) {
 		t.Fatalf("audit rows = %q", rows)
 	}
 	for _, r := range rows {

@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -311,5 +315,121 @@ func TestDispatcherFailsAnUnreadableRow(t *testing.T) {
 	}
 	if n := len(f.email.sends()); n != 1 {
 		t.Fatalf("sends = %d, want 1", n)
+	}
+}
+
+// expiringMarks hands out mark contexts that the test expires at will, so
+// "the mark timeout elapsed during the send" needs no sleep.
+type expiringMarks struct {
+	mu      sync.Mutex
+	cancels []context.CancelFunc
+}
+
+func (m *expiringMarks) new(ctx context.Context) (context.Context, context.CancelFunc) {
+	c, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	m.mu.Lock()
+	m.cancels = append(m.cancels, cancel)
+	m.mu.Unlock()
+	return c, cancel
+}
+
+// expire ends every mark context handed out so far.
+func (m *expiringMarks) expire() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, c := range m.cancels {
+		c()
+	}
+}
+
+func TestDispatcherRecordsASlowSend(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fail=%v", fail), func(t *testing.T) {
+			f := newFixture(t)
+			f.emailChannel("mail")
+			marks := &expiringMarks{}
+			f.email.fail = func(int, catalog.Channel, Secrets) error {
+				// The send outlasts any mark context made before it.
+				marks.expire()
+				if fail {
+					return errBoom
+				}
+				return nil
+			}
+			f.offline("k")
+			d := &Dispatcher{Service: f.svc, markContext: marks.new}
+			if err := d.DispatchDue(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			r := f.rows()[0]
+			if r.Attempts != 1 {
+				t.Fatalf("row = %+v, want the attempt recorded", r)
+			}
+			if fail && (r.Status != "pending" || !strings.Contains(r.LastError, "boom")) {
+				t.Fatalf("row = %+v, want pending with the error", r)
+			}
+			if !fail && r.Status != "sent" {
+				t.Fatalf("row = %+v, want sent", r)
+			}
+		})
+	}
+}
+
+func TestDispatcherPassesTheRowID(t *testing.T) {
+	f := newFixture(t)
+	f.emailChannel("mail")
+	f.email.fail = func(n int, _ catalog.Channel, _ Secrets) error {
+		if n == 1 {
+			return errBoom
+		}
+		return nil
+	}
+	f.offline("k")
+	f.dispatch()
+	f.clk.advance(time.Minute)
+	f.dispatch()
+	var id string
+	if err := f.db.QueryRow(`SELECT id FROM notify_outbox`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	got := f.email.sends()
+	if len(got) != 2 || got[0].Msg.ID != id || got[1].Msg.ID != id {
+		t.Fatalf("message ids = %q, %q, want the row id %q on every attempt", got[0].Msg.ID, got[1].Msg.ID, id)
+	}
+	if err := f.svc.SendTest(t.Context(), f.rows()[0].ChannelID); err != nil {
+		t.Fatal(err)
+	}
+	if tid := f.email.sends()[2].Msg.ID; tid == "" || tid == id {
+		t.Fatalf("test send id = %q, want a fresh one", tid)
+	}
+}
+
+func TestStoredErrorOmitsTheResponseBody(t *testing.T) {
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, "no route for "+r.URL.Path) //nolint:gosec // test server echoes the path on purpose
+	}))
+	t.Cleanup(hook.Close)
+	f := newFixture(t)
+	f.svc.Senders["webhook"] = &WebhookSender{Client: hook.Client(), Version: "t"}
+	ch, err := f.cat.CreateChannel(t.Context(), catalog.Channel{Name: "hook", Type: "webhook",
+		Webhook: catalog.WebhookSettings{URL: hook.URL + "/token-5a7b"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.offline("k")
+	f.dispatch()
+	d, err := f.svc.LastDelivery(t.Context(), ch.ID)
+	if err != nil || d == nil || !strings.Contains(d.Error, "500") || strings.Contains(d.Error, "token-5a7b") ||
+		strings.Contains(d.Error, "no route") {
+		t.Fatalf("last delivery = %+v, %v; want the status without the body", d, err)
+	}
+	if logs := f.logs.String(); strings.Contains(logs, "token-5a7b") {
+		t.Fatalf("logs hold the URL path: %s", logs)
+	}
+	// The admin's test send shows the body excerpt.
+	err = f.svc.SendTest(t.Context(), ch.ID)
+	if err == nil || !strings.Contains(err.Error(), "no route for /token-5a7b") {
+		t.Fatalf("send test error = %v, want the body excerpt", err)
 	}
 }

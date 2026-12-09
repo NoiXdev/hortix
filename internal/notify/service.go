@@ -65,9 +65,11 @@ type Service struct {
 	Version string
 }
 
-// SendError is a failed test send. Its text is cut and free of the channel's
-// secrets, so it may be shown to the user.
-type SendError struct{ Msg string }
+// SendError is a failed send. Msg and Summary are cut and free of the
+// channel's secrets. Msg may hold an excerpt of the server's answer and is
+// for the admin who sends a test; Summary leaves the answer out and is what
+// the outbox stores, which viewers see.
+type SendError struct{ Msg, Summary string }
 
 func (e *SendError) Error() string { return e.Msg }
 
@@ -80,7 +82,7 @@ func (s *Service) SendTest(ctx context.Context, channelID string) error {
 		return fmt.Errorf("send test: %w", err)
 	}
 	ev := Event{Kind: KindTest, At: s.Now()}
-	if err := s.send(ctx, ch, ev); err != nil {
+	if err := s.send(ctx, ch, ev, uuid.NewString()); err != nil {
 		var se *SendError
 		if errors.As(err, &se) {
 			return se
@@ -90,22 +92,26 @@ func (s *Service) SendTest(ctx context.Context, channelID string) error {
 	return nil
 }
 
-// send renders ev for ch and sends it within sendTimeout. A failure of the
-// sender is a *SendError; reading the secrets is a plain error.
-func (s *Service) send(ctx context.Context, ch catalog.Channel, ev Event) error {
+// send renders ev for ch as delivery id and sends it within sendTimeout. A
+// failure of the sender is a *SendError; reading the secrets is a plain
+// error.
+func (s *Service) send(ctx context.Context, ch catalog.Channel, ev Event, id string) error {
 	pw, sig, err := s.Secrets.ChannelSecrets(ctx, ch.ID)
 	if err != nil {
 		return fmt.Errorf("read channel secrets: %w", err)
 	}
 	sender := s.sender(ch.Type)
 	if sender == nil {
-		return &SendError{Msg: fmt.Sprintf("no sender for channel type %q", ch.Type)}
+		msg := fmt.Sprintf("no sender for channel type %q", ch.Type)
+		return &SendError{Msg: msg, Summary: msg}
 	}
 	sctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
 	sec := Secrets{Password: pw, SigningSecret: sig}
-	if err := sender.Send(sctx, ch, sec, Render(ev, ch.Language, s.PublicURL)); err != nil {
-		return &SendError{Msg: cleanError(err.Error(), sec)}
+	msg := Render(ev, ch.Language, s.PublicURL)
+	msg.ID = id
+	if err := sender.Send(sctx, ch, sec, msg); err != nil {
+		return &SendError{Msg: cleanError(err.Error(), sec), Summary: cleanError(summary(err), sec)}
 	}
 	return nil
 }
@@ -128,6 +134,15 @@ func (s *Service) log() *slog.Logger {
 		return slog.New(slog.DiscardHandler)
 	}
 	return s.Log
+}
+
+// summary is err's text without a server's answer body.
+func summary(err error) string {
+	var re *responseError
+	if errors.As(err, &re) {
+		return re.summary()
+	}
+	return err.Error()
 }
 
 // cleanError removes the secrets from msg and cuts it to maxErrorLen
