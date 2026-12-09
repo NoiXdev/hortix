@@ -1,0 +1,20 @@
+<!doctype html>
+<!--
+  Placeholder for the built web UI.
+
+  It is committed so `go build ./...` and `go test ./...` work without Node.
+  `make build` and the Docker image replace it with the real build of web/
+  before compiling; see internal/web/embed.go and the Makefile's build target.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hortix</title>
+  </head>
+  <body>
+    <div id="root">
+      The Hortix web UI has not been built into this binary. Run
+      <code>make build</code> to embed it.
+    </div>
+  </body>
+</html>

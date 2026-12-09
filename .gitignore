@@ -5,3 +5,19 @@ brand/tools/node_modules/
 *.age
 /scratch/
 /.bin/
+
+# Web UI: dependencies, build output, scratch files and the brand copies
+# web/scripts/brand.mjs makes from brand/.
+web/node_modules/
+web/dist/
+web/.tmp/
+web/coverage/
+web/tsconfig.tsbuildinfo
+web/public/
+web/src/brand/
+web/src/styles/tokens.css
+
+# internal/web/dist holds the committed placeholder index.html; anything else
+# there is the real build `make build` copies in for the duration of go build.
+internal/web/dist/*
+!internal/web/dist/index.html

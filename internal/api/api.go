@@ -23,6 +23,7 @@ import (
 	"github.com/noixdev/hortix/internal/catalog"
 	"github.com/noixdev/hortix/internal/enroll"
 	"github.com/noixdev/hortix/internal/runs"
+	"github.com/noixdev/hortix/internal/web"
 )
 
 // prefix is the path every operation is registered under.
@@ -133,6 +134,9 @@ func newServer(d Deps) *server {
 	cfg.Transformers = append(cfg.Transformers, redactErrorValues)
 	s.api = humachi.New(r, cfg)
 	s.registerRoutes()
+	// Every path no operation matched goes to the web UI, which serves its
+	// files and app routes and still 404s unknown paths under /api.
+	r.NotFound(web.Handler().ServeHTTP)
 	s.h = s.crossOrigin(r)
 	return s
 }

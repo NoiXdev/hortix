@@ -1,0 +1,33 @@
+@import 'tailwindcss';
+/* Copied from brand/tokens.css by scripts/brand.mjs; never edited here. */
+@import './tokens.css';
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/jetbrains-mono/latin-400.css';
+
+/* Tailwind utilities (bg-ink, text-accent, text-ok, font-mono, ...) read the
+   brand tokens. Dark-first: there is no light palette. */
+@theme inline {
+  --color-ink: var(--hx-ink);
+  --color-surface: var(--hx-surface);
+  --color-border: var(--hx-border);
+  --color-text: var(--hx-text);
+  --color-muted: var(--hx-muted);
+  --color-paper: var(--hx-paper);
+  --color-accent: var(--hx-accent);
+  --color-accent-dim: var(--hx-accent-dim);
+  --color-ok: var(--hx-ok);
+  --color-warn: var(--hx-warn);
+  --color-fail: var(--hx-fail);
+  --color-unknown: var(--hx-unknown);
+  --font-sans: var(--hx-font-sans);
+  --font-mono: var(--hx-font-mono);
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-ink font-sans text-text antialiased;
+}

@@ -1,5 +1,15 @@
 .git
 .superpowers
 bin
-brand
 docs
+# The web build needs brand/tokens.css, brand/favicon/ and brand/logo/.
+brand/tools
+brand/logo/png
+web/node_modules
+web/dist
+web/.tmp
+web/coverage
+web/tsconfig.tsbuildinfo
+web/public
+web/src/brand
+web/src/styles/tokens.css

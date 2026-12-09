@@ -1,4 +1,4 @@
-.PHONY: test test-integration test-e2e lint build image proto-tools proto-lint proto-gen
+.PHONY: test test-integration test-e2e lint build image web-deps web-build web-test web-lint api-gen proto-tools proto-lint proto-gen
 
 VERSION ?= $(shell sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' version.json)
 LDFLAGS := -X github.com/noixdev/hortix/internal/buildinfo.Version=$(VERSION)
@@ -16,8 +16,37 @@ test-e2e:
 lint:
 	golangci-lint run ./...
 
-build:
-	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/hortix ./cmd/hortix
+# internal/web/dist/index.html is a committed placeholder, so `go build ./...`
+# works without Node. build copies the real SPA (web/dist) over it and compiles,
+# so go:embed takes the real files into the binary. Then it removes the copy
+# and restores the committed placeholder, whether or not the copy or the
+# compile succeeded: the tree is left as committed, only bin/hortix changes.
+build: web-build
+	rm -rf internal/web/dist && cp -R web/dist internal/web/dist && \
+	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/hortix ./cmd/hortix; \
+	status=$$?; \
+	rm -rf internal/web/dist; \
+	git checkout -- internal/web/dist; \
+	exit $$status
+
+# The web UI in web/. npm ci runs only when node_modules is missing; run it
+# yourself after changing package-lock.json.
+web-deps:
+	@test -d web/node_modules || (cd web && npm ci)
+
+web-build: web-deps
+	cd web && npm run build
+
+web-test: web-deps
+	cd web && npm test
+
+web-lint: web-deps
+	cd web && npm run lint
+
+# Regenerates web/src/api/schema.d.ts from `hortix openapi`. Run it after
+# changing an API shape and commit the result; CI fails on a stale schema.
+api-gen: web-deps
+	cd web && npm run api:gen
 
 image:
 	docker build --build-arg VERSION=$(VERSION) -t hortix:dev .

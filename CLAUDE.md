@@ -58,6 +58,11 @@ Process modes (`internal/cli`): `hub`, `agent` (with a hub or standalone),
 - `secretbox` - AES-256-GCM sealing under `HORTIX_SECRET_KEY`
 - `store` - hub SQLite store and migrations
 - `target` (+`targetfake`) - remote archive storage (S3)
+- `web` - serves the embedded SPA (`dist/` holds a committed placeholder)
+
+Web UI: `web/` is the React SPA (Vite, TypeScript, Tailwind), built into
+`web/dist` and embedded by `make build`; its API types in
+`web/src/api/schema.d.ts` are generated from `hortix openapi`.
 
 ## Workflow
 
@@ -71,7 +76,9 @@ Process modes (`internal/cli`): `hub`, `agent` (with a hub or standalone),
 - `make test-integration` - tests tagged `integration` (needs Docker)
 - `make test-e2e` - tests tagged `e2e`
 - `make lint` - golangci-lint (gofmt -s, govet, errcheck, staticcheck, revive, gosec)
-- `make build` - static binary at `bin/hortix`
+- `make build` - static binary at `bin/hortix`, with the web UI built and embedded (needs Node)
+- `make web-build` / `make web-test` / `make web-lint` - build, unit-test and lint the SPA in `web/`
+- `make api-gen` - regenerate `web/src/api/schema.d.ts` after changing an API shape (commit it)
 - `make image` - `docker build -t hortix:dev .`
 
 ## Docs

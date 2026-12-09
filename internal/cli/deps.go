@@ -61,5 +61,6 @@ func newRegistryWith(d Deps) *registry {
 	r.register("hub", hubCommand(d))
 	r.register("agent", agentCommand(d))
 	r.register("all-in-one", allInOneCommand(d))
+	r.register("openapi", openapiCommand())
 	return r
 }
