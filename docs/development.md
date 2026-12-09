@@ -151,8 +151,10 @@ not emitted yet.
   after a send but before recording it sends again, so a receiver may see a
   duplicate (`X-Hortix-Delivery` is stable per delivery, for de-duplication).
 - **Failing jobs:** a job that starts failing (failed, partial or missed)
-  alerts once, then reminds at most every 24 h while it keeps failing, and
-  sends one `run_recovered` when a run is ok again.
+  alerts once, then reminds at most every ~24 h while it keeps failing (a
+  failure up to 1 h short of 24 h after the last alert still reminds, so a
+  daily job whose run lands a little early reminds daily, not every other
+  day), and sends one `run_recovered` when a run is ok again.
 - **Send test** sends a `test` event at once, outside the outbox and the
   retries.
 

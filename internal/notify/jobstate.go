@@ -12,8 +12,14 @@ import (
 )
 
 // failureReminder is how long a job that keeps failing stays quiet after an
-// alert before it is alerted again.
-const failureReminder = 24 * time.Hour
+// alert before it is alerted again, less reminderSlack: a daily job whose
+// next failure lands a little earlier than 24 h after the last alert (the
+// run took less time, or the result arrived sooner) still reminds daily
+// instead of every other day. Reminders are thus at most every ~24 h.
+const (
+	failureReminder = 24 * time.Hour
+	reminderSlack   = time.Hour
+)
 
 // jobAlert is a job's row in job_alerts; a zero value is a job that is not
 // failing.
@@ -50,7 +56,7 @@ func (s *Service) RunFinished(ctx context.Context, ing runs.Ingested) {
 //
 //   - failed, partial or missed: run_failed (run_missed for missed) when the
 //     job is not failing yet, or as a reminder when its last alert is at
-//     least 24 h old; else nothing;
+//     least 24 h old (less reminderSlack); else nothing;
 //   - ok: run_recovered when the job is failing; it is then not failing;
 //   - any other status changes nothing.
 //
@@ -74,7 +80,7 @@ func (s *Service) JobOutcome(ctx context.Context, key runs.JobKey, status runs.S
 		return err
 	}
 	now := s.Now()
-	if failing && state.failing() && now.Sub(state.lastAlertAt) < failureReminder {
+	if failing && state.failing() && now.Sub(state.lastAlertAt) < failureReminder-reminderSlack {
 		return nil
 	}
 	if !failing && !state.failing() {

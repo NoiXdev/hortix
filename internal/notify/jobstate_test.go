@@ -77,12 +77,17 @@ func TestFailureAlertsAreDeduplicated(t *testing.T) {
 			{after: 25 * time.Hour, status: runs.StatusFailed, want: KindRunFailed},
 			{after: time.Hour, status: runs.StatusOK, want: KindRunRecovered},
 		}},
-		{"the reminder is due 24 h after the last alert, not before", []step{
+		{"the reminder is due 23 h (24 h less the slack) after the last alert, not before", []step{
 			{status: runs.StatusFailed, want: KindRunFailed},
-			{after: 24*time.Hour - time.Minute, status: runs.StatusFailed},
+			{after: 22*time.Hour + 59*time.Minute, status: runs.StatusFailed},
 			{after: time.Minute, status: runs.StatusFailed, want: KindRunFailed},
-			{after: 23 * time.Hour, status: runs.StatusFailed},
+			{after: 22 * time.Hour, status: runs.StatusFailed},
 			{after: time.Hour, status: runs.StatusFailed, want: KindRunFailed},
+		}},
+		{"a daily failure that lands a little early still reminds", []step{
+			{status: runs.StatusFailed, want: KindRunFailed},
+			{after: 23*time.Hour + 59*time.Minute + 30*time.Second, status: runs.StatusFailed, want: KindRunFailed},
+			{after: 23*time.Hour + 59*time.Minute + 30*time.Second, status: runs.StatusFailed, want: KindRunFailed},
 		}},
 		{"partial counts as failing", []step{
 			{status: runs.StatusOK},
