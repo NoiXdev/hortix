@@ -1167,7 +1167,7 @@ export interface components {
             name: string;
             s3?: components["schemas"]["TargetBodyS3Struct"];
             sftp?: components["schemas"]["TargetBodySFTPStruct"];
-            /** @description s3 or sftp; it cannot change on update */
+            /** @description s3 or sftp; it cannot change on update, where an omitted type keeps the current one */
             type?: string;
         };
         TargetBodyS3Struct: {

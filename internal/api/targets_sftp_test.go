@@ -83,9 +83,21 @@ func TestTargetAPISFTP(t *testing.T) {
 		t.Fatalf("after update = %+v, want the key kept", got)
 	}
 
-	// The type cannot change.
+	// The type cannot change; the error names the field.
 	wantProblem(t, f.do(request{method: http.MethodPut, path: "/api/v1/targets/" + id, body: newTargetBody("box-2"), cookie: adminC}),
-		http.StatusUnprocessableEntity, "type cannot change")
+		http.StatusUnprocessableEntity, "type: cannot change")
+
+	// An omitted type keeps the current one.
+	noType := newSFTPTargetBody("box-3")
+	delete(noType, "type")
+	delete(noType["sftp"].(map[string]any), "private_key")
+	if w := f.do(request{method: http.MethodPut, path: "/api/v1/targets/" + id, body: noType, cookie: adminC}); w.Code != http.StatusNoContent {
+		t.Fatalf("update without type: %d %s", w.Code, w.Body)
+	}
+	f.waitPush()
+	if got, _ := get(); got.Type != "sftp" || got.SFTP == nil || !got.SFTP.PrivateKeySet {
+		t.Fatalf("after update without type = %+v, want sftp kept", got)
+	}
 
 	// A bad fingerprint is a field error.
 	bad := newSFTPTargetBody("bad")

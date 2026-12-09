@@ -56,7 +56,7 @@ type sftpView struct {
 // omitted or empty one keeps the stored value.
 type targetBody struct {
 	Name string `json:"name"`
-	Type string `json:"type,omitempty" doc:"s3 or sftp; it cannot change on update"`
+	Type string `json:"type,omitempty" doc:"s3 or sftp; it cannot change on update, where an omitted type keeps the current one"`
 	S3   struct {
 		Endpoint  string `json:"endpoint,omitempty"`
 		Region    string `json:"region,omitempty"`

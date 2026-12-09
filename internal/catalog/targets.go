@@ -111,8 +111,8 @@ func (c *Catalog) CreateTarget(ctx context.Context, t Target) (Target, error) {
 	return c.GetTarget(ctx, t.ID)
 }
 
-// UpdateTarget replaces the UI-owned target t.ID. An empty secret keeps the
-// stored one.
+// UpdateTarget replaces the UI-owned target t.ID. An empty type or secret
+// keeps the stored one; any other type than the stored one is refused.
 func (c *Catalog) UpdateTarget(ctx context.Context, t Target) (Target, error) {
 	err := c.tx(ctx, func(tx *sql.Tx) error {
 		cur, err := getTarget(ctx, tx, t.ID)
@@ -122,8 +122,11 @@ func (c *Catalog) UpdateTarget(ctx context.Context, t Target) (Target, error) {
 		if cur.Managed {
 			return c.managed()
 		}
+		if t.Type == "" {
+			t.Type = cur.Type
+		}
 		if t.Type != cur.Type {
-			return invalid(errors.New("type cannot change"))
+			return invalid(errors.New("type: cannot change"))
 		}
 		check := t
 		check.S3.AccessKey = nameOr(t.S3.AccessKey, keptSecret)

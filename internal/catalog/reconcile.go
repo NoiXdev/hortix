@@ -136,6 +136,10 @@ func (r *reconciler) target(ctx context.Context, ft config.Target) error {
 	if !cur.Managed {
 		r.warnf("target %s is now managed by the configuration file", ft.ID)
 	}
+	if cur.Type != want.Type {
+		r.warnf("target %s changed type from %s to %s; archives on the old storage are no longer managed",
+			ft.ID, cur.Type, want.Type)
+	}
 	stored, err := targetSecrets(ctx, r.tx, ft.ID)
 	if err != nil {
 		return err

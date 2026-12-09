@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -91,17 +92,25 @@ func TestCatalogSFTPTargetRoundTrip(t *testing.T) {
 		t.Fatalf("private key = %q, want PK-new", s)
 	}
 
-	// The type cannot change, in either direction.
+	// The type cannot change, in either direction; the error names the field.
 	toS3 := s3Target("box")
 	toS3.ID = created.ID
-	if _, err := f.cat.UpdateTarget(ctx, toS3); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "type cannot change") {
-		t.Fatalf("type change: err = %v, want ErrInvalid with \"type cannot change\"", err)
+	if _, err := f.cat.UpdateTarget(ctx, toS3); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "type: cannot change") {
+		t.Fatalf("type change: err = %v, want ErrInvalid with \"type: cannot change\"", err)
 	}
 	s3 := f.createTarget(t, "s3")
 	toSFTP := sftpTarget("s3")
 	toSFTP.ID = s3.ID
-	if _, err := f.cat.UpdateTarget(ctx, toSFTP); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "type cannot change") {
-		t.Fatalf("type change: err = %v, want ErrInvalid with \"type cannot change\"", err)
+	if _, err := f.cat.UpdateTarget(ctx, toSFTP); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "type: cannot change") {
+		t.Fatalf("type change: err = %v, want ErrInvalid with \"type: cannot change\"", err)
+	}
+
+	// An empty type keeps the current one.
+	keep := upd
+	keep.Type = ""
+	keep.SFTP.PrivateKey = ""
+	if kept, err := f.cat.UpdateTarget(ctx, keep); err != nil || kept.Type != "sftp" || !kept.HasPrivateKey {
+		t.Fatalf("update without type = %+v, %v; want the sftp type kept", kept, err)
 	}
 	if n := f.blobLengths(t, s3.ID); n[0] == 0 || n[1] == 0 || n[2] != 0 {
 		t.Fatalf("S3 blob lengths = %v, want sealed S3 secrets and no private key", n)
@@ -181,11 +190,15 @@ func TestReconcileSFTPTarget(t *testing.T) {
 	}
 
 	// The file is authoritative: it may switch a managed target's type, and
-	// the secrets of the old type are dropped.
-	f.reconcile(t, fileWith(func(file *config.File) {
+	// the secrets of the old type are dropped, with a warning.
+	warns := f.reconcile(t, fileWith(func(file *config.File) {
 		file.Targets = append(file.Targets, config.Target{ID: "box", Name: "Box", Type: "s3",
 			S3: &config.S3{Bucket: "b", AccessKey: "box-ak", SecretKey: "box-sk"}})
 	}))
+	wantWarn := "target box changed type from sftp to s3; archives on the old storage are no longer managed"
+	if !reflect.DeepEqual(warns, []string{wantWarn}) {
+		t.Fatalf("warnings = %q, want [%q]", warns, wantWarn)
+	}
 	got := f.target(t, "box")
 	if got.Type != "s3" || got.S3.Bucket != "b" || got.SFTP != (SFTPSettings{}) || got.HasPrivateKey || !got.HasSecretKey {
 		t.Fatalf("after type switch = %+v", got)
@@ -193,7 +206,11 @@ func TestReconcileSFTPTarget(t *testing.T) {
 	if n := f.blobLengths(t, "box"); n[2] != 0 {
 		t.Fatalf("blob lengths = %v, want the private key dropped", n)
 	}
-	f.reconcile(t, sftpFile("file-pk-3"))
+	warns = f.reconcile(t, sftpFile("file-pk-3"))
+	wantWarn = "target box changed type from s3 to sftp; archives on the old storage are no longer managed"
+	if !reflect.DeepEqual(warns, []string{wantWarn}) {
+		t.Fatalf("warnings = %q, want [%q]", warns, wantWarn)
+	}
 	got = f.target(t, "box")
 	if got.Type != "sftp" || got.S3 != (S3Settings{}) || got.HasAccessKey || got.HasSecretKey || !got.HasPrivateKey {
 		t.Fatalf("after switching back = %+v", got)
