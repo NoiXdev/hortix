@@ -9,6 +9,7 @@ import { deEncryption } from './encryption.ts';
 import { deFormat } from './format.ts';
 import { deJobPage } from './jobPage.ts';
 import { deJobs } from './jobs.ts';
+import { deNotifications } from './notifications.ts';
 import { deOverview } from './overview.ts';
 import { dePolicies } from './policies.ts';
 import { deShell } from './shell.ts';
@@ -29,6 +30,7 @@ export const de: Catalogue = {
   format: deFormat,
   jobPage: deJobPage,
   jobs: deJobs,
+  notifications: deNotifications,
   overview: deOverview,
   policies: dePolicies,
   shell: deShell,

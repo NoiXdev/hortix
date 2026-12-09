@@ -8,6 +8,7 @@ import { enEncryption } from './encryption.ts';
 import { enFormat } from './format.ts';
 import { enJobPage } from './jobPage.ts';
 import { enJobs } from './jobs.ts';
+import { enNotifications } from './notifications.ts';
 import { enOverview } from './overview.ts';
 import { enPolicies } from './policies.ts';
 import { enShell } from './shell.ts';
@@ -33,6 +34,7 @@ export const en = {
   format: enFormat,
   jobPage: enJobPage,
   jobs: enJobs,
+  notifications: enNotifications,
   overview: enOverview,
   policies: enPolicies,
   shell: enShell,

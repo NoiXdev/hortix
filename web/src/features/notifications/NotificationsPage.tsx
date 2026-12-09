@@ -1,0 +1,128 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { channelsQuery } from '../../api/queries.ts';
+import { useT } from '../../i18n/useT.ts';
+import { useSession } from '../../lib/session.ts';
+import { Age } from '../../ui/age.tsx';
+import { Badge } from '../../ui/badge.tsx';
+import { Button } from '../../ui/button.tsx';
+import { ErrorBanner } from '../../ui/error-banner.tsx';
+import { ManagedBadge } from '../../ui/managed-badge.tsx';
+import { PageHeader } from '../../ui/page-header.tsx';
+import { RefList } from '../../ui/ref-list.tsx';
+import { StatusBadge, type Health } from '../../ui/status.tsx';
+import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
+import { ChannelActions } from './ChannelActions.tsx';
+import { ChannelFormDialog } from './ChannelForm.tsx';
+import { kindOf, type Channel } from './channelModel.ts';
+
+/** where is the one-line address of a channel: the SMTP host or the webhook's
+ *  scheme://host. The URL path often carries a token, so the list leaves it out. */
+function where(channel: Channel): string {
+  if (channel.type !== 'webhook') return channel.email?.host ?? '';
+  try {
+    return new URL(channel.webhook?.url ?? '').origin;
+  } catch {
+    return '';
+  }
+}
+
+const DELIVERY_HEALTH: Record<'sent' | 'pending' | 'failed', Health> = { sent: 'ok', pending: 'warning', failed: 'failed' };
+
+/** Delivery is the newest delivery attempt of a channel: its status, how long
+ *  ago, and the (secret-free) error as the tooltip of the status. */
+function Delivery({ channel }: { channel: Channel }) {
+  const t = useT();
+  const last = channel.last_delivery;
+  if (!last) return <span className="text-muted">{t('notifications.delivery.none')}</span>;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span title={last.error || undefined}>
+        <StatusBadge health={DELIVERY_HEALTH[last.status]} label={t(`notifications.delivery.${last.status}`)} />
+      </span>
+      <Age date={last.at} />
+    </div>
+  );
+}
+
+/** NotificationsPage lists the notification channels. Admins create, edit,
+ *  duplicate, delete and send a test; config-managed ones are read-only
+ *  (test and duplicate only). A viewer sees the list without controls. */
+export function NotificationsPage() {
+  const t = useT();
+  const { isAdmin } = useSession();
+  const channels = useQuery(channelsQuery);
+  const [creating, setCreating] = useState(false);
+  const rows = channels.data ?? [];
+  const columns = isAdmin ? 7 : 6;
+
+  return (
+    <>
+      <PageHeader title={t('shell.nav.notifications')}>
+        {isAdmin && (
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            {t('notifications.new')}
+          </Button>
+        )}
+      </PageHeader>
+      <div className="flex flex-col gap-4">
+        <ErrorBanner error={channels.error} />
+        <Table label={t('shell.nav.notifications')}>
+          <thead>
+            <tr>
+              <Th>{t('notifications.columns.name')}</Th>
+              <Th>{t('notifications.columns.type')}</Th>
+              <Th>{t('notifications.columns.language')}</Th>
+              <Th>{t('notifications.columns.events')}</Th>
+              <Th>{t('notifications.columns.usedBy')}</Th>
+              <Th>{t('notifications.columns.lastDelivery')}</Th>
+              {isAdmin && (
+                <Th>
+                  <span className="sr-only">{t('common.actions')}</span>
+                </Th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {channels.isPending && <EmptyRow colSpan={columns}>{t('common.loading')}</EmptyRow>}
+            {channels.data && rows.length === 0 && <EmptyRow colSpan={columns}>{t('notifications.empty')}</EmptyRow>}
+            {rows.map((channel) => {
+              const count = channel.events?.length ?? 0;
+              return (
+                <tr key={channel.id}>
+                  <Td>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{channel.name}</span>
+                      {channel.managed && !channel.config_removed && <ManagedBadge />}
+                      {channel.config_removed && <ManagedBadge removed />}
+                    </div>
+                  </Td>
+                  <Td>
+                    <div className="flex flex-col gap-0.5">
+                      <Badge className="self-start">{t(`notifications.type.${kindOf(channel)}`)}</Badge>
+                      <span className="font-mono text-xs text-muted">{where(channel)}</span>
+                    </div>
+                  </Td>
+                  <Td>{t(`notifications.language.${channel.language === 'de' ? 'de' : 'en'}`)}</Td>
+                  <Td>{count === 0 ? t('notifications.events.all') : t('notifications.events.count', { count })}</Td>
+                  <Td>
+                    <RefList kind="channel" refs={channel.used_by ?? []} />
+                  </Td>
+                  <Td>
+                    <Delivery channel={channel} />
+                  </Td>
+                  {isAdmin && (
+                    <Td>
+                      <ChannelActions channel={channel} />
+                    </Td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      </div>
+      {creating && <ChannelFormDialog onClose={() => setCreating(false)} />}
+    </>
+  );
+}

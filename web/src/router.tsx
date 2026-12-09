@@ -11,6 +11,7 @@ import { JobPage } from './features/jobs/JobPage.tsx';
 import { RunDetail } from './features/jobs/RunDetail.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
 import { SetupPage } from './features/auth/SetupPage.tsx';
+import { NotificationsPage } from './features/notifications/NotificationsPage.tsx';
 import { OverviewPage } from './features/overview/OverviewPage.tsx';
 import { sessionQuery, setupStatusQuery } from './lib/session.ts';
 import { PoliciesPage } from './features/policies/PoliciesPage.tsx';
@@ -100,6 +101,7 @@ const runRoute = createRoute({ getParentRoute: () => appRoute, path: '/jobs/$age
 const targetsRoute = createRoute({ getParentRoute: () => appRoute, path: '/targets', component: TargetsPage });
 const policiesRoute = createRoute({ getParentRoute: () => appRoute, path: '/policies', component: PoliciesPage });
 const credentialsRoute = createRoute({ getParentRoute: () => appRoute, path: '/credentials', component: CredentialsPage });
+const notificationsRoute = createRoute({ getParentRoute: () => appRoute, path: '/notifications', component: NotificationsPage });
 const accountRoute = createRoute({ getParentRoute: () => appRoute, path: '/account', component: AccountPage });
 const usersRoute = createRoute({ getParentRoute: () => adminRoute, path: '/users', component: UsersPage });
 const auditRoute = createRoute({ getParentRoute: () => adminRoute, path: '/audit', component: AuditPage });
@@ -117,6 +119,7 @@ const routeTree = rootRoute.addChildren([
     targetsRoute,
     policiesRoute,
     credentialsRoute,
+    notificationsRoute,
     accountRoute,
     adminRoute.addChildren([usersRoute, auditRoute, encryptionRoute]),
   ]),

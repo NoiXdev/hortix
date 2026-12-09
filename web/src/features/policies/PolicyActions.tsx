@@ -31,7 +31,7 @@ export function PolicyActions({
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<Dialogs>(null);
   const close = () => setDialog(null);
-  const invalidate = () => Promise.all(['policies', 'jobs'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+  const invalidate = () => Promise.all(['policies', 'jobs', 'notifications'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 
   const duplicate = useMutation({
     mutationFn: (name: string) => unwrap(api.POST('/api/v1/policies/{id}/duplicate', { params: { path: { id: policy.id } }, body: { name } })),

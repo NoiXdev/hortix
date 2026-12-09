@@ -9,7 +9,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const ALL = ['Overview', 'Agents', 'Targets', 'Policies', 'Credentials', 'Users', 'Audit', 'Encryption key', 'Account'];
+const ALL = ['Overview', 'Agents', 'Targets', 'Policies', 'Credentials', 'Notifications', 'Users', 'Audit', 'Encryption key', 'Account'];
 const ADMIN_ONLY = ['Users', 'Audit', 'Encryption key'];
 
 function navLabels(): string[] {

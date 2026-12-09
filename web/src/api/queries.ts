@@ -96,3 +96,10 @@ export const usersQuery = queryOptions({
   queryKey: ['users'],
   queryFn: async () => (await unwrap(api.GET('/api/v1/users'))).users ?? [],
 });
+
+/** GET /notifications. Policies' `used_by` and a channel's `used_by` change
+ *  together, so a policy mutation invalidates ['notifications'] too. */
+export const channelsQuery = queryOptions({
+  queryKey: ['notifications'],
+  queryFn: async () => (await unwrap(api.GET('/api/v1/notifications'))).channels ?? [],
+});

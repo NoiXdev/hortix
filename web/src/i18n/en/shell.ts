@@ -6,6 +6,7 @@ export const enShell = {
     targets: 'Targets',
     policies: 'Policies',
     credentials: 'Credentials',
+    notifications: 'Notifications',
     users: 'Users',
     audit: 'Audit',
     encryption: 'Encryption key',

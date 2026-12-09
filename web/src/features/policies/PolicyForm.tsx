@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { fieldIssues } from '../../api/fieldErrors.ts';
-import { targetsQuery } from '../../api/queries.ts';
+import { channelsQuery, targetsQuery } from '../../api/queries.ts';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
 import type { MessageKey, TFunction } from '../../i18n/types.ts';
@@ -34,6 +34,7 @@ function schema(t: TFunction) {
     name: z.string().trim().min(1, t('common.required')),
     schedule: z.string().trim().min(1, t('common.required')),
     target_ids: z.array(z.string()).min(1, t('policies.form.targetRequired')),
+    channel_ids: z.array(z.string()),
     keep_last: whole,
     keep_daily: whole,
     keep_weekly: whole,
@@ -44,13 +45,14 @@ function schema(t: TFunction) {
 type Values = z.infer<ReturnType<typeof schema>>;
 
 // The fields of a 422 the form renders an input for.
-const FIELDS = ['name', 'schedule', 'targets', ...KEEPS.map((k) => `retention.${k}`)];
+const FIELDS = ['name', 'schedule', 'targets', 'notifications', 'channel_ids', ...KEEPS.map((k) => `retention.${k}`)];
 
 function defaults(p?: Policy): Values {
   return {
     name: p?.name ?? '',
     schedule: p?.schedule ?? '',
     target_ids: p?.target_ids ?? [],
+    channel_ids: p?.channel_ids ?? [],
     keep_last: String(p?.retention.keep_last ?? 0),
     keep_daily: String(p?.retention.keep_daily ?? 0),
     keep_weekly: String(p?.retention.keep_weekly ?? 0),
@@ -64,6 +66,8 @@ function toBody(v: Values): components['schemas']['PolicyBody'] {
     name: v.name,
     schedule: v.schedule,
     target_ids: v.target_ids,
+    // Always sent: the form holds the channels, so [] clears them.
+    channel_ids: v.channel_ids,
     retention: { keep_last: Number(v.keep_last), keep_daily: Number(v.keep_daily), keep_weekly: Number(v.keep_weekly), keep_monthly: Number(v.keep_monthly) },
   };
 }
@@ -71,7 +75,8 @@ function toBody(v: Values): components['schemas']['PolicyBody'] {
 /**
  * PolicyFormDialog creates (no `policy`) or edits a policy. The schedule is
  * a plain cron input: no client-side preview; the API's 422 shows at the
- * field. Targets are a checklist whose order is the upload order. A refusal
+ * field. Targets are a checklist whose order is the upload order; notification
+ * channels are an optional checklist. A refusal
  * keeps the dialog and its input.
  */
 export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose: () => void }) {
@@ -79,6 +84,7 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
   const toast = useToast();
   const queryClient = useQueryClient();
   const targets = useQuery(targetsQuery);
+  const channels = useQuery(channelsQuery);
   const editing = policy !== undefined;
   const resolver = useMemo(() => zodResolver(schema(t)), [t]);
   const {
@@ -89,6 +95,7 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
     formState: { errors, isSubmitted },
   } = useForm<Values>({ resolver, defaultValues: defaults(policy) });
   const selected = useWatch({ control, name: 'target_ids' });
+  const selectedChannels = useWatch({ control, name: 'channel_ids' });
 
   const save = useMutation({
     mutationFn: async (values: Values) => {
@@ -97,7 +104,7 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
       else await unwrap(api.POST('/api/v1/policies', { body }));
     },
     onSuccess: async (_, values) => {
-      await Promise.all(['policies', 'jobs'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+      await Promise.all(['policies', 'jobs', 'notifications'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
       toast.success(t(editing ? 'policies.form.updated' : 'policies.form.created', { name: values.name }));
       onClose();
     },
@@ -106,9 +113,14 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
   const toggle = (id: string, on: boolean) =>
     setValue('target_ids', on ? [...selected, id] : selected.filter((x) => x !== id), { shouldValidate: isSubmitted, shouldDirty: true });
 
+  const toggleChannel = (id: string, on: boolean) =>
+    setValue('channel_ids', on ? [...selectedChannels, id] : selectedChannels.filter((x) => x !== id), { shouldDirty: true });
+
   const issues = fieldIssues(save.error, FIELDS);
   const apiField = (key: string) => issues.fields[key] ?? null;
   const targetsError = errors.target_ids?.message ?? apiField('targets');
+  // The hub names a bad channel `notifications[i]` (config rules) or `channel_ids[i]` (request).
+  const channelsError = apiField('notifications') ?? apiField('channel_ids');
 
   return (
     <Dialog
@@ -147,6 +159,24 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
             </span>
           ) : (
             <span className="text-xs text-muted">{t('policies.form.targetsHint')}</span>
+          )}
+        </fieldset>
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-sm font-medium">{t('policies.form.channels')}</legend>
+          {channels.data?.length === 0 && <p className="text-sm text-muted">{t('policies.form.noChannels')}</p>}
+          {channels.data?.map((channel) => (
+            <label key={channel.id} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={selectedChannels.includes(channel.id)} onChange={(e) => toggleChannel(channel.id, e.target.checked)} />
+              {channel.name}
+            </label>
+          ))}
+          {channels.error && <ErrorBanner error={channels.error} />}
+          {channelsError ? (
+            <span role="alert" className="text-xs text-fail">
+              {channelsError}
+            </span>
+          ) : (
+            <span className="text-xs text-muted">{t('policies.form.channelsHint')}</span>
           )}
         </fieldset>
         <fieldset className="flex flex-col gap-1.5">

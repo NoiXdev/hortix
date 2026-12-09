@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
-import { policy, target } from '../../test/fixtures.ts';
+import { channel, policy, target } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
 
 function routes(overrides = {}) {
@@ -11,6 +11,7 @@ function routes(overrides = {}) {
     'GET /api/v1/targets': () => json({ targets: [target(), target({ id: 't2', name: 'cold' })] }),
     'GET /api/v1/policies': () => json({ policies: [policy({ default: true })] }),
     'GET /api/v1/agents': () => json({ agents: [] }),
+    'GET /api/v1/notifications': () => json({ channels: [channel(), channel({ id: 'c2', name: 'pager' })] }),
     ...overrides,
   };
 }
@@ -35,6 +36,7 @@ describe('PolicyForm', () => {
       name: 'nightly',
       schedule: '0 3 * * *',
       target_ids: ['t1'],
+      channel_ids: [],
       retention: { keep_last: 0, keep_daily: 7, keep_weekly: 4, keep_monthly: 0 },
     });
   });
@@ -103,5 +105,59 @@ describe('PolicyForm', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await within(dialog).findByText('schedule: bad cron; id: is wrong')).toBeInTheDocument();
     expect(within(dialog).getByText('bad cron')).toBeInTheDocument();
+  });
+
+  describe('notification channels', () => {
+    it('sends the selected channel_ids, in a list that is optional', async () => {
+      const fetchMock = mockApi(routes({ 'POST /api/v1/policies': () => json({ id: 'p2' }, 201) }));
+      renderApp('/policies');
+      await userEvent.click(await screen.findByRole('button', { name: 'New policy' }));
+      const dialog = await screen.findByRole('dialog', { name: 'New policy' });
+      await userEvent.type(within(dialog).getByLabelText('Name'), 'weekly');
+      await userEvent.type(within(dialog).getByLabelText('Schedule'), '0 4 * * 0');
+      await userEvent.click(within(dialog).getByRole('checkbox', { name: 'offsite' }));
+      const channels = within(dialog).getByRole('group', { name: 'Notifications' });
+      await userEvent.click(await within(channels).findByRole('checkbox', { name: 'pager' }));
+      await userEvent.click(within(channels).getByRole('checkbox', { name: 'ops-mail' }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(requestsTo(fetchMock, 'POST /api/v1/policies')).toHaveLength(1));
+      const body = await requestsTo(fetchMock, 'POST /api/v1/policies')[0].clone().json();
+      expect(body.channel_ids).toEqual(['c2', 'c1']);
+    });
+
+    it('prechecks the policy channels on edit and clears them with []', async () => {
+      const fetchMock = mockApi(
+        routes({
+          'GET /api/v1/policies': () => json({ policies: [policy({ channel_ids: ['c1'] })] }),
+          'PUT /api/v1/policies/p1': () => new Response(null, { status: 204 }),
+        }),
+      );
+      renderApp('/policies');
+      const dialog = await openEdit();
+      const channels = within(dialog).getByRole('group', { name: 'Notifications' });
+      const mail = await within(channels).findByRole('checkbox', { name: 'ops-mail' });
+      expect(mail).toBeChecked();
+      await userEvent.click(mail);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(requestsTo(fetchMock, 'PUT /api/v1/policies/p1')).toHaveLength(1));
+      expect((await requestsTo(fetchMock, 'PUT /api/v1/policies/p1')[0].clone().json()).channel_ids).toEqual([]);
+    });
+
+    it('puts an unknown-channel 422 at the channel picker', async () => {
+      mockApi(routes({ 'PUT /api/v1/policies/p1': () => problem(422, 'notifications[0]: unknown notification channel "gone"') }));
+      renderApp('/policies');
+      const dialog = await openEdit();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      const message = await within(dialog).findByText('unknown notification channel "gone"');
+      expect(message).toBeInTheDocument();
+      expect(within(dialog).queryByText(/^notifications\[0\]/)).not.toBeInTheDocument();
+    });
+
+    it('says so when there is no channel yet', async () => {
+      mockApi(routes({ 'GET /api/v1/notifications': () => json({ channels: [] }) }));
+      renderApp('/policies');
+      const dialog = await openEdit();
+      expect(await within(dialog).findByText(/no notification channel yet/i)).toBeInTheDocument();
+    });
   });
 });

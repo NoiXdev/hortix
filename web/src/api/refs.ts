@@ -5,14 +5,15 @@
  * - a target: the names of the policies that list it;
  * - a policy: "default" when it is the default, and "<agent name>/<job>"
  *   for each job assigned to it;
- * - a credential: "<agent name>/<job>" for each job that uses it.
+ * - a credential: "<agent name>/<job>" for each job that uses it;
+ * - a notification channel: the names of the policies that route to it.
  *
  * THE RULE for every page: an in-use 409 is shown inline with
  * `<ErrorBanner error={err} refs={{ kind, agents }} />` next to the item
  * (the dialog that asked to delete it), where the refs become links to the
  * pages they name. A toast (`toast.error`) only lists them as text.
  */
-export type RefKind = 'target' | 'policy' | 'credential';
+export type RefKind = 'target' | 'policy' | 'credential' | 'channel';
 
 /** A ref as shown: `href` when it names something with a page. */
 export interface RefLink {
@@ -42,7 +43,7 @@ export function jobPath(agentId: string, job: string): string {
  */
 export function refLinks(kind: RefKind | undefined, refs: string[], agents: RefAgent[] = []): RefLink[] {
   return refs.map((label) => {
-    if (kind === 'target') return { label, href: '/policies' };
+    if (kind === 'target' || kind === 'channel') return { label, href: '/policies' };
     if (kind !== 'policy' && kind !== 'credential') return { label };
     const slash = label.indexOf('/');
     if (slash <= 0) return { label };

@@ -11,8 +11,9 @@ const TOKEN: Record<Health, string> = {
 };
 
 /** StatusBadge shows a job's health: a dot and the label in its status
- *  colour. */
-export function StatusBadge({ health }: { health: Health }) {
+ *  colour. `label` replaces the health word where a status has its own (a
+ *  notification delivery: sent, retrying, failed). */
+export function StatusBadge({ health, label }: { health: Health; label?: string }) {
   const t = useT();
   const color = TOKEN[health];
   return (
@@ -26,7 +27,7 @@ export function StatusBadge({ health }: { health: Health }) {
       }}
     >
       <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
-      {t(`status.${health}`)}
+      {label ?? t(`status.${health}`)}
     </span>
   );
 }

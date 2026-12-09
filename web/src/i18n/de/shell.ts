@@ -8,6 +8,7 @@ export const deShell: Catalogue['shell'] = {
     targets: 'Ziele',
     policies: 'Richtlinien',
     credentials: 'Zugangsdaten',
+    notifications: 'Benachrichtigungen',
     users: 'Benutzer',
     audit: 'Audit',
     encryption: 'Verschlüsselung',

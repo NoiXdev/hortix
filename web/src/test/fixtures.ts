@@ -160,3 +160,36 @@ export function user(over: Partial<UserFixture> = {}): UserFixture {
     ...over,
   };
 }
+
+export type ChannelFixture = Schemas['ChannelView'];
+
+/** channel builds an unmanaged, unused e-mail ChannelView for every event with
+ *  no delivery yet; override as needed (`webhookChannel` for a webhook). */
+export function channel(over: Partial<ChannelFixture> = {}): ChannelFixture {
+  return {
+    config_removed: false,
+    email: { from: 'hortix@example.com', host: 'smtp.example.com', password_set: true, port: 587, security: 'starttls', to: ['ops@example.com'], username: 'mailer' },
+    events: [],
+    id: 'c1',
+    language: 'en',
+    last_delivery: null,
+    managed: false,
+    name: 'ops-mail',
+    type: 'email',
+    used_by: [],
+    webhook: null,
+    ...over,
+  };
+}
+
+/** webhookChannel builds an unmanaged, unused webhook ChannelView with its secret set. */
+export function webhookChannel(over: Partial<ChannelFixture> = {}): ChannelFixture {
+  return channel({
+    id: 'c2',
+    name: 'pager',
+    type: 'webhook',
+    email: null,
+    webhook: { signing_secret_set: true, url: 'https://hooks.example.com/abc123' },
+    ...over,
+  });
+}

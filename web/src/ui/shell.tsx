@@ -1,6 +1,6 @@
 import { Link, Outlet } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { HardDrive, KeyRound, LayoutDashboard, Lock, ScrollText, Server, ShieldCheck, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { Bell, HardDrive, KeyRound, LayoutDashboard, Lock, ScrollText, Server, ShieldCheck, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useT } from '../i18n/useT.ts';
 import type { MessageKey } from '../i18n/types.ts';
 import { useSession } from '../lib/session.ts';
@@ -9,7 +9,7 @@ import { LanguageSelect } from './language-select.tsx';
 import { Mark } from './mark.tsx';
 import { UserMenu } from './user-menu.tsx';
 
-type NavPath = '/' | '/agents' | '/targets' | '/policies' | '/credentials' | '/users' | '/audit' | '/encryption' | '/account';
+type NavPath = '/' | '/agents' | '/targets' | '/policies' | '/credentials' | '/notifications' | '/users' | '/audit' | '/encryption' | '/account';
 
 interface NavItem {
   to: NavPath;
@@ -28,6 +28,7 @@ const NAV: Array<{ adminOnly: boolean; items: NavItem[] }> = [
       { to: '/targets', label: 'shell.nav.targets', icon: HardDrive },
       { to: '/policies', label: 'shell.nav.policies', icon: ShieldCheck },
       { to: '/credentials', label: 'shell.nav.credentials', icon: KeyRound },
+      { to: '/notifications', label: 'shell.nav.notifications', icon: Bell },
     ],
   },
   {
