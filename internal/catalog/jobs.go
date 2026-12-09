@@ -18,10 +18,14 @@ import (
 // the agent last reported it, problems included. PolicyID is nil when
 // the job uses the default policy. Jobs that left their agent's inventory are
 // listed too, with LastSeen frozen and Present false; Present is true for the
-// jobs of the agent's latest inventory (see hub.Inventory).
+// jobs of the agent's latest inventory (see hub.Inventory). AgentTimezone is
+// the zone the agent last reported for its schedules ("" while unknown) and
+// AgentRevoked tells whether the agent is revoked.
 type Job struct {
 	AgentID         uuid.UUID
 	AgentName, Name string
+	AgentTimezone   string
+	AgentRevoked    bool
 	PolicyID        *string
 	Inventory       *agentpb.InventoryJob
 	FirstSeen       time.Time
@@ -29,9 +33,27 @@ type Job struct {
 	Present         bool
 }
 
+// EffectivePolicy returns the policy that applies to the job, as Effective
+// resolves it for the agent: its assigned policy, else the default policy.
+// ps is the full policy list (ListPolicies). viaDefault is true when the job
+// has no assignment and the default applies; ok is false when no policy
+// applies.
+func (j Job) EffectivePolicy(ps []Policy) (p Policy, viaDefault, ok bool) {
+	for _, cand := range ps {
+		if j.PolicyID != nil && cand.ID == *j.PolicyID {
+			return cand, false, true
+		}
+		if j.PolicyID == nil && cand.Default {
+			return cand, true, true
+		}
+	}
+	return Policy{}, false, false
+}
+
 // jobSelect applies the present rule of hub.Inventory: a job is present when
 // its last_seen equals its agent's orphans.updated_at.
-const jobSelect = `SELECT j.agent_id, a.name, j.name, jp.policy_id, j.inventory_json, j.problems_json, j.first_seen, j.last_seen,
+const jobSelect = `SELECT j.agent_id, a.name, a.timezone, a.revoked_at IS NOT NULL, j.name, jp.policy_id,
+	j.inventory_json, j.problems_json, j.first_seen, j.last_seen,
 	COALESCE(o.updated_at = j.last_seen, 0)
 	FROM jobs j
 	JOIN agents a ON a.id = j.agent_id
@@ -114,7 +136,7 @@ func scanJob(s scanner) (Job, error) {
 		policy              sql.NullString
 		firstSeen, lastSeen int64
 	)
-	if err := s.Scan(&agentID, &j.AgentName, &j.Name, &policy, &invJSON, &problemsJSON, &firstSeen, &lastSeen, &j.Present); err != nil {
+	if err := s.Scan(&agentID, &j.AgentName, &j.AgentTimezone, &j.AgentRevoked, &j.Name, &policy, &invJSON, &problemsJSON, &firstSeen, &lastSeen, &j.Present); err != nil {
 		return Job{}, fmt.Errorf("scan job: %w", err)
 	}
 	id, err := uuid.Parse(agentID)

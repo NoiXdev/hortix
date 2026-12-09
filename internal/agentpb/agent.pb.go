@@ -579,9 +579,12 @@ func (x *Heartbeat) GetSentAt() *timestamppb.Timestamp {
 }
 
 type Inventory struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Jobs          []*InventoryJob        `protobuf:"bytes,1,rep,name=jobs,proto3" json:"jobs,omitempty"`
-	Orphans       []*Problem             `protobuf:"bytes,2,rep,name=orphans,proto3" json:"orphans,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Jobs    []*InventoryJob        `protobuf:"bytes,1,rep,name=jobs,proto3" json:"jobs,omitempty"`
+	Orphans []*Problem             `protobuf:"bytes,2,rep,name=orphans,proto3" json:"orphans,omitempty"`
+	// The zone the agent evaluates schedules in: the policy's zone if it is
+	// non-empty, else the agent's agent.timezone; "" if neither is set.
+	Timezone      string `protobuf:"bytes,3,opt,name=timezone,proto3" json:"timezone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -628,6 +631,13 @@ func (x *Inventory) GetOrphans() []*Problem {
 		return x.Orphans
 	}
 	return nil
+}
+
+func (x *Inventory) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
 }
 
 type InventoryJob struct {
@@ -1825,10 +1835,11 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\x04body\"Z\n" +
 	"\tHeartbeat\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x123\n" +
-	"\asent_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x06sentAt\"r\n" +
+	"\asent_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x06sentAt\"\x8e\x01\n" +
 	"\tInventory\x121\n" +
 	"\x04jobs\x18\x01 \x03(\v2\x1d.hortix.agent.v1.InventoryJobR\x04jobs\x122\n" +
-	"\aorphans\x18\x02 \x03(\v2\x18.hortix.agent.v1.ProblemR\aorphans\"\x94\x01\n" +
+	"\aorphans\x18\x02 \x03(\v2\x18.hortix.agent.v1.ProblemR\aorphans\x12\x1a\n" +
+	"\btimezone\x18\x03 \x01(\tR\btimezone\"\x94\x01\n" +
 	"\fInventoryJob\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12:\n" +
 	"\amembers\x18\x02 \x03(\v2 .hortix.agent.v1.InventoryMemberR\amembers\x124\n" +

@@ -172,3 +172,30 @@ func TestJobProblems(t *testing.T) {
 		})
 	}
 }
+
+func TestJobEffectivePolicy(t *testing.T) {
+	nightly := Policy{ID: "nightly", Default: true}
+	hourly := Policy{ID: "hourly"}
+	id := func(s string) *string { return &s }
+	tests := []struct {
+		name        string
+		assigned    *string
+		ps          []Policy
+		want        string // "" for none
+		wantDefault bool
+	}{
+		{"default without an assignment", nil, []Policy{hourly, nightly}, "nightly", true},
+		{"assignment wins over the default", id("hourly"), []Policy{nightly, hourly}, "hourly", false},
+		{"assigned to the default policy", id("nightly"), []Policy{nightly, hourly}, "nightly", false},
+		{"no default and no assignment", nil, []Policy{hourly}, "", false},
+		{"no policies", nil, nil, "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, viaDefault, ok := Job{PolicyID: tt.assigned}.EffectivePolicy(tt.ps)
+			if ok != (tt.want != "") || p.ID != tt.want || viaDefault != tt.wantDefault {
+				t.Errorf("EffectivePolicy = %q, viaDefault %v, ok %v; want %q, %v", p.ID, viaDefault, ok, tt.want, tt.wantDefault)
+			}
+		})
+	}
+}

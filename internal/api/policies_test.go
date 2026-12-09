@@ -160,3 +160,23 @@ func TestInvalidCron422(t *testing.T) {
 		t.Errorf("refused creates wrote %d audit rows", n)
 	}
 }
+
+func TestPolicyZeroRetentionSerialized(t *testing.T) {
+	f := newFixture(t)
+	c := f.adminCookie()
+	w := f.do(request{method: http.MethodPost, path: "/api/v1/policies", cookie: c,
+		body: map[string]any{"name": "minimal", "schedule": "0 3 * * *", "retention": map[string]any{"keep_last": 1}}})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: status %d: %s", w.Code, w.Body)
+	}
+	id := decode[idBody](t, w).ID
+	w = f.do(request{method: http.MethodGet, path: "/api/v1/policies/" + id, cookie: c})
+	got := decode[struct {
+		Retention map[string]*int `json:"retention"`
+	}](t, w).Retention
+	for k, want := range map[string]int{"keep_last": 1, "keep_daily": 0, "keep_weekly": 0, "keep_monthly": 0} {
+		if v, ok := got[k]; !ok || v == nil || *v != want {
+			t.Errorf("retention.%s = %v (present %v), want %d: %s", k, v, ok, want, w.Body)
+		}
+	}
+}

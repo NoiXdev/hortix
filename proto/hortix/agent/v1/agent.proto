@@ -62,6 +62,9 @@ message Heartbeat {
 message Inventory {
   repeated InventoryJob jobs = 1;
   repeated Problem orphans = 2;
+  // The zone the agent evaluates schedules in: the policy's zone if it is
+  // non-empty, else the agent's agent.timezone; "" if neither is set.
+  string timezone = 3;
 }
 
 message InventoryJob {

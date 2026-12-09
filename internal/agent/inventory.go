@@ -12,6 +12,7 @@ import (
 // job its members (service, container, what is backed up and the
 // hortix.db.credential value) and problems, plus the orphan problems. It
 // carries labels and names only, never an environment value or a secret.
+// The Session adds the time zone.
 func InventoryFrom(jobs []discovery.Job, orphans []discovery.Problem) *agentpb.Inventory {
 	inv := &agentpb.Inventory{Orphans: problemsPB(orphans)}
 	for _, j := range jobs {

@@ -35,9 +35,13 @@ fixed during Plan 2, including its final fix wave, are not listed here.
   header timeout).
 - The 16 MiB gRPC receive limit also applies to the unauthenticated `Enroll`.
 - `runs.List` optional filters cannot use an index and `LastPerJob` is a full
-  scan; fix before Plan 3 lists runs in the UI.
-- Policy responses mark `keep_*` `omitempty`, so `keep_*: 0` vanishes; fix
-  before Plan 3 generates client types.
+  scan; fix before Plan 3 lists runs in the UI. (Plan 3 Task 2:
+  `TestLastPerJobUsesIndex` pins that `LastPerJob` and `LastSuccessPerJob`
+  read `runs` through `runs_agent_job_started`, never by a plain table scan;
+  both still visit every run row.)
+- ~~Policy responses mark `keep_*` `omitempty`, so `keep_*: 0` vanishes; fix
+  before Plan 3 generates client types.~~ Fixed in Plan 3 Task 2
+  (`retentionView`, `TestPolicyZeroRetentionSerialized`).
 
 ## Plan 1 follow-ups (Task 1)
 

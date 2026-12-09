@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -19,16 +18,20 @@ import (
 
 // jobView is a discovered job.
 type jobView struct {
-	AgentID   string        `json:"agent_id" format:"uuid"`
-	AgentName string        `json:"agent_name"`
-	Name      string        `json:"name"`
-	PolicyID  *string       `json:"policy_id" nullable:"true" doc:"The assigned policy; null means the default policy"`
-	Present   bool          `json:"present" doc:"The job is in the agent's latest inventory"`
-	FirstSeen time.Time     `json:"first_seen"`
-	LastSeen  time.Time     `json:"last_seen"`
-	LastRun   *runView      `json:"last_run" doc:"The newest final run (a running one only while none finished); null when there is none"`
-	Problems  []problemView `json:"problems"`
-	Members   []memberView  `json:"members,omitempty" doc:"The job's containers; only in the response for one job"`
+	AgentID         string               `json:"agent_id" format:"uuid"`
+	AgentName       string               `json:"agent_name"`
+	Name            string               `json:"name"`
+	PolicyID        *string              `json:"policy_id" nullable:"true" doc:"The assigned policy; null means the default policy"`
+	EffectivePolicy *effectivePolicyView `json:"effective_policy" doc:"The policy that applies: the assigned one, else the default; null when none applies"`
+	Present         bool                 `json:"present" doc:"The job is in the agent's latest inventory"`
+	FirstSeen       time.Time            `json:"first_seen"`
+	LastSeen        time.Time            `json:"last_seen"`
+	LastRun         *runView             `json:"last_run" doc:"The newest final run (a running one only while none finished); null when there is none"`
+	LastSuccessAt   *time.Time           `json:"last_success_at" nullable:"true" doc:"When the newest run with status ok or partial finished; null when there is none"`
+	NextRunAt       *time.Time           `json:"next_run_at" nullable:"true" doc:"The next scheduled run in the agent's time zone; null without an effective policy, for an absent job or a revoked agent, and while the agent's zone is unknown or invalid"`
+	Health          string               `json:"health" enum:"ok,warning,failed,unknown" doc:"unknown: no final run yet or the agent is revoked; failed: the last final run failed; warning: it is partial or skipped_busy, or the job has label problems; else ok"`
+	Problems        []problemView        `json:"problems"`
+	Members         []memberView         `json:"members" doc:"The job's containers as last reported"`
 }
 
 // memberView is one container of a job.
@@ -99,14 +102,14 @@ func (s *server) listJobs(ctx context.Context, _ *struct{}) (*jobsOutput, error)
 	if err != nil {
 		return nil, err
 	}
-	last, err := s.d.Runs.LastPerJob(ctx)
+	st, err := s.jobState(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := &jobsOutput{}
 	out.Body.Jobs = make([]jobView, 0, len(jobs))
 	for _, j := range jobs {
-		out.Body.Jobs = append(out.Body.Jobs, newJobView(j, last))
+		out.Body.Jobs = append(out.Body.Jobs, st.view(j))
 	}
 	return out, nil
 }
@@ -116,18 +119,11 @@ func (s *server) getJob(ctx context.Context, in *jobInput) (*jobOutput, error) {
 	if err != nil {
 		return nil, err
 	}
-	last, err := s.d.Runs.LastPerJob(ctx)
+	st, err := s.jobState(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := &jobOutput{Body: newJobView(j, last)}
-	out.Body.Members = []memberView{}
-	for _, m := range j.Inventory.GetMembers() {
-		out.Body.Members = append(out.Body.Members, memberView{
-			Service: m.GetService(), Container: m.GetContainer(), What: nonNil(m.GetWhat()), Credential: m.GetCredential(),
-		})
-	}
-	return out, nil
+	return &jobOutput{Body: st.view(j)}, nil
 }
 
 func (s *server) assignPolicy(ctx context.Context, in *assignPolicyInput) (*struct{}, error) {
@@ -185,21 +181,19 @@ type runAudit struct {
 	RequestID string `json:"request_id"`
 }
 
-// job looks up the job of the path; a malformed agent id is not found.
 // policyApplies reports whether the job has a policy: its assignment (the
 // foreign key keeps the assigned policy in existence) or the default.
 // Without one the agent would refuse a run-now request it already accepted.
 func (s *server) policyApplies(ctx context.Context, j catalog.Job) (bool, error) {
-	if j.PolicyID != nil {
-		return true, nil
-	}
 	ps, err := s.d.Catalog.ListPolicies(ctx)
 	if err != nil {
 		return false, fmt.Errorf("list policies: %w", err)
 	}
-	return slices.ContainsFunc(ps, func(p catalog.Policy) bool { return p.Default }), nil
+	_, _, ok := j.EffectivePolicy(ps)
+	return ok, nil
 }
 
+// job looks up the job of the path; a malformed agent id is not found.
 func (s *server) job(ctx context.Context, in *jobInput) (catalog.Job, error) {
 	agentID, err := uuid.Parse(in.Agent)
 	if err != nil {
@@ -210,19 +204,6 @@ func (s *server) job(ctx context.Context, in *jobInput) (catalog.Job, error) {
 		return catalog.Job{}, huma.Error404NotFound("job not found")
 	}
 	return j, err
-}
-
-func newJobView(j catalog.Job, last map[runs.JobKey]runs.Run) jobView {
-	v := jobView{
-		AgentID: j.AgentID.String(), AgentName: j.AgentName, Name: j.Name, PolicyID: j.PolicyID,
-		Present: j.Present, FirstSeen: j.FirstSeen, LastSeen: j.LastSeen,
-		Problems: problemViews(j.Inventory.GetProblems()),
-	}
-	if r, ok := last[runs.JobKey{AgentID: j.AgentID, Job: j.Name}]; ok {
-		rv := newRunView(r)
-		v.LastRun = &rv
-	}
-	return v
 }
 
 func problemViews(ps []*agentpb.Problem) []problemView {

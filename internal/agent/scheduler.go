@@ -180,13 +180,20 @@ func keyOf(pol *agentpb.PolicySpec, loc *time.Location) schedKey {
 	return schedKey{schedule: pol.GetSchedule(), zone: loc.String(), policyID: pol.GetId()}
 }
 
-// location is the zone schedules are evaluated in: the policy's, else the
-// agent's, else UTC. An invalid zone is logged once and means UTC.
-func (s *Scheduler) location(p *agentpb.EffectivePolicy) *time.Location {
-	name := p.GetTimezone()
-	if name == "" {
-		name = s.Timezone
+// zoneName is the name of the zone schedules are evaluated in: the policy's
+// zone if it is non-empty, else the agent's own; "" means UTC. The Session
+// reports it to the hub, so the hub computes next runs in the same zone.
+func zoneName(p *agentpb.EffectivePolicy, agentZone string) string {
+	if z := p.GetTimezone(); z != "" {
+		return z
 	}
+	return agentZone
+}
+
+// location is the zone schedules are evaluated in (see zoneName), UTC when
+// none is set. An invalid zone is logged once and means UTC.
+func (s *Scheduler) location(p *agentpb.EffectivePolicy) *time.Location {
+	name := zoneName(p, s.Timezone)
 	if name == "" {
 		return time.UTC
 	}

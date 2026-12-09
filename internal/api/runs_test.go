@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"slices"
@@ -159,5 +160,28 @@ func TestGetRun(t *testing.T) {
 
 	for _, id := range []string{uuid.NewString(), "nope"} {
 		wantProblem(t, f.do(request{method: http.MethodGet, path: "/api/v1/runs/" + id, cookie: viewerC}), http.StatusNotFound, "run not found")
+	}
+}
+
+// TestRunResultAlwaysPresent: result is null, not absent, in lists and for
+// a running run, so the generated client type holds.
+func TestRunResultAlwaysPresent(t *testing.T) {
+	f := newFixture(t)
+	s := f.seed()
+	c := f.viewerCookie()
+	running := uuid.New()
+	if err := f.runs.RunStarted(context.Background(), s.agent, &agentpb.RunStarted{
+		RunId: running.String(), Job: s.present, Trigger: agentpb.Trigger_TRIGGER_MANUAL, StartedAt: timestamppb.New(t0),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	list := decode[struct {
+		Runs []map[string]json.RawMessage `json:"runs"`
+	}](t, f.do(request{method: http.MethodGet, path: "/api/v1/runs", cookie: c})).Runs
+	one := decode[map[string]json.RawMessage](t, f.do(request{method: http.MethodGet, path: "/api/v1/runs/" + running.String(), cookie: c}))
+	for i, r := range append(list, one) {
+		if v, ok := r["result"]; !ok || string(v) != "null" {
+			t.Errorf("run %d result = %s (present %v), want null", i, v, ok)
+		}
 	}
 }

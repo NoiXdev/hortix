@@ -155,14 +155,57 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (Run, *agentpb.RunResul
 	return r, res, nil
 }
 
+// lastPerJobQuery picks the newest final run of every job, else its running
+// run.
+const lastPerJobQuery = selectRun + ` FROM (
+	SELECT *, ROW_NUMBER() OVER (
+		PARTITION BY agent_id, job ORDER BY status = 'running', started_at DESC, id
+	) AS pick FROM runs
+) WHERE pick = 1`
+
+// lastSuccessQuery picks, per job, the finish of its newest run (by start)
+// that uploaded an archive: status ok or partial. SQLite takes the bare
+// finished_at column from the row that holds the MAX.
+const lastSuccessQuery = `SELECT agent_id, job, finished_at, MAX(started_at) FROM runs
+	WHERE status IN ('ok', 'partial') GROUP BY agent_id, job`
+
+// LastSuccessPerJob returns, keyed by agent and job, when the newest
+// successful run (status ok or partial) of every job finished. Jobs without
+// one have no entry.
+func (s *Service) LastSuccessPerJob(ctx context.Context) (map[JobKey]time.Time, error) {
+	rows, err := s.DB.QueryContext(ctx, lastSuccessQuery)
+	if err != nil {
+		return nil, fmt.Errorf("list last successes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[JobKey]time.Time{}
+	for rows.Next() {
+		var agent, job string
+		var finished sql.NullInt64
+		var started int64
+		if err := rows.Scan(&agent, &job, &finished, &started); err != nil {
+			return nil, fmt.Errorf("scan last success: %w", err)
+		}
+		id, err := uuid.Parse(agent)
+		if err != nil {
+			return nil, fmt.Errorf("scan last success agent id: %w", err)
+		}
+		at := started // a final run always has finished_at; be safe
+		if finished.Valid {
+			at = finished.Int64
+		}
+		out[JobKey{AgentID: id, Job: job}] = fromMillis(at)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list last successes: %w", err)
+	}
+	return out, nil
+}
+
 // LastPerJob returns the newest final run of every job, keyed by agent and
 // job. A running run stands in only for a job without a final run.
 func (s *Service) LastPerJob(ctx context.Context) (map[JobKey]Run, error) {
-	rows, err := s.DB.QueryContext(ctx, selectRun+` FROM (
-		SELECT *, ROW_NUMBER() OVER (
-			PARTITION BY agent_id, job ORDER BY status = 'running', started_at DESC, id
-		) AS pick FROM runs
-	) WHERE pick = 1`)
+	rows, err := s.DB.QueryContext(ctx, lastPerJobQuery)
 	if err != nil {
 		return nil, fmt.Errorf("list last runs: %w", err)
 	}

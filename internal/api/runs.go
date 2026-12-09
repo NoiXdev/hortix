@@ -26,10 +26,13 @@ type runView struct {
 	ArchiveName string      `json:"archive_name"`
 	SizeBytes   int64       `json:"size_bytes"`
 	ReceivedAt  time.Time   `json:"received_at"`
-	Result      *resultView `json:"result,omitempty" doc:"The full result; only in the response for one run, and absent while it is running"`
+	Result      *resultView `json:"result" doc:"The full result; only in the response for one run, and null in lists and while the run is running"`
 }
 
+// resultView is the full result of a finished run; the run view's field is
+// null in lists and while the run is running.
 type resultView struct {
+	_        struct{}        `nullable:"true"`
 	Steps    []stepView      `json:"steps"`
 	Targets  []targetOutcome `json:"targets"`
 	Warnings []string        `json:"warnings"`

@@ -44,8 +44,9 @@ func (i *Inventory) Seen(ctx context.Context, agentID uuid.UUID, version string,
 	return nil
 }
 
-// Inventory upserts the agent's jobs and orphans. A job missing from inv keeps
-// its row with last_seen frozen. OnChange fires after commit when the job set
+// Inventory upserts the agent's jobs and orphans and stores the time zone it
+// reported (agents.timezone). A job missing from inv keeps its row with
+// last_seen frozen. OnChange fires after commit when the job set
 // or a credential reference differs from the previous inventory.
 func (i *Inventory) Inventory(ctx context.Context, agentID uuid.UUID, inv *agentpb.Inventory) error {
 	changed, err := i.store(ctx, agentID, inv)
@@ -89,6 +90,9 @@ func (i *Inventory) store(ctx context.Context, agentID uuid.UUID, inv *agentpb.I
 	orphans, err := marshalProblems(inv.GetOrphans())
 	if err != nil {
 		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE agents SET timezone = ? WHERE id = ?`, inv.GetTimezone(), id); err != nil {
+		return false, fmt.Errorf("update agent time zone: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO orphans (agent_id, problems_json, updated_at) VALUES (?, ?, ?)

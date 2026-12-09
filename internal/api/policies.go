@@ -11,12 +11,21 @@ import (
 )
 
 // retentionBody is how many archives each retention rule keeps; 0 disables a
-// rule.
+// rule. In a create or update an omitted rule is 0.
 type retentionBody struct {
 	KeepLast    int `json:"keep_last,omitempty"`
 	KeepDaily   int `json:"keep_daily,omitempty"`
 	KeepWeekly  int `json:"keep_weekly,omitempty"`
 	KeepMonthly int `json:"keep_monthly,omitempty"`
+}
+
+// retentionView is a policy's retention as the API returns it: every rule is
+// present, 0 when it is disabled.
+type retentionView struct {
+	KeepLast    int `json:"keep_last"`
+	KeepDaily   int `json:"keep_daily"`
+	KeepWeekly  int `json:"keep_weekly"`
+	KeepMonthly int `json:"keep_monthly"`
 }
 
 // policyView is a backup policy.
@@ -25,7 +34,7 @@ type policyView struct {
 	Name          string        `json:"name"`
 	Schedule      string        `json:"schedule" doc:"A cron expression"`
 	TargetIDs     []string      `json:"target_ids" doc:"In upload order"`
-	Retention     retentionBody `json:"retention"`
+	Retention     retentionView `json:"retention"`
 	Default       bool          `json:"default" doc:"Jobs without an assigned policy use the default policy"`
 	Managed       bool          `json:"managed" doc:"The config file owns the policy; it is read-only here"`
 	ConfigRemoved bool          `json:"config_removed" doc:"The config file no longer lists the policy, but it is still referenced"`
@@ -180,7 +189,7 @@ func (s *server) setDefaultPolicy(ctx context.Context, in *policyIDInput) (*stru
 func newPolicyView(p catalog.Policy, usedBy []string) policyView {
 	return policyView{
 		ID: p.ID, Name: p.Name, Schedule: p.Schedule, TargetIDs: nonNil(p.TargetIDs),
-		Retention: retentionBody{KeepLast: p.Retention.KeepLast, KeepDaily: p.Retention.KeepDaily,
+		Retention: retentionView{KeepLast: p.Retention.KeepLast, KeepDaily: p.Retention.KeepDaily,
 			KeepWeekly: p.Retention.KeepWeekly, KeepMonthly: p.Retention.KeepMonthly},
 		Default: p.Default, Managed: p.Managed, ConfigRemoved: p.ConfigRemoved, UsedBy: nonNil(usedBy),
 	}

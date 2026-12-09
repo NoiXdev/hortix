@@ -213,3 +213,34 @@ func TestInventoryOnChange(t *testing.T) {
 		}
 	}
 }
+
+func TestInventoryStoresTimezone(t *testing.T) {
+	steps := []struct {
+		name string
+		zone string
+		want string
+	}{
+		{"first report", "Europe/Berlin", "Europe/Berlin"},
+		{"changed zone", "America/New_York", "America/New_York"},
+		{"an agent without a zone clears it", "", ""},
+	}
+	db := newDB(t)
+	id := addAgent(t, db)
+	clk := &clock{t: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
+	inv := &Inventory{DB: db, Now: clk.now}
+	for _, s := range steps {
+		t.Run(s.name, func(t *testing.T) {
+			clk.t = clk.t.Add(time.Minute)
+			if err := inv.Inventory(context.Background(), id, &agentpb.Inventory{Jobs: []*agentpb.InventoryJob{job("blog")}, Timezone: s.zone}); err != nil {
+				t.Fatal(err)
+			}
+			var got string
+			if err := db.QueryRow(`SELECT timezone FROM agents WHERE id = ?`, id.String()).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != s.want {
+				t.Errorf("agents.timezone = %q, want %q", got, s.want)
+			}
+		})
+	}
+}

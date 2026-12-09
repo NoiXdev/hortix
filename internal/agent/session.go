@@ -58,20 +58,24 @@ type policyStore interface {
 //	exec.OnStart = sess.OnStart
 //
 // Current is the effective policy the Scheduler reads; the Session swaps it
-// when the hub pushes a new one. Log (nil discards) never receives a policy
-// or a secret.
+// when the hub pushes a new one. Timezone is the agent's own agent.timezone,
+// the Scheduler's Timezone. Log (nil discards) never receives a policy or a
+// secret.
 //
 // A result is always buffered in the Outbox before it is sent, and leaves
 // the Outbox only when the hub acknowledges it; every new session sends what
 // is still buffered. RunStarted and inventory updates are best effort: they
 // are dropped while the agent is not connected, and every new session starts
-// with the current inventory.
+// with the current inventory. An inventory carries the zone schedules are
+// evaluated in (the Scheduler's rule: the policy's zone, else Timezone); a
+// pushed policy that changes it is reported with the next discovery.
 type Session struct {
 	Scheduler sessionScheduler
 	Executor  jobRunner
 	Outbox    resultOutbox
 	Cache     policyStore
 	Current   *atomic.Pointer[agentpb.EffectivePolicy]
+	Timezone  string
 	Log       *slog.Logger
 
 	mu sync.Mutex
@@ -102,7 +106,7 @@ func (s *Session) OnConnect(send func(*agentpb.AgentMessage) error) error {
 	s.lastInv = nil
 	var err error
 	if s.discovered {
-		err = s.reportLocked(InventoryFrom(s.Scheduler.Snapshot()))
+		err = s.reportLocked(s.inventory(s.Scheduler.Snapshot()))
 	}
 	s.invMu.Unlock()
 	if err != nil {
@@ -172,9 +176,16 @@ func (s *Session) OnDiscover(jobs []discovery.Job, orphans []discovery.Problem) 
 	if !s.connected() {
 		return
 	}
-	if err := s.reportLocked(InventoryFrom(jobs, orphans)); err != nil {
+	if err := s.reportLocked(s.inventory(jobs, orphans)); err != nil {
 		s.log().Warn("session: send inventory", "err", err)
 	}
+}
+
+// inventory is the inventory of a discovery with the current zone.
+func (s *Session) inventory(jobs []discovery.Job, orphans []discovery.Problem) *agentpb.Inventory {
+	inv := InventoryFrom(jobs, orphans)
+	inv.Timezone = zoneName(s.Current.Load(), s.Timezone)
+	return inv
 }
 
 // reportLocked sends inv unless it equals the last inventory sent in this

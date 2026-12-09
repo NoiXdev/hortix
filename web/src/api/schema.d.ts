@@ -573,6 +573,14 @@ export interface components {
             readonly $schema?: string;
             name: string;
         };
+        EffectivePolicyView: {
+            id: string;
+            /** @description The job has no assigned policy and uses the default policy */
+            is_default: boolean;
+            name: string;
+            /** @description A cron expression */
+            schedule: string;
+        } | null;
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
             location?: string;
@@ -630,15 +638,32 @@ export interface components {
             /** Format: uuid */
             agent_id: string;
             agent_name: string;
+            /** @description The policy that applies: the assigned one, else the default; null when none applies */
+            effective_policy: components["schemas"]["EffectivePolicyView"];
             /** Format: date-time */
             first_seen: string;
+            /**
+             * @description unknown: no final run yet or the agent is revoked; failed: the last final run failed; warning: it is partial or skipped_busy, or the job has label problems; else ok
+             * @enum {string}
+             */
+            health: "ok" | "warning" | "failed" | "unknown";
             /** @description The newest final run (a running one only while none finished); null when there is none */
             last_run: components["schemas"]["RunView"];
             /** Format: date-time */
             last_seen: string;
-            /** @description The job's containers; only in the response for one job */
-            members?: components["schemas"]["MemberView"][] | null;
+            /**
+             * Format: date-time
+             * @description When the newest run with status ok or partial finished; null when there is none
+             */
+            last_success_at: string | null;
+            /** @description The job's containers as last reported */
+            members: components["schemas"]["MemberView"][] | null;
             name: string;
+            /**
+             * Format: date-time
+             * @description The next scheduled run in the agent's time zone; null without an effective policy, for an absent job or a revoked agent, and while the agent's zone is unknown or invalid
+             */
+            next_run_at: string | null;
             /** @description The assigned policy; null means the default policy */
             policy_id: string | null;
             /** @description The job is in the agent's latest inventory */
@@ -718,7 +743,7 @@ export interface components {
             /** @description The config file owns the policy; it is read-only here */
             managed: boolean;
             name: string;
-            retention: components["schemas"]["RetentionBody"];
+            retention: components["schemas"]["RetentionView"];
             /** @description A cron expression */
             schedule: string;
             /** @description In upload order */
@@ -758,7 +783,7 @@ export interface components {
             steps: components["schemas"]["StepView"][] | null;
             targets: components["schemas"]["TargetOutcome"][] | null;
             warnings: string[] | null;
-        };
+        } | null;
         RetentionBody: {
             /** Format: int64 */
             keep_daily?: number;
@@ -768,6 +793,16 @@ export interface components {
             keep_monthly?: number;
             /** Format: int64 */
             keep_weekly?: number;
+        };
+        RetentionView: {
+            /** Format: int64 */
+            keep_daily: number;
+            /** Format: int64 */
+            keep_last: number;
+            /** Format: int64 */
+            keep_monthly: number;
+            /** Format: int64 */
+            keep_weekly: number;
         };
         RevealOutputBody: {
             /**
@@ -805,8 +840,8 @@ export interface components {
             job: string;
             /** Format: date-time */
             received_at: string;
-            /** @description The full result; only in the response for one run, and absent while it is running */
-            result?: components["schemas"]["ResultView"];
+            /** @description The full result; only in the response for one run, and null in lists and while the run is running */
+            result: components["schemas"]["ResultView"];
             /** Format: int64 */
             size_bytes: number;
             /** Format: date-time */
@@ -923,6 +958,11 @@ export interface components {
             /** @description The config file no longer lists the target, but a policy still uses it */
             config_removed: boolean;
             id: string;
+            /**
+             * Format: int64
+             * @description The size of the latest backups on the target: per present job of a non-revoked agent, the size of its newest run that uploaded to the target, summed
+             */
+            latest_size_bytes: number;
             /** @description The config file owns the target; it is read-only here */
             managed: boolean;
             name: string;

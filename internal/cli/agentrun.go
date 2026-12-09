@@ -62,7 +62,7 @@ func runConnected(ctx context.Context, d Deps, f config.File, c connection, log 
 	sched := newScheduler(f, eng, log)
 	sess := &agent.Session{
 		Scheduler: sched, Executor: exec, Outbox: &agent.Outbox{Dir: c.dataDir, Log: log},
-		Cache: cache, Current: current, Log: log,
+		Cache: cache, Current: current, Timezone: f.Agent.Timezone, Log: log,
 	}
 	sched.Exec, sched.OnDiscover, sched.Policy = sess.Exec, sess.OnDiscover, current.Load
 	exec.OnStart = sess.OnStart

@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/noixdev/hortix/internal/catalog"
+	"github.com/noixdev/hortix/internal/runs"
 )
 
 // targetView is a storage target; its secrets are never returned.
@@ -18,6 +19,7 @@ type targetView struct {
 	Managed       bool     `json:"managed" doc:"The config file owns the target; it is read-only here"`
 	ConfigRemoved bool     `json:"config_removed" doc:"The config file no longer lists the target, but a policy still uses it"`
 	UsedBy        []string `json:"used_by" doc:"Names of the policies that use the target"`
+	LatestSize    int64    `json:"latest_size_bytes" doc:"The size of the latest backups on the target: per present job of a non-revoked agent, the size of its newest run that uploaded to the target, summed"`
 }
 
 type s3View struct {
@@ -139,10 +141,18 @@ func (s *server) listTargets(ctx context.Context, _ *struct{}) (*targetsOutput, 
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]string, 0, len(ts))
+	for _, t := range ts {
+		ids = append(ids, t.ID)
+	}
+	sizes, err := s.latestSizes(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := &targetsOutput{}
 	out.Body.Targets = make([]targetView, 0, len(ts))
 	for _, t := range ts {
-		out.Body.Targets = append(out.Body.Targets, newTargetView(t, used[t.ID]))
+		out.Body.Targets = append(out.Body.Targets, newTargetView(t, used[t.ID], sizes[t.ID]))
 	}
 	return out, nil
 }
@@ -156,7 +166,11 @@ func (s *server) getTarget(ctx context.Context, in *targetIDInput) (*targetOutpu
 	if err != nil {
 		return nil, err
 	}
-	return &targetOutput{Body: newTargetView(t, used[t.ID])}, nil
+	sizes, err := s.latestSizes(ctx, []string{t.ID})
+	if err != nil {
+		return nil, err
+	}
+	return &targetOutput{Body: newTargetView(t, used[t.ID], sizes[t.ID])}, nil
 }
 
 func (s *server) createTarget(ctx context.Context, in *createTargetInput) (*createdOutput, error) {
@@ -198,9 +212,26 @@ func (s *server) duplicateTarget(ctx context.Context, in *duplicateInput) (*crea
 	return newCreated(t.ID), nil
 }
 
-func newTargetView(t catalog.Target, usedBy []string) targetView {
+// latestSizes returns the latest_size_bytes of every target id: it counts
+// the present jobs of non-revoked agents.
+func (s *server) latestSizes(ctx context.Context, targetIDs []string) (map[string]int64, error) {
+	jobs, err := s.d.Catalog.ListJobs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var keys []runs.JobKey
+	for _, j := range jobs {
+		if j.Present && !j.AgentRevoked {
+			keys = append(keys, runs.JobKey{AgentID: j.AgentID, Job: j.Name})
+		}
+	}
+	return s.d.Runs.LatestUploadSizes(ctx, keys, targetIDs)
+}
+
+func newTargetView(t catalog.Target, usedBy []string, latestSize int64) targetView {
 	return targetView{
 		ID: t.ID, Name: t.Name, Type: t.Type, Managed: t.Managed, ConfigRemoved: t.ConfigRemoved, UsedBy: nonNil(usedBy),
+		LatestSize: latestSize,
 		S3: s3View{
 			Endpoint: t.S3.Endpoint, Region: t.S3.Region, Bucket: t.S3.Bucket, Prefix: t.S3.Prefix,
 			PathStyle: t.S3.PathStyle, Insecure: t.S3.Insecure,
