@@ -190,7 +190,7 @@ func TestSFTPHostKeyCallback(t *testing.T) {
 		t.Errorf("matching key: %v", err)
 	}
 	err := cb("nas:22", nil, other.PublicKey())
-	wantMsg := "host key mismatch: got " + target.HostKeyFingerprint(other.PublicKey()) + ", want " + want
+	wantMsg := "host key mismatch: got " + target.HostKeyFingerprint(other.PublicKey()) + " (ssh-ed25519), want " + want
 	if err == nil || err.Error() != wantMsg {
 		t.Errorf("other key: err = %v, want %q", err, wantMsg)
 	}

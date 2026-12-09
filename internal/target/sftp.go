@@ -29,10 +29,19 @@ const (
 )
 
 // SFTPConfig configures an SFTP target: an SSH server with the SFTP subsystem.
-// PrivateKey is an unencrypted OpenSSH (or PEM) private key; HostKey is the
-// server's SHA256 host key fingerprint ("SHA256:<43 base64 chars>"), checked on
-// every connection. Port 0 means 22 and Timeout 0 means 30 s; Timeout bounds
-// the TCP dial and the SSH handshake, not the transfer.
+// PrivateKey is an unencrypted OpenSSH (or PEM) private key. Port 0 means 22
+// and Timeout 0 means 30 s; Timeout bounds the TCP dial and the SSH handshake,
+// not the transfer.
+//
+// HostKey is the SHA256 fingerprint ("SHA256:<43 base64 chars>") of one of the
+// server's host keys, as `ssh-keyscan <host> | ssh-keygen -lf -` prints it. It
+// is checked on every connection and there is no trust-on-first-use fallback.
+// The client asks for an ED25519 host key first. If the presented key does not
+// match, it dials again once per other key family (ECDSA, RSA with SHA-2
+// signatures), offering only that family, and accepts only an exact match; so
+// the fingerprint of any of the server's keys works. If none matches, the
+// error names the configured fingerprint and every one received. Servers that
+// can only sign with SHA-1 `ssh-rsa` are not supported.
 type SFTPConfig struct {
 	Name, Host string
 	Port       int
@@ -178,7 +187,12 @@ func upload(c *sftp.Client, name string, r io.Reader) error {
 	if err != nil {
 		return fmt.Errorf("create file: %w", err)
 	}
-	if _, err := f.ReadFrom(r); err != nil {
+	// Pipeline the writes: one packet per round trip would cap throughput at
+	// ~1 MB/s on a 30 ms link. ReadFrom pipelines only readers that report
+	// their size, so ask for it explicitly; 0 means the client's maximum.
+	// Holes left by a failed write do not matter: the data only reaches the
+	// final name through the rename after a complete upload.
+	if _, err := f.ReadFromWithConcurrency(r, 0); err != nil {
 		_ = f.Close()
 		return fmt.Errorf("write file: %w", err)
 	}
@@ -208,40 +222,63 @@ func replace(c *sftp.Client, tmp, final string) error {
 }
 
 func (t *sftpTarget) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
-	dir := t.root
+	dir, keyPrefix := t.root, ""
 	if p := strings.TrimSuffix(prefix, "/"); p != "" {
 		if err := validKey(p); err != nil {
 			return nil, fmt.Errorf("list on target %q: %w", t.name, err)
 		}
-		dir = t.remote(p)
+		dir, keyPrefix = t.remote(p), p+"/"
 	}
 	out := []ObjectInfo{}
 	err := t.with(ctx, func(c *sftp.Client) error {
-		w := c.Walk(dir)
-		for w.Step() {
-			if err := w.Err(); err != nil {
-				if w.Path() == dir && errors.Is(err, fs.ErrNotExist) {
-					return nil // nothing stored below this prefix yet
-				}
-				return fmt.Errorf("walk %s: %w", w.Path(), err)
-			}
-			st := w.Stat()
-			// Walk uses Lstat: symlinks and other non-regular entries are skipped.
-			if !st.Mode().IsRegular() || strings.HasSuffix(w.Path(), partialSuffix) {
-				continue
-			}
-			out = append(out, ObjectInfo{
-				Key:     strings.TrimPrefix(w.Path(), t.rootPrefix()),
-				Size:    st.Size(),
-				ModTime: st.ModTime(),
-			})
-		}
-		return nil
+		objs, err := walkFiles(c, dir, keyPrefix)
+		out = objs
+		return err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list %q on target %q: %w", prefix, t.name, err)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out, nil
+}
+
+// walkFiles returns the regular files below dir, keyed keyPrefix + their path
+// relative to dir. A missing dir, or one that is not a directory, holds
+// nothing. dir may be a symlink to a directory (a NAS share, say): Walk uses
+// Lstat and would not descend into it, so the walk starts at its real path.
+func walkFiles(c *sftp.Client, dir, keyPrefix string) ([]ObjectInfo, error) {
+	out := []ObjectInfo{}
+	st, err := c.Stat(dir) // follows symlinks
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, nil // nothing stored below this prefix yet
+	}
+	if err != nil {
+		return nil, fmt.Errorf("stat %s: %w", dir, err)
+	}
+	if !st.IsDir() {
+		return out, nil
+	}
+	resolved, err := c.RealPath(dir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve %s: %w", dir, err)
+	}
+	w := c.Walk(resolved)
+	for w.Step() {
+		if err := w.Err(); err != nil {
+			if w.Path() == resolved && errors.Is(err, fs.ErrNotExist) {
+				return out, nil // removed since the Stat
+			}
+			return nil, fmt.Errorf("walk %s: %w", w.Path(), err)
+		}
+		st := w.Stat()
+		// Below the root Walk uses Lstat: symlinks and other non-regular
+		// entries are skipped, as are uploads in progress.
+		if !st.Mode().IsRegular() || strings.HasSuffix(w.Path(), partialSuffix) {
+			continue
+		}
+		rel := strings.TrimPrefix(strings.TrimPrefix(w.Path(), resolved), "/")
+		out = append(out, ObjectInfo{Key: keyPrefix + rel, Size: st.Size(), ModTime: st.ModTime()})
+	}
 	return out, nil
 }
 

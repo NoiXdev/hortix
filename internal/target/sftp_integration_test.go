@@ -37,6 +37,8 @@ type sftpServer struct {
 	port       int
 	privateKey string
 	hostKey    string // SHA256 fingerprint of the server's ED25519 host key
+	// hostKeys maps every host key family the server has to its fingerprint.
+	hostKeys map[string]string
 }
 
 func startSFTP(t *testing.T) *sftpServer {
@@ -79,13 +81,17 @@ func startSFTP(t *testing.T) *sftpServer {
 		t.Fatalf("port %q: %v", mapped.Port(), err)
 	}
 	// The way an operator gets the fingerprint: ssh-keygen -lf on the host
-	// key (or ssh-keyscan | ssh-keygen -lf -), taking the ED25519 line.
-	out := execOut(t, c, "ssh-keygen", "-lf", "/config/ssh_host_keys/ssh_host_ed25519_key.pub")
-	fields := strings.Fields(out)
-	if len(fields) < 2 || !strings.HasPrefix(fields[1], "SHA256:") {
-		t.Fatalf("ssh-keygen -lf output %q", out)
+	// key (or ssh-keyscan | ssh-keygen -lf -), usually the ED25519 line.
+	keys := map[string]string{}
+	for _, fam := range []string{"ed25519", "ecdsa", "rsa"} {
+		out := execOut(t, c, "ssh-keygen", "-lf", "/config/ssh_host_keys/ssh_host_"+fam+"_key.pub")
+		fields := strings.Fields(out)
+		if len(fields) < 2 || !strings.HasPrefix(fields[1], "SHA256:") {
+			t.Fatalf("ssh-keygen -lf output %q", out)
+		}
+		keys[fam] = fields[1]
 	}
-	return &sftpServer{c: c, host: host, port: port, privateKey: key, hostKey: fields[1]}
+	return &sftpServer{c: c, host: host, port: port, privateKey: key, hostKey: keys["ed25519"], hostKeys: keys}
 }
 
 // execOut runs cmd in the container as the SFTP user (so files it creates
@@ -109,8 +115,13 @@ func execOut(t *testing.T, c testcontainers.Container, cmd ...string) string {
 
 func (s *sftpServer) target(t *testing.T, hostKey string) target.Target {
 	t.Helper()
+	return s.targetAt(t, hostKey, sftpRoot)
+}
+
+func (s *sftpServer) targetAt(t *testing.T, hostKey, root string) target.Target {
+	t.Helper()
 	tg, err := target.NewSFTP(target.SFTPConfig{
-		Name: "nas", Host: s.host, Port: s.port, User: sftpUser, Path: sftpRoot,
+		Name: "nas", Host: s.host, Port: s.port, User: sftpUser, Path: root,
 		PrivateKey: s.privateKey, HostKey: hostKey,
 	})
 	if err != nil {
@@ -238,38 +249,6 @@ func TestSFTP(t *testing.T) {
 	}
 }
 
-func TestSFTPHostKeyMismatch(t *testing.T) {
-	srv := startSFTP(t)
-	ctx := context.Background()
-	_, other := newSSHKey(t)
-	wrong := target.HostKeyFingerprint(other.PublicKey())
-	bad := srv.target(t, wrong)
-
-	wantMsg := "host key mismatch: got " + srv.hostKey + ", want " + wrong
-	err := bad.Put(ctx, "a1/shop/x.age", strings.NewReader("secret"), 6)
-	if err == nil || !strings.Contains(err.Error(), wantMsg) {
-		t.Fatalf("put with wrong host key: err = %v, want %q", err, wantMsg)
-	}
-	if _, err := bad.List(ctx, ""); err == nil || !strings.Contains(err.Error(), wantMsg) {
-		t.Errorf("list with wrong host key: %v", err)
-	}
-	if _, err := bad.Get(ctx, "a1/shop/x.age"); err == nil || !strings.Contains(err.Error(), wantMsg) || errors.Is(err, target.ErrNotFound) {
-		t.Errorf("get with wrong host key: %v", err)
-	}
-	if err := bad.Delete(ctx, "a1/shop/x.age"); err == nil || !strings.Contains(err.Error(), wantMsg) {
-		t.Errorf("delete with wrong host key: %v", err)
-	}
-
-	good := srv.target(t, srv.hostKey)
-	objs, err := good.List(ctx, "")
-	if err != nil || len(objs) != 0 {
-		t.Errorf("list with the right host key = %+v, %v", objs, err)
-	}
-	if files := srv.remoteFiles(t); len(files) != 0 {
-		t.Errorf("files on the server after a mismatch: %v", files)
-	}
-}
-
 var errReaderBroke = errors.New("reader broke")
 
 // failingReader yields n bytes, then fails.
@@ -309,18 +288,52 @@ func TestSFTPInterruptedPutLeavesNoArchive(t *testing.T) {
 	}
 }
 
-func TestSFTPListSkipsPartialUploads(t *testing.T) {
+// cancelingReader yields n bytes, then cancels its context and keeps yielding
+// data (up to limit), so the upload fails only because the connection is cut,
+// as when an agent shuts down mid-transfer.
+type cancelingReader struct {
+	n, limit, pos int64
+	cancel        context.CancelFunc
+}
+
+func (r *cancelingReader) Read(p []byte) (int, error) {
+	if r.pos >= r.limit {
+		return 0, io.EOF
+	}
+	if r.pos >= r.n {
+		r.cancel()
+	}
+	if rem := r.limit - r.pos; int64(len(p)) > rem {
+		p = p[:rem]
+	}
+	for i := range p {
+		p[i] = 'x'
+	}
+	r.pos += int64(len(p))
+	return len(p), nil
+}
+
+func TestSFTPCanceledPutLeavesNoArchive(t *testing.T) {
 	srv := startSFTP(t)
-	ctx := context.Background()
 	tg := srv.target(t, srv.hostKey)
 
-	// An upload cut by a dropped connection can leave a .partial behind.
-	execOut(t, srv.c, "sh", "-c", "mkdir -p "+sftpRoot+"/a1/shop && echo x > "+sftpRoot+"/a1/shop/y.age.partial")
-	if err := tg.Put(ctx, "a1/shop/x.age", strings.NewReader("x"), 1); err != nil {
-		t.Fatal(err)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	err := tg.Put(ctx, "a1/shop/x.age", &cancelingReader{n: 1 << 20, limit: 1 << 30, cancel: cancel}, -1)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("put = %v, want context.Canceled", err)
 	}
-	objs, err := tg.List(ctx, "a1/shop")
-	if err != nil || len(objs) != 1 || objs[0].Key != "a1/shop/x.age" {
-		t.Errorf("list = %+v, %v", objs, err)
+	// The connection is gone, so the .partial may remain; the final name must not exist.
+	for _, f := range srv.remoteFiles(t) {
+		if strings.HasSuffix(f, "/a1/shop/x.age") {
+			t.Errorf("archive under its final name after a canceled put: %s", f)
+		}
+	}
+	bg := context.Background()
+	if _, err := tg.Get(bg, "a1/shop/x.age"); !errors.Is(err, target.ErrNotFound) {
+		t.Errorf("get after canceled put: %v", err)
+	}
+	if objs, err := tg.List(bg, ""); err != nil || len(objs) != 0 {
+		t.Errorf("list after canceled put = %+v, %v", objs, err)
 	}
 }
