@@ -116,6 +116,20 @@ export function target(over: Partial<TargetFixture> = {}): TargetFixture {
   };
 }
 
+/** sftpTarget builds an unmanaged, unused SFTP TargetView with its key set. */
+export function sftpTarget(over: Partial<TargetFixture> = {}): TargetFixture {
+  return target({
+    id: 't2',
+    name: 'nas',
+    type: 'sftp',
+    s3: null,
+    sftp: { host: 'nas.lan', port: 2222, user: 'backup', path: '/srv/hortix', host_key: FINGERPRINT, private_key_set: true },
+    ...over,
+  });
+}
+
+export const FINGERPRINT = 'SHA256:' + 'A'.repeat(43);
+
 export type CredentialFixture = Schemas['CredentialView'];
 
 /** credential builds an unmanaged, unused CredentialView with a password. */

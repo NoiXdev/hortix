@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
-import { target } from '../../test/fixtures.ts';
+import { sftpTarget, target } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
 
 const CONFIG = '/etc/hortix/hortix.yml';
@@ -25,6 +25,15 @@ describe('TargetsPage', () => {
     expect(within(row).getByText('3.0 MiB')).toBeInTheDocument();
     expect(within(row).getByText('S3')).toBeInTheDocument();
     expect(within(row).getByRole('link', { name: 'nightly' })).toHaveAttribute('href', '/policies');
+  });
+
+  it('shows an SFTP target with its type and address, and no S3 summary', async () => {
+    mockApi(routes('viewer', [sftpTarget()]));
+    renderApp('/targets');
+    const row = await rowOf('^nas$');
+    expect(within(row).getByText('SFTP')).toBeInTheDocument();
+    expect(within(row).queryByText('S3')).not.toBeInTheDocument();
+    expect(within(row).getByText('sftp://backup@nas.lan:2222/srv/hortix')).toBeInTheDocument();
   });
 
   it('gives a managed target the badge with the file path and only Duplicate', async () => {

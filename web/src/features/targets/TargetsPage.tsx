@@ -13,6 +13,16 @@ import { RefList } from '../../ui/ref-list.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { TargetActions } from './TargetActions.tsx';
 import { TargetFormDialog } from './TargetForm.tsx';
+import type { Target } from './targetModel.ts';
+
+/** summary is the one-line address of a target: the bucket and prefix, or the sftp:// URL. */
+function summary(target: Target): string {
+  if (target.type === 'sftp' && target.sftp) {
+    const { user, host, port, path } = target.sftp;
+    return `sftp://${user}@${host}:${port || 22}${path.startsWith('/') ? '' : '/'}${path}`;
+  }
+  return `${target.s3?.bucket ?? ''}${target.s3?.prefix ? `/${target.s3.prefix}` : ''}`;
+}
 
 /** TargetsPage lists the storage targets. Admins create, edit, duplicate and
  *  delete; config-managed ones are read-only (duplicate only). */
@@ -64,11 +74,8 @@ export function TargetsPage() {
                 </Td>
                 <Td>
                   <div className="flex flex-col gap-0.5">
-                    <Badge className="self-start">{t('targets.type.s3')}</Badge>
-                    <span className="font-mono text-xs text-muted">
-                      {target.s3?.bucket}
-                      {target.s3?.prefix && `/${target.s3.prefix}`}
-                    </span>
+                    <Badge className="self-start">{t(`targets.type.${target.type === 'sftp' ? 'sftp' : 's3'}`)}</Badge>
+                    <span className="font-mono text-xs text-muted">{summary(target)}</span>
                   </div>
                 </Td>
                 <Td mono className="text-right">

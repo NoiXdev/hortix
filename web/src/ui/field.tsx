@@ -59,6 +59,21 @@ export function Input({ className, mono = false, ...props }: ComponentProps<'inp
   );
 }
 
+/** Textarea is the multi-line input of a form, in the look of Input. */
+export function Textarea({ className, mono = false, ...props }: ComponentProps<'textarea'> & { mono?: boolean }) {
+  return (
+    <textarea
+      className={cn(
+        'min-h-24 w-full rounded-md border border-border bg-ink px-3 py-2 text-sm text-text placeholder:text-muted',
+        'focus-visible:border-accent focus-visible:outline-none aria-invalid:border-fail disabled:opacity-50',
+        mono && 'font-mono',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 /** Select is the native select of a form, in the look of Input. */
 export function Select({ className, ...props }: ComponentProps<'select'>) {
   return (
