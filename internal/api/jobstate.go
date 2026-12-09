@@ -27,6 +27,18 @@ type effectivePolicyView struct {
 	IsDefault bool     `json:"is_default" doc:"The job has no assigned policy and uses the default policy"`
 }
 
+// RunView is runView under an exported name: huma merges only exported
+// embedded fields into the parent schema, and lastRunView needs that.
+type RunView = runView
+
+// lastRunView is a job's last run; the job view's field is null when the job
+// has none. It is a schema of its own so that runView stays non-nullable in
+// the run list; on the wire it is a runView.
+type lastRunView struct {
+	_ struct{} `nullable:"true"`
+	RunView
+}
+
 // jobState holds what a job's view is derived from, besides the job itself.
 type jobState struct {
 	now      time.Time
@@ -63,8 +75,7 @@ func (st jobState) view(j catalog.Job) jobView {
 	}
 	last, hasLast := st.last[key]
 	if hasLast {
-		rv := newRunView(last)
-		v.LastRun = &rv
+		v.LastRun = &lastRunView{RunView: newRunView(last)}
 	}
 	if at, ok := st.success[key]; ok {
 		v.LastSuccessAt = &at

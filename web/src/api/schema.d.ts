@@ -648,7 +648,7 @@ export interface components {
              */
             health: "ok" | "warning" | "failed" | "unknown";
             /** @description The newest final run (a running one only while none finished); null when there is none */
-            last_run: components["schemas"]["RunView"];
+            last_run: components["schemas"]["LastRunView"];
             /** Format: date-time */
             last_seen: string;
             /**
@@ -679,6 +679,28 @@ export interface components {
             readonly $schema?: string;
             jobs: components["schemas"]["JobView"][] | null;
         };
+        LastRunView: {
+            /** Format: uuid */
+            agent_id: string;
+            archive_name: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** Format: uuid */
+            id: string;
+            job: string;
+            /** Format: date-time */
+            received_at: string;
+            /** @description The full result; only in the response for one run, and null in lists and while the run is running */
+            result: components["schemas"]["ResultView"];
+            /** Format: int64 */
+            size_bytes: number;
+            /** Format: date-time */
+            started_at: string;
+            /** @enum {string} */
+            status: "running" | "ok" | "partial" | "failed" | "skipped_busy";
+            /** @enum {string} */
+            trigger: "schedule" | "manual";
+        } | null;
         ListRunsOutputBody: {
             /**
              * Format: uri

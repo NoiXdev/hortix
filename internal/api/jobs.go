@@ -26,7 +26,7 @@ type jobView struct {
 	Present         bool                 `json:"present" doc:"The job is in the agent's latest inventory"`
 	FirstSeen       time.Time            `json:"first_seen"`
 	LastSeen        time.Time            `json:"last_seen"`
-	LastRun         *runView             `json:"last_run" doc:"The newest final run (a running one only while none finished); null when there is none"`
+	LastRun         *lastRunView         `json:"last_run" doc:"The newest final run (a running one only while none finished); null when there is none"`
 	LastSuccessAt   *time.Time           `json:"last_success_at" nullable:"true" doc:"When the newest run with status ok or partial finished; null when there is none"`
 	NextRunAt       *time.Time           `json:"next_run_at" nullable:"true" doc:"The next scheduled run in the agent's time zone; null without an effective policy, for an absent job or a revoked agent, and while the agent's zone is unknown or invalid"`
 	Health          string               `json:"health" enum:"ok,warning,failed,unknown" doc:"unknown: no final run yet or the agent is revoked; failed: the last final run failed; warning: it is partial or skipped_busy, or the job has label problems; else ok"`

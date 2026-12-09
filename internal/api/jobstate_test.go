@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -228,6 +230,70 @@ func TestJobFieldsAlwaysPresent(t *testing.T) {
 		if string(job["members"]) != "[]" {
 			t.Errorf("%s: members = %s, want []", path, job["members"])
 		}
+		for _, k := range []string{"last_run", "effective_policy", "next_run_at", "last_success_at"} {
+			if string(job[k]) != "null" {
+				t.Errorf("%s: %s = %s, want null", path, k, job[k])
+			}
+		}
+	}
+}
+
+// TestNullableFieldsTypedNullable: every view field the API can send as
+// null is nullable in the OpenAPI document, and the shared views stay
+// non-nullable where they are never null, so the generated client types
+// hold.
+func TestNullableFieldsTypedNullable(t *testing.T) {
+	f := newFixture(t)
+	w := f.do(request{method: http.MethodGet, path: "/api/openapi.json"})
+	if w.Code != http.StatusOK {
+		t.Fatalf("openapi.json: %d", w.Code)
+	}
+	type schema struct {
+		Ref        string             `json:"$ref"`
+		Type       any                `json:"type"`
+		Properties map[string]*schema `json:"properties"`
+	}
+	doc := decode[struct {
+		Components struct {
+			Schemas map[string]*schema `json:"schemas"`
+		} `json:"components"`
+	}](t, w)
+	schemas := doc.Components.Schemas
+	// nullable resolves a $ref and reports whether the type admits null.
+	nullable := func(s *schema) bool {
+		if s.Ref != "" {
+			s = schemas[strings.TrimPrefix(s.Ref, "#/components/schemas/")]
+		}
+		types, _ := s.Type.([]any)
+		return slices.Contains(types, any("null"))
+	}
+	tests := []struct {
+		view, field string
+		want        bool
+	}{
+		{"JobView", "last_run", true},
+		{"JobView", "effective_policy", true},
+		{"JobView", "next_run_at", true},
+		{"JobView", "last_success_at", true},
+		{"JobView", "policy_id", true},
+		{"RunView", "result", true},
+		{"RunView", "finished_at", true},
+		{"ListRunsOutputBody", "runs", true}, // arrays are nullable by default; the items are not
+		{"PolicyView", "retention", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.view+"."+tt.field, func(t *testing.T) {
+			v, ok := schemas[tt.view]
+			if !ok || v.Properties[tt.field] == nil {
+				t.Fatalf("no schema for %s.%s", tt.view, tt.field)
+			}
+			if got := nullable(v.Properties[tt.field]); got != tt.want {
+				t.Errorf("%s.%s nullable = %v, want %v", tt.view, tt.field, got, tt.want)
+			}
+		})
+	}
+	if nullable(&schema{Ref: "#/components/schemas/RunView"}) {
+		t.Error("RunView is nullable; only the job's last_run may be null")
 	}
 }
 
