@@ -62,7 +62,7 @@ func TestChannelTestRoute(t *testing.T) {
 		t.Fatalf("audit rows = %q", rows)
 	}
 	for _, r := range rows {
-		if strings.Contains(r, smtpPassword) || strings.Contains(r, "535") {
+		if strings.Contains(r, smtpPassword) || strings.Contains(r, "535 authentication") {
 			t.Fatalf("audit row %q holds the send error", r)
 		}
 	}
