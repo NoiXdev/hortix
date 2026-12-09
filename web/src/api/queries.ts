@@ -66,3 +66,27 @@ export const runQuery = (id: string) =>
     queryKey: ['run', id],
     queryFn: () => unwrap(api.GET('/api/v1/runs/{id}', { params: { path: { id } } })),
   });
+
+/** GET /credentials (never with passwords). */
+export const credentialsQuery = queryOptions({
+  queryKey: ['credentials'],
+  queryFn: async () => (await unwrap(api.GET('/api/v1/credentials'))).credentials ?? [],
+});
+
+/** GET /encryption/recipients: the public keys archives are encrypted to. */
+export const recipientsQuery = queryOptions({
+  queryKey: ['recipients'],
+  queryFn: async () => (await unwrap(api.GET('/api/v1/encryption/recipients'))).recipients ?? [],
+});
+
+/** Audit entries per page. */
+export const AUDIT_PAGE_SIZE = 50;
+
+/** GET /audit, newest first, page by page along `next_cursor` (an empty
+ *  cursor ends the log). Key ['audit']. */
+export const auditQuery = infiniteQueryOptions({
+  queryKey: ['audit'],
+  initialPageParam: '',
+  queryFn: ({ pageParam }) => unwrap(api.GET('/api/v1/audit', { params: { query: { limit: AUDIT_PAGE_SIZE, ...(pageParam ? { cursor: pageParam } : {}) } } })),
+  getNextPageParam: (last) => last.next_cursor || undefined,
+});

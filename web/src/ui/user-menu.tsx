@@ -1,17 +1,20 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronUp, LogOut, UserRound } from 'lucide-react';
+import { ReloadButton } from '../features/system/ReloadButton.tsx';
 import { useT } from '../i18n/useT.ts';
 import { useLogout, useSession } from '../lib/session.ts';
+
+// A plain button in the menu's list.
+const ITEM = 'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-ink disabled:opacity-50';
 
 /**
  * UserMenu is a disclosure: a button (aria-expanded) that shows the
  * signed-in user, the role and the actions as a plain list of buttons
- * (logout; Task 10 adds the config reload here). Escape or a click outside
- * closes it.
+ * (config reload for admins, logout). Escape or a click outside closes it.
  */
 export function UserMenu() {
   const t = useT();
-  const { user, role } = useSession();
+  const { user, role, isAdmin } = useSession();
   const logout = useLogout();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -53,8 +56,13 @@ export function UserMenu() {
           <div>{t(`shell.roles.${role}`)}</div>
         </div>
         <ul>
+          {isAdmin && (
+            <li>
+              <ReloadButton className={ITEM} />
+            </li>
+          )}
           <li>
-            <button type="button" onClick={() => void logout()} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-ink">
+            <button type="button" onClick={() => void logout()} className={ITEM}>
               <LogOut className="h-4 w-4" aria-hidden="true" />
               {t('shell.logout')}
             </button>

@@ -2,6 +2,10 @@ import { createRootRouteWithContext, createRoute, createRouter, redirect, type R
 import type { QueryClient } from '@tanstack/react-query';
 import { isApiError } from './api/problem.ts';
 import { AgentPage } from './features/agents/AgentPage.tsx';
+import { AgentsPage } from './features/agents/AgentsPage.tsx';
+import { AuditPage } from './features/audit/AuditPage.tsx';
+import { CredentialsPage } from './features/credentials/CredentialsPage.tsx';
+import { EncryptionPage } from './features/encryption/EncryptionPage.tsx';
 import { JobPage } from './features/jobs/JobPage.tsx';
 import { RunDetail } from './features/jobs/RunDetail.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
@@ -89,17 +93,17 @@ const adminRoute = createRoute({
 // its route's Placeholder component (and adds its sub-routes, e.g.
 // /agents/$id, under appRoute or adminRoute).
 const overviewRoute = createRoute({ getParentRoute: () => appRoute, path: '/', component: OverviewPage });
-const agentsRoute = createRoute({ getParentRoute: () => appRoute, path: '/agents', component: () => <Placeholder title="shell.nav.agents" /> });
+const agentsRoute = createRoute({ getParentRoute: () => appRoute, path: '/agents', component: AgentsPage });
 const agentRoute = createRoute({ getParentRoute: () => appRoute, path: '/agents/$id', component: AgentPage });
 const jobRoute = createRoute({ getParentRoute: () => appRoute, path: '/jobs/$agent/$job', component: JobPage });
 const runRoute = createRoute({ getParentRoute: () => appRoute, path: '/jobs/$agent/$job/runs/$id', component: RunDetail });
 const targetsRoute = createRoute({ getParentRoute: () => appRoute, path: '/targets', component: TargetsPage });
 const policiesRoute = createRoute({ getParentRoute: () => appRoute, path: '/policies', component: PoliciesPage });
-const credentialsRoute = createRoute({ getParentRoute: () => appRoute, path: '/credentials', component: () => <Placeholder title="shell.nav.credentials" /> });
+const credentialsRoute = createRoute({ getParentRoute: () => appRoute, path: '/credentials', component: CredentialsPage });
 const accountRoute = createRoute({ getParentRoute: () => appRoute, path: '/account', component: () => <Placeholder title="shell.nav.account" /> });
 const usersRoute = createRoute({ getParentRoute: () => adminRoute, path: '/users', component: () => <Placeholder title="shell.nav.users" /> });
-const auditRoute = createRoute({ getParentRoute: () => adminRoute, path: '/audit', component: () => <Placeholder title="shell.nav.audit" /> });
-const encryptionRoute = createRoute({ getParentRoute: () => adminRoute, path: '/encryption', component: () => <Placeholder title="shell.nav.encryption" /> });
+const auditRoute = createRoute({ getParentRoute: () => adminRoute, path: '/audit', component: AuditPage });
+const encryptionRoute = createRoute({ getParentRoute: () => adminRoute, path: '/encryption', component: EncryptionPage });
 
 const routeTree = rootRoute.addChildren([
   setupRoute,

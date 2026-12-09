@@ -13,6 +13,10 @@ export const enCommon = {
   newName: 'New name',
   actions: 'Actions',
   secretSet: 'A value is set. Leave the field empty to keep it.',
+  copy: 'Copy',
+  copyLabel: 'Copy {name}',
+  copied: 'Copied.',
+  copyFailed: 'Copying is not possible here. The text is selected: press Ctrl+C (⌘C on a Mac).',
   managed: { badge: 'Managed by config', removed: 'Removed from config, still in use' },
   items: { one: '{count} item', other: '{count} items' },
   errors: {

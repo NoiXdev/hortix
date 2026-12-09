@@ -12,16 +12,18 @@ describe('TestSessionExpiryRedirectsOnce', () => {
   it('sends two parallel 401s to the login page exactly once', async () => {
     mockApi({
       ...signedIn('admin'),
+      'GET /api/v1/targets': () => json({ targets: [] }),
       'GET /api/v1/agents': () => problem(401, 'unauthorized'),
     });
-    const { router } = renderApp('/agents');
-    await screen.findByRole('heading', { name: 'Agents' });
+    // A page that does not itself request GET /agents.
+    const { router } = renderApp('/targets');
+    await screen.findByRole('heading', { name: 'Targets' });
     const navigate = vi.spyOn(router, 'navigate');
 
     await Promise.allSettled([api.GET('/api/v1/agents'), api.GET('/api/v1/agents')]);
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-    expect(router.state.location.search).toEqual({ next: '/agents' });
+    expect(router.state.location.search).toEqual({ next: '/targets' });
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   });
@@ -29,10 +31,11 @@ describe('TestSessionExpiryRedirectsOnce', () => {
   it('drops the cached data of the ended session', async () => {
     mockApi({
       ...signedIn('admin'),
+      'GET /api/v1/targets': () => json({ targets: [] }),
       'GET /api/v1/agents': () => problem(401, 'unauthorized'),
     });
-    const { router, queryClient } = renderApp('/agents');
-    await screen.findByRole('heading', { name: 'Agents' });
+    const { router, queryClient } = renderApp('/targets');
+    await screen.findByRole('heading', { name: 'Targets' });
 
     await api.GET('/api/v1/agents').catch(() => undefined);
 

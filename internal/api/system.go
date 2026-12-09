@@ -116,6 +116,8 @@ func (s *server) recipients(ctx context.Context, _ *struct{}) (*recipientsOutput
 
 func (s *server) reveal(ctx context.Context, _ *struct{}) (*revealOutput, error) {
 	id, err := s.d.HubKey.RevealOnce(ctx)
+	// The SPA tells the two 410s apart by these details
+	// (web/src/features/encryption/RevealDialog.tsx); keep them in step.
 	switch {
 	case errors.Is(err, hubkey.ErrAlreadyShown):
 		return nil, huma.Error410Gone("hub private key was already shown")

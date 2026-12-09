@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
+import { renderApp } from '../../test/render.tsx';
+import { secretPlaces } from '../../test/secrets.ts';
+
+const RECIPIENT = 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p';
+const KEY = 'AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ';
+
+// The 410 details of POST /encryption/reveal (internal/api/system.go).
+const ALREADY_SHOWN = 'hub private key was already shown';
+const NOT_KEPT = 'hub private key is not kept';
+
+function routes(reveal: () => Response) {
+  return {
+    ...signedIn('admin'),
+    'GET /api/v1/encryption/recipients': () => json({ recipients: [RECIPIENT] }),
+    'POST /api/v1/encryption/reveal': reveal,
+  };
+}
+
+async function reveal() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Show hub private key' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Hub private key' });
+  expect(within(dialog).getByText(/shown only once/)).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Show the key' }));
+  return dialog;
+}
+
+describe('EncryptionPage', () => {
+  it('lists the recipients in mono, each with a copy button', async () => {
+    mockApi(routes(() => json({ identity: KEY })));
+    renderApp('/encryption');
+    expect(await screen.findByRole('heading', { name: 'Encryption key' })).toBeInTheDocument();
+    expect(await screen.findByText(RECIPIENT)).toHaveClass('font-mono');
+    expect(screen.getByRole('button', { name: `Copy ${RECIPIENT}` })).toBeInTheDocument();
+  });
+
+  it('shows the key once, keeps it out of every cache and shows "already shown" the second time', async () => {
+    let calls = 0;
+    const fetchMock = mockApi(routes(() => (++calls === 1 ? json({ identity: KEY }) : problem(410, ALREADY_SHOWN))));
+    const ctx = renderApp('/encryption');
+
+    const dialog = await reveal();
+    expect(await within(dialog).findByLabelText('Hub private key')).toHaveTextContent(KEY);
+    expect(secretPlaces(KEY, ctx)).toEqual([]);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Hub private key' })).not.toBeInTheDocument());
+    expect(document.body.textContent).not.toContain(KEY);
+    expect(secretPlaces(KEY, ctx)).toEqual([]);
+
+    // Reopening asks again and never shows the old key.
+    await userEvent.click(screen.getByRole('button', { name: 'Show hub private key' }));
+    const again = await screen.findByRole('dialog', { name: 'Hub private key' });
+    expect(document.body.textContent).not.toContain(KEY);
+    await userEvent.click(within(again).getByRole('button', { name: 'Show the key' }));
+    expect(await within(again).findByText('The hub private key was already shown and cannot be shown again.')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, 'POST /api/v1/encryption/reveal')).toHaveLength(2);
+  });
+
+  it('says so when the hub does not keep its private key', async () => {
+    mockApi(routes(() => problem(410, NOT_KEPT)));
+    renderApp('/encryption');
+    const dialog = await reveal();
+    expect(await within(dialog).findByText(/does not keep its private key/)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Hub private key')).not.toBeInTheDocument();
+  });
+
+  it('shows any other refusal as it is', async () => {
+    mockApi(routes(() => problem(500, 'boom')));
+    renderApp('/encryption');
+    const dialog = await reveal();
+    expect(await within(dialog).findByText('boom')).toBeInTheDocument();
+  });
+});

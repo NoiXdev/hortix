@@ -15,6 +15,10 @@ export const deCommon: Catalogue['common'] = {
   newName: 'Neuer Name',
   actions: 'Aktionen',
   secretSet: 'Ein Wert ist gesetzt. Feld leer lassen, um ihn zu behalten.',
+  copy: 'Kopieren',
+  copyLabel: '{name} kopieren',
+  copied: 'Kopiert.',
+  copyFailed: 'Kopieren ist hier nicht möglich. Der Text ist markiert: Drücken Sie Strg+C (⌘C auf dem Mac).',
   managed: { badge: 'Per Konfiguration verwaltet', removed: 'Aus der Konfiguration entfernt, wird noch verwendet' },
   items: { one: '{count} Eintrag', other: '{count} Einträge' },
   errors: {

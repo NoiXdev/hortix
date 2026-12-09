@@ -1,6 +1,9 @@
 import { enAgents } from './agents.ts';
+import { enAudit } from './audit.ts';
 import { enAuth } from './auth.ts';
 import { enCommon } from './common.ts';
+import { enCredentials } from './credentials.ts';
+import { enEncryption } from './encryption.ts';
 import { enFormat } from './format.ts';
 import { enJobPage } from './jobPage.ts';
 import { enJobs } from './jobs.ts';
@@ -8,6 +11,7 @@ import { enOverview } from './overview.ts';
 import { enPolicies } from './policies.ts';
 import { enShell } from './shell.ts';
 import { enStatus } from './status.ts';
+import { enSystem } from './system.ts';
 import { enTargets } from './targets.ts';
 
 /**
@@ -18,8 +22,11 @@ import { enTargets } from './targets.ts';
  */
 export const en = {
   agents: enAgents,
+  audit: enAudit,
   auth: enAuth,
   common: enCommon,
+  credentials: enCredentials,
+  encryption: enEncryption,
   format: enFormat,
   jobPage: enJobPage,
   jobs: enJobs,
@@ -27,5 +34,6 @@ export const en = {
   policies: enPolicies,
   shell: enShell,
   status: enStatus,
+  system: enSystem,
   targets: enTargets,
 };

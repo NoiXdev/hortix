@@ -1,0 +1,78 @@
+import { AlertTriangle } from 'lucide-react';
+import { api, unwrap } from '../../api/client.ts';
+import { isApiError } from '../../api/problem.ts';
+import type { MessageKey } from '../../i18n/types.ts';
+import { useT } from '../../i18n/useT.ts';
+import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
+import { Button } from '../../ui/button.tsx';
+import { CopyBlock } from '../../ui/copy.tsx';
+import { Dialog } from '../../ui/dialog.tsx';
+import { ErrorBanner } from '../../ui/error-banner.tsx';
+
+/** The 410 details of POST /encryption/reveal: a contract with
+ * internal/api/system.go (reveal). Any other refusal shows its detail. */
+const GONE: Record<string, MessageKey> = {
+  'hub private key was already shown': 'encryption.reveal.alreadyShown',
+  'hub private key is not kept': 'encryption.reveal.notKept',
+};
+
+/**
+ * RevealDialog warns, then on confirmation shows the hub's private key
+ * once (POST /encryption/reveal), with copy. The key lives only in this
+ * dialog's state (useOneTimeRequest), never in a cache, storage or the URL;
+ * closing the dialog unmounts it, and reopening asks again. The hub answers
+ * a second reveal with a 410, shown as "already shown". Mount it
+ * conditionally.
+ */
+export function RevealDialog({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  const reveal = useOneTimeRequest(() => unwrap(api.POST('/api/v1/encryption/reveal')));
+  const gone = isApiError(reveal.error, 410) ? GONE[reveal.error.detail ?? ''] : undefined;
+  const key = reveal.data?.identity;
+
+  return (
+    <Dialog open onClose={onClose} title={t('encryption.reveal.title')} size="wide" dismissible={!reveal.busy}>
+      {key ? (
+        <div className="flex flex-col gap-4">
+          <Warning>{t('encryption.reveal.store')}</Warning>
+          <CopyBlock label={t('encryption.reveal.key')} value={key} wrap />
+          <div className="flex justify-end">
+            <Button variant="primary" onClick={onClose}>
+              {t('encryption.reveal.done')}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <Warning>{t('encryption.reveal.warning')}</Warning>
+          {gone ? (
+            <p role="alert" className="rounded-md border border-border bg-ink px-4 py-3 text-sm">
+              {t(gone)}
+            </p>
+          ) : (
+            <ErrorBanner error={reveal.error} />
+          )}
+          <div className="flex justify-end gap-2">
+            <Button onClick={onClose} disabled={reveal.busy}>
+              {gone ? t('common.close') : t('common.cancel')}
+            </Button>
+            {!gone && (
+              <Button variant="danger" busy={reveal.busy} onClick={() => reveal.run(undefined)}>
+                {t('encryption.reveal.confirm')}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+function Warning({ children }: { children: string }) {
+  return (
+    <p className="flex gap-2 rounded-md border border-warn/40 bg-warn/10 px-4 py-3 text-sm">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+      {children}
+    </p>
+  );
+}

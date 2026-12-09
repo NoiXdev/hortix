@@ -113,3 +113,18 @@ export function target(over: Partial<TargetFixture> = {}): TargetFixture {
     ...over,
   };
 }
+
+export type CredentialFixture = Schemas['CredentialView'];
+
+/** credential builds an unmanaged, unused CredentialView with a password. */
+export function credential(over: Partial<CredentialFixture> = {}): CredentialFixture {
+  return {
+    config_removed: false,
+    id: 'pg-main',
+    managed: false,
+    password_set: true,
+    used_by: [],
+    user: 'postgres',
+    ...over,
+  };
+}
