@@ -35,9 +35,9 @@ func TestHubWiresMonitor(t *testing.T) {
 	}
 
 	m := h.monitor(h.d.Now())
-	if m.Grace != 45*time.Minute || m.Online != h.reg || !m.Started.Equal(start) {
+	if m.GraceFunc() != 45*time.Minute || m.Online != h.reg || !m.Started.Equal(start) {
 		t.Errorf("monitor grace %s, online %v, started %s; want the file's grace, the registry and the start",
-			m.Grace, m.Online, m.Started)
+			m.GraceFunc(), m.Online, m.Started)
 	}
 	now = start.Add(5*time.Minute + time.Second)
 	if err := m.Check(ctx); err != nil {

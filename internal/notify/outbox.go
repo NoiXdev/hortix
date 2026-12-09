@@ -144,3 +144,15 @@ func (s *Service) LastDelivery(ctx context.Context, channelID string) (*Delivery
 	d.At = time.UnixMilli(at).UTC()
 	return &d, nil
 }
+
+// OutboxCounts returns how many deliveries are pending and how many failed
+// for good.
+func (s *Service) OutboxCounts(ctx context.Context) (pending, failed int, err error) {
+	err = s.DB.QueryRowContext(ctx,
+		`SELECT COALESCE(SUM(status = ?), 0), COALESCE(SUM(status = ?), 0) FROM notify_outbox`,
+		StatusPending, StatusFailed).Scan(&pending, &failed)
+	if err != nil {
+		return 0, 0, fmt.Errorf("count outbox: %w", err)
+	}
+	return pending, failed, nil
+}

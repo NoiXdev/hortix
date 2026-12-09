@@ -9,14 +9,6 @@ import (
 	"github.com/noixdev/hortix/internal/schedule"
 )
 
-// Job health values.
-const (
-	healthOK      = "ok"
-	healthWarning = "warning"
-	healthFailed  = "failed"
-	healthUnknown = "unknown"
-)
-
 // effectivePolicyView is the policy that applies to a job; the job view's
 // field is null when none applies.
 type effectivePolicyView struct {
@@ -84,7 +76,7 @@ func (st jobState) view(j catalog.Job) jobView {
 	if hasLast && last.Status != runs.StatusRunning {
 		lastFinal = &last
 	}
-	v.Health = health(lastFinal, j.AgentRevoked, len(v.Problems) > 0)
+	v.Health = runs.Health(lastFinal, j.AgentRevoked, len(v.Problems) > 0)
 	if p, viaDefault, ok := j.EffectivePolicy(st.policies); ok {
 		v.EffectivePolicy = &effectivePolicyView{ID: p.ID, Name: p.Name, Schedule: p.Schedule, IsDefault: viaDefault}
 		v.NextRunAt = st.nextRun(j, p)
@@ -104,25 +96,6 @@ func (st jobState) nextRun(j catalog.Job, p catalog.Policy) *time.Time {
 		return nil
 	}
 	return &next
-}
-
-// health rates a job by its last final run (nil: none yet):
-//
-//   - unknown: no final run yet, or the agent is revoked;
-//   - failed: the last final run failed or was missed;
-//   - warning: the last final run is partial or skipped_busy, or the job has
-//     label problems;
-//   - ok: otherwise.
-func health(lastFinal *runs.Run, revoked, problems bool) string {
-	switch {
-	case lastFinal == nil || revoked:
-		return healthUnknown
-	case lastFinal.Status == runs.StatusFailed, lastFinal.Status == runs.StatusMissed:
-		return healthFailed
-	case lastFinal.Status == runs.StatusPartial, lastFinal.Status == runs.StatusSkippedBusy, problems:
-		return healthWarning
-	}
-	return healthOK
 }
 
 func memberViews(j catalog.Job) []memberView {

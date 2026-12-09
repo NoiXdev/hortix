@@ -50,8 +50,9 @@ Process modes (`internal/cli`): `hub`, `agent` (with a hub or standalone),
 - `hubrpc` - hub gRPC surface: enroll, renew, agent stream, registry
 - `hubserver` - hub process wiring: startup, listeners, reload, shutdown
 - `jobrun` - backup, upload to every target, retention
-- `monitor` - hub loop: missed scheduled runs and offline agents
 - `labels` - `hortix.*` label parsing
+- `metrics` - Prometheus `/metrics` and JSON `/health` (bearer token `hub.metrics_token`)
+- `monitor` - hub loop: missed scheduled runs and offline agents
 - `notify` - notifications: event routing, outbox, en/de rendering, e-mail and webhook senders, retrying dispatcher, failure and recovery alerts per job
 - `policyrev` - revision hash of an effective policy
 - `restore` - restore planning and execution

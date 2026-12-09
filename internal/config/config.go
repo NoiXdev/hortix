@@ -50,6 +50,9 @@ type Hub struct {
 	// MissedGrace is how long after its slot a scheduled run may start
 	// before the hub records it as missed.
 	MissedGrace time.Duration `yaml:"missed_grace"`
+	// MetricsToken is the bearer token of /metrics and /health, which are
+	// off while it is empty (also settable as metrics_token_file).
+	MetricsToken string `yaml:"metrics_token"`
 }
 
 // Agent configures the agent process. EnrollToken is also settable as

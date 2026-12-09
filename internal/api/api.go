@@ -89,6 +89,10 @@ type Deps struct {
 	ConfigPath string
 	Version    string
 	Now        func() time.Time
+	// Metrics and Health, when set, are served at GET /metrics and
+	// /health; they do their own bearer-token check and are mounted before
+	// the web UI, so they never answer with the SPA.
+	Metrics, Health http.Handler
 	// Log receives internal errors; nil discards.
 	Log *slog.Logger
 }
@@ -152,6 +156,12 @@ func newServer(d Deps) *server {
 	cfg.Transformers = append(cfg.Transformers, redactErrorValues)
 	s.api = humachi.New(r, cfg)
 	s.registerRoutes()
+	if d.Metrics != nil {
+		r.Method(http.MethodGet, "/metrics", d.Metrics)
+	}
+	if d.Health != nil {
+		r.Method(http.MethodGet, "/health", d.Health)
+	}
 	// Every path no operation matched goes to the web UI, which serves its
 	// files and app routes and still 404s unknown paths under /api.
 	r.NotFound(web.Handler().ServeHTTP)
