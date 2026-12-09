@@ -37,6 +37,10 @@ type Sink struct {
 	// Alerts, when set, hears of every newly stored final run. It handles
 	// its own failures: they never reach the stream.
 	Alerts Alerts
+	// Drain, when set, ends alerting that outlives its stream: the hub
+	// cancels it when its shutdown budget runs out. A stream that ends does
+	// not end alerting; Drain does.
+	Drain context.Context
 }
 
 // Alerts turns a newly stored final run into notifications
@@ -65,8 +69,9 @@ const alertTimeout = 10 * time.Second
 
 // RunResult stores a finished run and, once it is stored for the first
 // time, tells Alerts about it. Alerting is detached from the stream's
-// cancellation and bounded by alertTimeout: the agent's resend of a stored
-// run is not New, so an alert cut short by a disconnect would be lost.
+// cancellation (the agent's resend of a stored run is not New, so an alert
+// cut short by a disconnect would be lost), bounded by alertTimeout and
+// ended by Drain.
 func (s *Sink) RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RunResult) error {
 	ing, err := s.Runs.RunResult(ctx, agentID, m)
 	if err != nil {
@@ -75,6 +80,13 @@ func (s *Sink) RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RunR
 	if ing.New && s.Alerts != nil {
 		actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), alertTimeout)
 		defer cancel()
+		if s.Drain != nil {
+			stop := context.AfterFunc(s.Drain, cancel)
+			defer stop()
+			if s.Drain.Err() != nil {
+				cancel()
+			}
+		}
 		s.Alerts.RunFinished(actx, ing)
 	}
 	return nil

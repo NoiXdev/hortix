@@ -389,6 +389,27 @@ func TestRunResultLookupFailures(t *testing.T) {
 			t.Errorf("no warning naming the run:\n%s", l)
 		}
 	})
+	t.Run("the hub drains: the reads are cut, logged and not new", func(t *testing.T) {
+		svc, db, logs := newService(t)
+		drain, cut := context.WithCancel(context.Background())
+		cut()
+		svc.Drain = drain
+		a := addAgent(t, db)
+		id := uuid.NewString()
+		got, err := svc.RunResult(ctx, a, result(id, "blog", agentpb.Status_STATUS_FAILED, t0))
+		if err != nil {
+			t.Fatalf("RunResult = %v, want nil so the result is acked", err)
+		}
+		if got.New {
+			t.Errorf("reported %+v, want not new", got)
+		}
+		if n := countRows(t, db, id); n != 1 {
+			t.Errorf("%d rows, want the result stored", n)
+		}
+		if l := logs.String(); !strings.Contains(l, "level=WARN") || !strings.Contains(l, id) {
+			t.Errorf("no warning naming the run:\n%s", l)
+		}
+	})
 	t.Run("the previous run cannot be read: new without it", func(t *testing.T) {
 		svc, db, logs := newService(t)
 		a := addAgent(t, db)

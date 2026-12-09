@@ -96,14 +96,7 @@ func TestHubAgentRoundTrip(t *testing.T) {
 	before := len(scheduledRunIDs(containerLogs(t, ctx, agentCtr)))
 	// Docker's default stop timeout (10s): the hub must shut down within it
 	// although the agent's stream is open, not be killed (exit 137).
-	if err := hub.Stop(ctx, nil); err != nil {
-		t.Fatalf("stop hub: %v", err)
-	}
-	if st, err := hub.State(ctx); err != nil {
-		t.Fatalf("hub state: %v", err)
-	} else if st.ExitCode != 0 {
-		t.Fatalf("hub exit code after docker stop = %d, want 0 (137 means it was killed)", st.ExitCode)
-	}
+	stopHub(t, ctx, hub)
 	var offline string
 	eventually(t, 2*time.Minute+30*time.Second, "a scheduled run while the hub is down", func() bool {
 		ids := scheduledRunIDs(containerLogs(t, ctx, agentCtr))

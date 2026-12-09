@@ -45,6 +45,13 @@ type hubProc struct {
 	inv     *hub.Inventory
 	pusher  *hub.PolicyPusher
 	keys    *hubKeys
+	// alerts hears of every newly stored final run (h.notify; tests swap it).
+	alerts hub.Alerts
+	// drain ends the work that outlives an agent stream (the reads and the
+	// alert after a stored result); shutdown cancels it when its budget is
+	// nearly spent.
+	drain       context.Context
+	cancelDrain context.CancelFunc
 
 	// reloadMu serializes reloads (SIGHUP and the API).
 	reloadMu sync.Mutex
@@ -53,6 +60,7 @@ type hubProc struct {
 // newHub builds the services over st; every one of them uses d.Now.
 func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc {
 	h := &hubProc{d: d, log: d.Log, st: st, box: box}
+	h.drain, h.cancelDrain = context.WithCancel(context.Background())
 	h.cfg.Store(&f)
 	db := st.DB()
 	h.ca = ca.New(st, box, d.Now)
@@ -60,11 +68,12 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 	h.catalog = catalog.New(db, box, d.Now)
 	h.auth = &auth.Service{DB: db, Now: d.Now, Log: d.Log, Box: box}
 	h.setup = &auth.Setup{Store: st, Service: h.auth}
-	h.runs = &runs.Service{DB: db, Now: d.Now, Log: d.Log}
+	h.runs = &runs.Service{DB: db, Now: d.Now, Log: d.Log, Drain: h.drain}
 	h.notify = &notify.Service{
 		DB: db, Catalog: h.catalog, Secrets: h.catalog, Now: d.Now, Log: d.Log,
 		PublicURL: f.Hub.PublicURL, Version: d.Version,
 	}
+	h.alerts = h.notify
 	h.reg = hubrpc.NewRegistry(d.Now)
 	h.enroll.SetRevokeHook(h.reg.Cut)
 	h.keys = &hubKeys{st: st, box: box, cfg: h.cfg.Load, log: d.Log}

@@ -112,7 +112,7 @@ const supersededQuery = `SELECT EXISTS (SELECT 1 FROM runs
 
 // lookupTimeout bounds the reads after a result is stored. They are
 // detached from the stream's cancellation: the result is stored, and an
-// ended stream must not cost the run its alert.
+// ended stream must not cost the run its alert. Drain ends them.
 const lookupTimeout = 10 * time.Second
 
 // ingested reports the run id that was just stored. The result is stored
@@ -123,6 +123,13 @@ const lookupTimeout = 10 * time.Second
 func (s *Service) ingested(ctx context.Context, id, errText string) Ingested {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lookupTimeout)
 	defer cancel()
+	if s.Drain != nil {
+		stop := context.AfterFunc(s.Drain, cancel)
+		defer stop()
+		if s.Drain.Err() != nil {
+			cancel()
+		}
+	}
 	run, err := scanRun(s.DB.QueryRowContext(ctx, selectRun+` FROM runs WHERE id = ?`, id))
 	if err != nil {
 		s.lookupFailed(ctx, id, "read the stored run", err)

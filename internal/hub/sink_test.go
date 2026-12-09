@@ -169,4 +169,45 @@ func TestSinkAlertsOutliveTheStream(t *testing.T) {
 	}
 }
 
+// waitingAlerts blocks each alert until its context ends and reports why.
+type waitingAlerts struct {
+	entered chan struct{}
+	ended   chan error
+}
+
+func (w *waitingAlerts) RunFinished(ctx context.Context, _ runs.Ingested) {
+	close(w.entered)
+	select {
+	case <-ctx.Done():
+		w.ended <- ctx.Err()
+	case <-time.After(5 * time.Second):
+		w.ended <- nil
+	}
+}
+
+// TestSinkDrainCutsAlerts: alerting outlives the stream but not the hub's
+// drain, which shutdown ends when its budget runs out.
+func TestSinkDrainCutsAlerts(t *testing.T) {
+	streamCtx, endStream := context.WithCancel(context.Background())
+	drain, cut := context.WithCancel(context.Background())
+	alerts := &waitingAlerts{entered: make(chan struct{}), ended: make(chan error, 1)}
+	s := &Sink{Runs: &fakeRuns{seen: map[string]bool{}}, Alerts: alerts, Drain: drain}
+	done := make(chan error, 1)
+	go func() { done <- s.RunResult(streamCtx, uuid.New(), &agentpb.RunResult{RunId: uuid.NewString()}) }()
+	<-alerts.entered
+	endStream()
+	select {
+	case err := <-alerts.ended:
+		t.Fatalf("the alert ended (%v) with the stream", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	cut()
+	if err := <-alerts.ended; !errors.Is(err, context.Canceled) {
+		t.Errorf("alert context ended with %v, want it canceled by the drain", err)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("RunResult = %v", err)
+	}
+}
+
 var errBoom = errors.New("boom")

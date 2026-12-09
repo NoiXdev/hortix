@@ -11,6 +11,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -110,6 +111,46 @@ func requireRunning(t *testing.T, ctx context.Context, ctr testcontainers.Contai
 	}
 	if !st.Running {
 		t.Fatalf("container exited (code %d)", st.ExitCode)
+	}
+}
+
+// stopHub stops the hub as `docker stop` does (SIGTERM, and a kill after
+// Docker's default 10 s timeout) and fails the test unless the hub exits 0
+// within that time. A hub still running 9 s after SIGTERM gets SIGQUIT
+// instead of the kill: the Go runtime then writes every goroutine's stack
+// to its log, which the failure includes, so a hang at shutdown can be
+// diagnosed.
+func stopHub(t *testing.T, ctx context.Context, hub testcontainers.Container) {
+	t.Helper()
+	signalContainer(t, hub, "SIGTERM")
+	deadline := time.Now().Add(9 * time.Second)
+	for time.Now().Before(deadline) {
+		st, err := hub.State(ctx)
+		if err != nil {
+			t.Fatalf("hub state: %v", err)
+		}
+		if !st.Running {
+			if st.ExitCode != 0 {
+				t.Fatalf("hub exit code after SIGTERM = %d, want 0; hub log:\n%s", st.ExitCode, containerLogs(t, ctx, hub))
+			}
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	signalContainer(t, hub, "SIGQUIT")
+	eventually(t, 10*time.Second, "the hub to exit on SIGQUIT", func() bool {
+		st, err := hub.State(ctx)
+		return err == nil && !st.Running
+	})
+	t.Fatalf("hub still running 9 s after SIGTERM (docker stop would kill it: exit 137); hub log with the goroutine dump:\n%s",
+		containerLogs(t, ctx, hub))
+}
+
+// signalContainer sends sig to the main process of ctr.
+func signalContainer(t *testing.T, ctr testcontainers.Container, sig string) {
+	t.Helper()
+	if out, err := exec.Command("docker", "kill", "--signal="+sig, ctr.GetContainerID()).CombinedOutput(); err != nil {
+		t.Fatalf("send %s to %s: %v\n%s", sig, ctr.GetContainerID(), err, out)
 	}
 }
 

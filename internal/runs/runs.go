@@ -55,6 +55,9 @@ type Service struct {
 	DB  *sql.DB
 	Now func() time.Time
 	Log *slog.Logger
+	// Drain, when set, ends the reads after a stored result, which outlive
+	// the stream: the hub cancels it when its shutdown budget runs out.
+	Drain context.Context
 }
 
 // Run is one stored run. FinishedAt is nil while the run is running.
