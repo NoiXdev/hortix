@@ -59,24 +59,37 @@ export function safeNext(next: unknown): string {
 /**
  * useSessionExpiryRedirect turns the 401s of an ended session (expired,
  * logged out in another tab, user disabled) into one navigation to
- * /login?next=<the page>. Requests that fail together while the navigation
- * runs are ignored, and once it has landed the cached data of the old
- * session is dropped. Mounted once, by the root route.
+ * /login?next=<the page>. Mounted once, by the root route.
+ *
+ * A 401 is ignored while the router is on a public page or history is
+ * already going to one: when nothing blocks it, router.navigate commits the
+ * new location to history synchronously, so requests that fail together
+ * start one navigation. A navigation that a held page refuses (a dialog
+ * showing a one-time secret, lib/holdPage.ts) never settles and leaves
+ * history where it was, so the next 401 after the hold ends redirects
+ * again. The cached data of the old session is dropped only once the
+ * router has landed on /login.
  */
 export function useSessionExpiryRedirect(): void {
   const router = useRouter();
   const queryClient = useQueryClient();
   useEffect(() => {
-    let redirecting = false;
-    return onUnauthorized(() => {
-      const { pathname, href } = router.state.location;
-      if (redirecting || PUBLIC_PATHS.has(pathname)) return;
-      redirecting = true;
-      void router.navigate({ to: '/login', search: { next: href } }).finally(() => {
-        redirecting = false;
-        queryClient.clear();
-      });
+    let clearOnLogin = false;
+    const stopResolved = router.subscribe('onResolved', ({ toLocation }) => {
+      if (!clearOnLogin || toLocation.pathname !== '/login') return;
+      clearOnLogin = false;
+      queryClient.clear();
     });
+    const stopUnauthorized = onUnauthorized(() => {
+      const { pathname, href } = router.state.location;
+      if (PUBLIC_PATHS.has(pathname) || PUBLIC_PATHS.has(router.history.location.pathname)) return;
+      clearOnLogin = true;
+      void router.navigate({ to: '/login', search: { next: href } });
+    });
+    return () => {
+      stopResolved();
+      stopUnauthorized();
+    };
   }, [router, queryClient]);
 }
 

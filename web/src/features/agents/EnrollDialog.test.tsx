@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { api } from '../../api/client.ts';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { agent } from '../../test/fixtures.ts';
 import { renderApp, tryLeave } from '../../test/render.tsx';
@@ -109,6 +110,33 @@ describe('EnrollDialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a host' })).not.toBeInTheDocument());
     await act(() => router.navigate({ to: '/targets' }));
     expect(router.state.location.pathname).toBe('/targets');
+  });
+
+  it('keeps the token when the session ends while it is shown, and goes to login on the next 401 after Done', async () => {
+    let expired = false;
+    mockApi(routes('hub.lan:8443', { 'GET /api/v1/jobs': () => (expired ? problem(401, 'unauthorized') : json({ jobs: [] })) }));
+    const { router, queryClient } = renderApp('/agents');
+    const dialog = await openDialog();
+    await createToken(dialog);
+
+    expired = true;
+    await act(async () => {
+      await api.GET('/api/v1/jobs').catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(router.state.location.pathname).toBe('/agents');
+    expect(within(dialog).getByLabelText('Enrollment token')).toHaveTextContent(TOKEN);
+    // Nothing is dropped from the cache of a page the user is still on.
+    expect(queryClient.getQueryData(['session'])).toBeDefined();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a host' })).not.toBeInTheDocument());
+    await act(() => api.GET('/api/v1/jobs').catch(() => undefined));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    expect(router.state.location.search).toEqual({ next: '/agents' });
+    await waitFor(() => expect(queryClient.getQueryData(['session'])).toBeUndefined());
+    expect(document.body.textContent).not.toContain(TOKEN);
   });
 
   it('shows the token of a request the dialog was forced to close during', async () => {

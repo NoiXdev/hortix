@@ -41,6 +41,7 @@ describe('yamlString', () => {
     ['a"b\\c', '"a\\"b\\\\c"'],
     ['line\nbreak', '"line\\nbreak"'],
     ['nel\u0085ls\u2028', '"nel\\u0085ls\\u2028"'],
+    ['a$b${HOME}', '"a$$b$${HOME}"'],
   ])('%j → %s', (value, quoted) => {
     expect(yamlString(value)).toBe(quoted);
   });
@@ -53,6 +54,11 @@ describe('composeSnippet', () => {
     expect(snippet).toContain('      HORTIX_AGENT_NAME: "123"\n');
     expect(snippet).toContain('      HORTIX_HUB_URL: "[2001:db8::1]:8443"\n');
     expect(snippet).toContain('      HORTIX_ENROLL_TOKEN: tok\n');
+  });
+
+  it('escapes $ so Compose does not interpolate it', () => {
+    const snippet = composeSnippet({ version: '1.0.0', hubUrl: 'hub$x:8443', token: 'tok', name: 'db-2' });
+    expect(snippet).toContain('      HORTIX_HUB_URL: "hub$$x:8443"\n');
   });
 
   it('uses the placeholder address while the hub has none', () => {

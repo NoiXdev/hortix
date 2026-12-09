@@ -27,13 +27,17 @@ export function validTtl(text: string): boolean {
   return ms !== null && ms >= MIN_TTL_MS && ms <= MAX_TTL_MS;
 }
 
-// yamlString writes `value` as a YAML double-quoted scalar, so a value such
-// as 123, true, 01 or [2001:db8::1]:8443 stays a string. A JSON string is a
-// YAML double-quoted scalar with the same escapes; JSON leaves DEL, the C1
-// controls, U+2028/U+2029 and the BOM raw, which YAML does not allow (or
-// reads as line breaks), so they are escaped as \uXXXX too.
+// yamlString writes `value` as a YAML double-quoted scalar for the compose
+// file, so a value such as 123, true, 01 or [2001:db8::1]:8443 stays a
+// string. Compose interpolates `$` even inside quotes, so it becomes `$$`.
+// A JSON string is a YAML double-quoted scalar with the same escapes; JSON
+// leaves DEL, the C1 controls, U+2028/U+2029 and the BOM raw, which YAML
+// does not allow (or reads as line breaks), so they are escaped as \uXXXX.
 export function yamlString(value: string): string {
-  return JSON.stringify(value).replace(/[\u007f-\u009f\u2028\u2029\ufeff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return JSON.stringify(value.replaceAll('$', () => '$$')).replace(
+    /[\u007f-\u009f\u2028\u2029\ufeff]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
 }
 
 /** composeSnippet is the Docker Compose file that starts the agent on a new
