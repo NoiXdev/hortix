@@ -1,4 +1,5 @@
 # Hortix hub: web UI and API on 8080, agent gateway on 8443.
+# Web UI: http://<host>:8080, or HORTIX_PUBLIC_URL behind your reverse proxy.
 #
 # Put the web UI behind your reverse proxy for TLS. Port 8443 carries gRPC
 # with the hub's own CA and mutual TLS: publish it directly (no TLS

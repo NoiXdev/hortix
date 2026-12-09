@@ -240,8 +240,8 @@ fixed during Plan 2, including its final fix wave, are not listed here.
   snapshot) or run RunNow off the receive goroutine.
 - `PolicyPusher` recheck goroutines (stale-ack re-push) are not awaited at
   shutdown; add them to the shutdown WaitGroup together with `pushAsync`.
-- `internal/api/jobs.go`: the doc comment of `job` now sits above
-  `policyApplies`; move it back.
+- ~~`internal/api/jobs.go`: the doc comment of `job` now sits above
+  `policyApplies`; move it back.~~ Fixed in Plan 3 Task 2.
 
 ## Tests and tooling
 

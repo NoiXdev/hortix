@@ -3,7 +3,7 @@
 # Setup, in this directory:
 #
 #   1. Create an enrollment token on the hub (`hortix token create`, or
-#      Agents > Enroll in the UI).
+#      Agents > Add host in the web UI).
 #   2. Put the variables into .env:
 #        HORTIX_HUB_URL=hortix.example.com:8443   # the hub's hub.grpc_public_addr
 #        HORTIX_AGENT_NAME=web-1                  # required: how the hub lists this host

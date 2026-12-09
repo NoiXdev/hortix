@@ -1,4 +1,5 @@
 # Hortix on a single server: the hub plus an embedded agent for this host.
+# Web UI: http://<host>:8080, or HORTIX_PUBLIC_URL behind your reverse proxy.
 #
 # Setup, in this directory:
 #
