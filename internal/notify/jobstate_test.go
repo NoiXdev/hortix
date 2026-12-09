@@ -10,6 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/noixdev/hortix/internal/agentpb"
 	"github.com/noixdev/hortix/internal/catalog"
 	"github.com/noixdev/hortix/internal/runs"
 )
@@ -93,6 +96,12 @@ func TestFailureAlertsAreDeduplicated(t *testing.T) {
 			{after: time.Hour, status: runs.StatusFailed},
 			{after: time.Hour, status: runs.StatusMissed},
 			{after: time.Hour, status: runs.StatusOK, want: KindRunRecovered},
+		}},
+		{"a job that keeps missing is reminded after 24 h", []step{
+			{status: runs.StatusMissed, want: KindRunMissed},
+			{after: time.Hour, status: runs.StatusMissed},
+			{after: 23 * time.Hour, status: runs.StatusMissed, want: KindRunMissed},
+			{after: time.Hour, status: runs.StatusMissed},
 		}},
 		{"skipped_busy changes nothing", []step{
 			{status: runs.StatusSkippedBusy},
@@ -261,5 +270,80 @@ func TestJobOutcomeNeedsARunID(t *testing.T) {
 	}
 	if got := f.queued(); len(got) != 1 || got[0].Key != "run:r1" {
 		t.Fatalf("queued %+v, want run:r1", got)
+	}
+}
+
+// TestLateResultsDoNotAlert ingests results through the runs service: a
+// result that arrives after a newer one of its job changes nothing.
+func TestLateResultsDoNotAlert(t *testing.T) {
+	type report struct {
+		started time.Duration // after t0
+		status  agentpb.Status
+		want    Kind
+	}
+	tests := []struct {
+		name    string
+		reports []report
+	}{
+		{"an older failure after a newer ok", []report{
+			{started: 2 * time.Hour, status: agentpb.Status_STATUS_OK},
+			{started: time.Hour, status: agentpb.Status_STATUS_FAILED},
+		}},
+		{"an older ok after a newer failure", []report{
+			{started: 2 * time.Hour, status: agentpb.Status_STATUS_FAILED, want: KindRunFailed},
+			{started: time.Hour, status: agentpb.Status_STATUS_OK},
+			{started: 3 * time.Hour, status: agentpb.Status_STATUS_OK, want: KindRunRecovered},
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, agent := alertFixture(t)
+			rs := &runs.Service{DB: f.db, Now: f.clk.Now}
+			for i, r := range tt.reports {
+				before := len(f.queued())
+				at := t0.Add(r.started)
+				ing, err := rs.RunResult(t.Context(), agent, &agentpb.RunResult{RunId: uuid.NewString(), Job: "app",
+					Trigger: agentpb.Trigger_TRIGGER_SCHEDULE, Status: r.status,
+					StartedAt: timestamppb.New(at), FinishedAt: timestamppb.New(at.Add(time.Minute))})
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.svc.RunFinished(t.Context(), ing)
+				got := f.queued()[before:]
+				switch {
+				case r.want == "" && len(got) != 0:
+					t.Fatalf("report %d: queued %+v, want nothing", i, got)
+				case r.want != "" && (len(got) != 1 || got[0].Event.Kind != r.want):
+					t.Fatalf("report %d: queued %+v, want one %s", i, got, r.want)
+				}
+			}
+		})
+	}
+}
+
+// TestAlertAndStateAreOneWrite: when the job's state cannot be stored, the
+// alert is not queued either, so the next run alerts exactly once.
+func TestAlertAndStateAreOneWrite(t *testing.T) {
+	f, agent := alertFixture(t)
+	key := runs.JobKey{AgentID: agent, Job: "app"}
+	if _, err := f.db.Exec(`CREATE TRIGGER refuse BEFORE INSERT ON job_alerts BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.JobOutcome(t.Context(), key, runs.StatusFailed, Event{RunID: "r1"}); err == nil {
+		t.Fatal("JobOutcome = nil, want the state write's error")
+	}
+	if got := f.queued(); len(got) != 0 {
+		t.Fatalf("queued %+v although the state was not stored", got)
+	}
+	if _, err := f.db.Exec(`DROP TRIGGER refuse`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"r2", "r3"} {
+		if err := f.svc.JobOutcome(t.Context(), key, runs.StatusFailed, Event{RunID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := f.queued(); len(got) != 1 || got[0].Key != "run:r2" {
+		t.Fatalf("queued %+v, want run:r2 only", got)
 	}
 }

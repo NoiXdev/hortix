@@ -314,3 +314,85 @@ func TestRunResultReportsNew(t *testing.T) {
 		}
 	}
 }
+
+func TestRunResultReportsSuperseded(t *testing.T) {
+	ctx := context.Background()
+	svc, db, _ := newService(t)
+	a := addAgent(t, db)
+	steps := []struct {
+		name       string
+		start      *agentpb.RunStarted
+		msg        *agentpb.RunResult
+		superseded bool
+	}{
+		{name: "the newest run",
+			msg: result(uuid.NewString(), "blog", agentpb.Status_STATUS_OK, t0.Add(2*time.Hour))},
+		{name: "a run that started before a stored final run", superseded: true,
+			msg: result(uuid.NewString(), "blog", agentpb.Status_STATUS_FAILED, t0.Add(time.Hour))},
+		{name: "another job's newer run does not count",
+			msg: result(uuid.NewString(), "wiki", agentpb.Status_STATUS_FAILED, t0)},
+		{name: "a newer running run does not count",
+			start: started(uuid.NewString(), "blog", t0.Add(5*time.Hour)),
+			msg:   result(uuid.NewString(), "blog", agentpb.Status_STATUS_PARTIAL, t0.Add(4*time.Hour))},
+	}
+	for _, st := range steps {
+		if st.start != nil {
+			mustStarted(t, svc, a, st.start)
+		}
+		got, err := svc.RunResult(ctx, a, st.msg)
+		if err != nil {
+			t.Fatalf("%s: RunResult = %v", st.name, err)
+		}
+		if !got.New || got.Superseded != st.superseded {
+			t.Errorf("%s: New %v, Superseded %v, want new and superseded %v", st.name, got.New, got.Superseded, st.superseded)
+		}
+	}
+}
+
+// TestRunResultLookupFailures: once the result is stored, a failed read
+// is logged and never fails the stream.
+func TestRunResultLookupFailures(t *testing.T) {
+	ctx := context.Background()
+	t.Run("the stored run cannot be read: not new", func(t *testing.T) {
+		svc, db, logs := newService(t)
+		a := addAgent(t, db)
+		// The trigger leaves a value the run's scan cannot read.
+		if _, err := db.Exec(`CREATE TRIGGER garble AFTER INSERT ON runs BEGIN
+			UPDATE runs SET received_at = 'not-a-time' WHERE id = NEW.id; END`); err != nil {
+			t.Fatal(err)
+		}
+		id := uuid.NewString()
+		got, err := svc.RunResult(ctx, a, result(id, "blog", agentpb.Status_STATUS_FAILED, t0))
+		if err != nil {
+			t.Fatalf("RunResult = %v, want nil so the result is acked", err)
+		}
+		if got.New || got.Run.ID != uuid.Nil {
+			t.Errorf("reported %+v, want not new", got)
+		}
+		if n := countRows(t, db, id); n != 1 {
+			t.Errorf("%d rows, want the result stored", n)
+		}
+		if l := logs.String(); !strings.Contains(l, "level=WARN") || !strings.Contains(l, id) {
+			t.Errorf("no warning naming the run:\n%s", l)
+		}
+	})
+	t.Run("the previous run cannot be read: new without it", func(t *testing.T) {
+		svc, db, logs := newService(t)
+		a := addAgent(t, db)
+		if _, err := db.Exec(`INSERT INTO runs (id, agent_id, job, "trigger", status, started_at, received_at)
+			VALUES ('bogus', ?, 'blog', 'schedule', 'ok', ?, ?)`, a.String(), t0.Add(-time.Hour).UnixMilli(), t0.UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
+		id := uuid.NewString()
+		got, err := svc.RunResult(ctx, a, result(id, "blog", agentpb.Status_STATUS_FAILED, t0))
+		if err != nil {
+			t.Fatalf("RunResult = %v, want nil so the result is acked", err)
+		}
+		if !got.New || got.Run.ID.String() != id || got.Previous != nil {
+			t.Errorf("reported %+v, want the new run without a previous one", got)
+		}
+		if l := logs.String(); !strings.Contains(l, "level=WARN") || !strings.Contains(l, id) {
+			t.Errorf("no warning naming the run:\n%s", l)
+		}
+	})
+}

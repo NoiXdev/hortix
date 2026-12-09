@@ -39,8 +39,9 @@ type outboxRow struct {
 }
 
 // enqueue writes one pending row per channel in one transaction; a row that
-// exists for the key and channel stays as it is.
-func (s *Service) enqueue(ctx context.Context, ev Event, key string, channelIDs []string) error {
+// exists for the key and channel stays as it is. also, when set, runs in the
+// same transaction before it commits.
+func (s *Service) enqueue(ctx context.Context, ev Event, key string, channelIDs []string, also func(*sql.Tx) error) error {
 	raw, err := json.Marshal(ev)
 	if err != nil {
 		return fmt.Errorf("encode event: %w", err)
@@ -57,6 +58,11 @@ func (s *Service) enqueue(ctx context.Context, ev Event, key string, channelIDs 
 			VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dedupe_key, channel_id) DO NOTHING`,
 			uuid.NewString(), id, key, string(raw), StatusPending, now, now); err != nil {
 			return fmt.Errorf("store outbox row: %w", err)
+		}
+	}
+	if also != nil {
+		if err := also(tx); err != nil {
+			return err
 		}
 	}
 	if err := tx.Commit(); err != nil {

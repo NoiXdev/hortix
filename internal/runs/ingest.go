@@ -39,13 +39,15 @@ func (s *Service) RunStarted(ctx context.Context, agentID uuid.UUID, m *agentpb.
 // Ingested is what RunResult did with a result. New is true only when the
 // call stored the run's final status for the first time; then Run is the
 // stored run, Previous the job's newest final run that started before it
-// (nil for none) and Error the error the agent reported. Otherwise every
-// other field is zero.
+// (nil for none), Superseded whether a final run of the job that started
+// after it is already stored (a result that arrived late), and Error the
+// error the agent reported. Otherwise every other field is zero.
 type Ingested struct {
-	New      bool
-	Run      Run
-	Previous *Run
-	Error    string
+	New        bool
+	Run        Run
+	Previous   *Run
+	Superseded bool
+	Error      string
 }
 
 // RunResult stores a finished run: it inserts the run, or completes the
@@ -92,15 +94,26 @@ func (s *Service) RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.R
 	if n == 0 {
 		return Ingested{}, s.checkOwner(ctx, agentID, id)
 	}
-	return s.ingested(ctx, id, m.GetError())
+	return s.ingested(ctx, id, m.GetError()), nil
 }
 
-// ingested reads the run id that was just stored and the job's previous
-// final run.
-func (s *Service) ingested(ctx context.Context, id, errText string) (Ingested, error) {
+// lookupTimeout bounds the reads after a result is stored. They are
+// detached from the stream's cancellation: the result is stored, and an
+// ended stream must not cost the run its alert.
+const lookupTimeout = 10 * time.Second
+
+// ingested reports the run id that was just stored. The result is stored
+// and the agent gets its ack whatever happens here, so a failed read is
+// logged, not returned: without the run itself the result is reported
+// as not New; without the previous run or the newer-run check it is New
+// with what could be read.
+func (s *Service) ingested(ctx context.Context, id, errText string) Ingested {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lookupTimeout)
+	defer cancel()
 	run, err := scanRun(s.DB.QueryRowContext(ctx, selectRun+` FROM runs WHERE id = ?`, id))
 	if err != nil {
-		return Ingested{}, fmt.Errorf("read stored run %s: %w", id, err)
+		s.lookupFailed(ctx, id, "read the stored run", err)
+		return Ingested{}
 	}
 	ing := Ingested{New: true, Run: run, Error: errText}
 	// "Before" mirrors List's order: started_at descending, then id.
@@ -112,11 +125,24 @@ func (s *Service) ingested(ctx context.Context, id, errText string) (Ingested, e
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
-		return Ingested{}, fmt.Errorf("read previous run of %s: %w", id, err)
+		s.lookupFailed(ctx, id, "read the previous run", err)
 	default:
 		ing.Previous = &prev
 	}
-	return ing, nil
+	// The mirror image: a final run that comes after this one.
+	err = s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM runs
+		WHERE agent_id = ?1 AND job = ?2 AND status <> ?3 AND id <> ?4
+		  AND (started_at > ?5 OR (started_at = ?5 AND id < ?4)))`,
+		run.AgentID.String(), run.Job, StatusRunning, id, run.StartedAt.UnixMilli()).Scan(&ing.Superseded)
+	if err != nil {
+		s.lookupFailed(ctx, id, "look for a newer run", err)
+	}
+	return ing
+}
+
+func (s *Service) lookupFailed(ctx context.Context, id, what string, err error) {
+	s.log().LogAttrs(ctx, slog.LevelWarn, "run result stored, but "+what+" failed",
+		slog.String("run_id", id), slog.Any("error", err))
 }
 
 // checkOwner warns when a result was not stored because its run belongs to

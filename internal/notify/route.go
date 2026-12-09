@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -17,6 +18,13 @@ import (
 // makes the repeat a no-op. An empty AgentName of a job event is filled in
 // from the catalog.
 func (s *Service) Emit(ctx context.Context, ev Event, dedupeKey string) error {
+	return s.emit(ctx, ev, dedupeKey, nil)
+}
+
+// emit is Emit; also, when set, runs in the transaction that queues the
+// rows, so its writes and the rows commit together or not at all. It runs
+// even when the event is routed to no channel.
+func (s *Service) emit(ctx context.Context, ev Event, dedupeKey string, also func(*sql.Tx) error) error {
 	if dedupeKey == "" {
 		return errors.New("emit event: empty dedupe key")
 	}
@@ -27,10 +35,10 @@ func (s *Service) Emit(ctx context.Context, ev Event, dedupeKey string) error {
 	if err != nil {
 		return fmt.Errorf("emit %s: %w", ev.Kind, err)
 	}
-	if len(ids) == 0 {
+	if len(ids) == 0 && also == nil {
 		return nil
 	}
-	if err := s.enqueue(ctx, ev, dedupeKey, ids); err != nil {
+	if err := s.enqueue(ctx, ev, dedupeKey, ids, also); err != nil {
 		return fmt.Errorf("emit %s: %w", ev.Kind, err)
 	}
 	return nil

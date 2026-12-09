@@ -88,10 +88,24 @@ func (f *fakeRuns) RunResult(_ context.Context, agentID uuid.UUID, m *agentpb.Ru
 	return runs.Ingested{New: true, Run: runs.Run{ID: uuid.MustParse(m.GetRunId()), AgentID: agentID, Job: m.GetJob()}}, nil
 }
 
-// fakeAlerts records the runs it was told about.
-type fakeAlerts struct{ got []runs.Ingested }
+// fakeAlerts records the runs it was told about and, per call, the state
+// of the context it got.
+type fakeAlerts struct {
+	got  []runs.Ingested
+	ctxs []alertCtx
+}
 
-func (f *fakeAlerts) RunFinished(_ context.Context, ing runs.Ingested) { f.got = append(f.got, ing) }
+type alertCtx struct {
+	err         error
+	deadline    time.Time
+	hasDeadline bool
+}
+
+func (f *fakeAlerts) RunFinished(ctx context.Context, ing runs.Ingested) {
+	f.got = append(f.got, ing)
+	dl, ok := ctx.Deadline()
+	f.ctxs = append(f.ctxs, alertCtx{err: ctx.Err(), deadline: dl, hasDeadline: ok})
+}
 
 func TestSinkCallsAlertsOnce(t *testing.T) {
 	ctx, agent := context.Background(), uuid.New()
@@ -131,6 +145,28 @@ func TestSinkCallsAlertsOnce(t *testing.T) {
 			t.Fatalf("RunResult = %v", err)
 		}
 	})
+}
+
+// TestSinkAlertsOutliveTheStream: once the result is stored, alerting goes
+// on although the stream ends, within a bounded time.
+func TestSinkAlertsOutliveTheStream(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	alerts := &fakeAlerts{}
+	s := &Sink{Runs: &fakeRuns{seen: map[string]bool{}}, Alerts: alerts}
+	if err := s.RunResult(ctx, uuid.New(), &agentpb.RunResult{RunId: uuid.NewString()}); err != nil {
+		t.Fatalf("RunResult = %v", err)
+	}
+	if len(alerts.ctxs) != 1 {
+		t.Fatalf("alerted %d times, want 1", len(alerts.ctxs))
+	}
+	actx := alerts.ctxs[0]
+	if actx.err != nil {
+		t.Errorf("the alert context is done (%v) because the stream ended", actx.err)
+	}
+	if !actx.hasDeadline || time.Until(actx.deadline) > alertTimeout {
+		t.Errorf("alert deadline = %v (set %v), want within %s", actx.deadline, actx.hasDeadline, alertTimeout)
+	}
 }
 
 var errBoom = errors.New("boom")

@@ -24,10 +24,12 @@ type jobAlert struct {
 func (a jobAlert) failing() bool { return !a.failingSince.IsZero() }
 
 // RunFinished alerts on a newly stored final run (see JobOutcome). A result
-// that is not New, the agent resending it, does nothing. A failure is logged
-// and not returned: alerting must never fail run ingestion.
+// that is not New (the agent resending it) or Superseded (it arrived after
+// a newer run of its job) does nothing: the job's state is already newer.
+// A failure is logged and not returned: alerting must never fail run
+// ingestion.
 func (s *Service) RunFinished(ctx context.Context, ing runs.Ingested) {
-	if !ing.New {
+	if !ing.New || ing.Superseded {
 		return
 	}
 	r := ing.Run
@@ -56,8 +58,10 @@ func (s *Service) RunFinished(ctx context.Context, ing runs.Ingested) {
 // for a missed run, ExpectedAt. JobOutcome sets Kind, AgentID, Job and
 // Status; Since is when the job started failing, on reminders and on
 // recovery. The agent name and the channels come from the job's catalog
-// entry. The state changes only after the event is queued, so an event that
-// cannot be queued is retried on the job's next run.
+// entry. The new state and the event's outbox rows are written in one
+// transaction: an event that cannot be queued leaves the state as it was
+// and is retried on the job's next run, and a state that cannot be stored
+// queues no event, so the next run does not alert twice.
 func (s *Service) JobOutcome(ctx context.Context, key runs.JobKey, status runs.Status, ev Event) error {
 	failing := failingStatus(status)
 	if !failing && status != runs.StatusOK {
@@ -96,9 +100,6 @@ func (s *Service) JobOutcome(ctx context.Context, key runs.JobKey, status runs.S
 		since := state.failingSince
 		ev.Since = &since
 	}
-	if err := s.Emit(ctx, ev, "run:"+ev.RunID); err != nil {
-		return err
-	}
 	next := jobAlert{}
 	if failing {
 		next = jobAlert{failingSince: now, lastAlertAt: now}
@@ -106,7 +107,9 @@ func (s *Service) JobOutcome(ctx context.Context, key runs.JobKey, status runs.S
 			next.failingSince = state.failingSince
 		}
 	}
-	return s.setJobAlert(ctx, key, next)
+	return s.emit(ctx, ev, "run:"+ev.RunID, func(tx *sql.Tx) error {
+		return setJobAlert(ctx, tx, key, next)
+	})
 }
 
 // failingStatus reports whether a run with status st means the job fails.
@@ -134,8 +137,8 @@ func (s *Service) jobAlert(ctx context.Context, key runs.JobKey) (jobAlert, erro
 	return a, nil
 }
 
-func (s *Service) setJobAlert(ctx context.Context, key runs.JobKey, a jobAlert) error {
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO job_alerts (agent_id, job, failing_since, last_alert_at)
+func setJobAlert(ctx context.Context, tx *sql.Tx, key runs.JobKey, a jobAlert) error {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO job_alerts (agent_id, job, failing_since, last_alert_at)
 		VALUES (?, ?, ?, ?) ON CONFLICT (agent_id, job) DO UPDATE SET
 			failing_since = excluded.failing_since, last_alert_at = excluded.last_alert_at`,
 		key.AgentID.String(), key.Job, nullMillis(a.failingSince), nullMillis(a.lastAlertAt)); err != nil {

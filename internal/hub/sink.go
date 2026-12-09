@@ -60,15 +60,22 @@ func (s *Sink) RunStarted(ctx context.Context, agentID uuid.UUID, m *agentpb.Run
 	return s.Runs.RunStarted(ctx, agentID, m)
 }
 
+// alertTimeout bounds alerting on one stored run.
+const alertTimeout = 10 * time.Second
+
 // RunResult stores a finished run and, once it is stored for the first
-// time, tells Alerts about it.
+// time, tells Alerts about it. Alerting is detached from the stream's
+// cancellation and bounded by alertTimeout: the agent's resend of a stored
+// run is not New, so an alert cut short by a disconnect would be lost.
 func (s *Sink) RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RunResult) error {
 	ing, err := s.Runs.RunResult(ctx, agentID, m)
 	if err != nil {
 		return err
 	}
 	if ing.New && s.Alerts != nil {
-		s.Alerts.RunFinished(ctx, ing)
+		actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), alertTimeout)
+		defer cancel()
+		s.Alerts.RunFinished(actx, ing)
 	}
 	return nil
 }
