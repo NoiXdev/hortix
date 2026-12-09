@@ -16,6 +16,7 @@ export const enJobs = {
     skipped_busy: 'Skipped (busy)',
   },
   offline: 'offline',
+  revoked: 'revoked',
   empty: 'No jobs yet.',
   none: '—',
   defaultPolicy: 'default',

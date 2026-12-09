@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { api, unwrap } from './client.ts';
 
 // Shared read queries. None polls: a page that should refetch every 15 s
@@ -31,3 +31,38 @@ export const targetsQuery = queryOptions({
   queryKey: ['targets'],
   queryFn: async () => (await unwrap(api.GET('/api/v1/targets'))).targets ?? [],
 });
+
+/** GET /policies. */
+export const policiesQuery = queryOptions({
+  queryKey: ['policies'],
+  queryFn: async () => (await unwrap(api.GET('/api/v1/policies'))).policies ?? [],
+});
+
+/** GET /jobs/{agent}/{job}: one job, keyed by the agent id. Under the
+ *  ['jobs'] prefix, so job-list invalidations cover it. */
+export const jobQuery = (agent: string, job: string) =>
+  queryOptions({
+    queryKey: ['jobs', agent, job],
+    queryFn: () => unwrap(api.GET('/api/v1/jobs/{agent}/{job}', { params: { path: { agent, job } } })),
+  });
+
+/** Runs per page of a job's run list. */
+export const RUNS_PAGE_SIZE = 50;
+
+/** GET /runs for one job, page by page along `next_cursor` (an empty cursor
+ *  ends the list). Key ['runs', agent, job]. */
+export const jobRunsQuery = (agent: string, job: string) =>
+  infiniteQueryOptions({
+    queryKey: ['runs', agent, job],
+    initialPageParam: '',
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET('/api/v1/runs', { params: { query: { agent, job, limit: RUNS_PAGE_SIZE, ...(pageParam ? { cursor: pageParam } : {}) } } })),
+    getNextPageParam: (last) => last.next_cursor || undefined,
+  });
+
+/** GET /runs/{id}: one run with its full result. */
+export const runQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['run', id],
+    queryFn: () => unwrap(api.GET('/api/v1/runs/{id}', { params: { path: { id } } })),
+  });

@@ -6,6 +6,7 @@ export const deOverview: Catalogue['overview'] = {
     jobs: 'Jobs nach Zustand',
     sizes: 'Größe der letzten Backups',
     noTargets: 'Keine Ziele konfiguriert.',
+    targetsUnavailable: 'Ziele sind nicht verfügbar.',
   },
   jobsTitle: 'Jobs',
   empty: {

@@ -50,3 +50,40 @@ export function job(over: Partial<JobFixture> = {}): JobFixture {
     ...over,
   };
 }
+
+export type RunFixture = Schemas['RunView'];
+export type PolicyFixture = Schemas['PolicyView'];
+
+/** run builds a finished, successful RunView of job `db` on the fixture host. */
+export function run(over: Partial<RunFixture> = {}): RunFixture {
+  return {
+    agent_id: '11111111-1111-4111-8111-111111111111',
+    archive_name: 'db-2026-12-09.tar.zst.age',
+    finished_at: '2026-12-09T03:00:42Z',
+    id: '33333333-3333-4333-8333-333333333333',
+    job: 'db',
+    received_at: '2026-12-09T03:00:43Z',
+    result: null,
+    size_bytes: 2048,
+    started_at: '2026-12-09T03:00:00Z',
+    status: 'ok',
+    trigger: 'schedule',
+    ...over,
+  };
+}
+
+/** policy builds an unmanaged PolicyView; override as needed. */
+export function policy(over: Partial<PolicyFixture> = {}): PolicyFixture {
+  return {
+    config_removed: false,
+    default: false,
+    id: 'p1',
+    managed: false,
+    name: 'nightly',
+    retention: { keep_daily: 7, keep_last: 0, keep_monthly: 0, keep_weekly: 4 },
+    schedule: '0 3 * * *',
+    target_ids: ['t1'],
+    used_by: [],
+    ...over,
+  };
+}

@@ -1,12 +1,12 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '../lib/cn.ts';
 
-/** Table is the bordered list every page uses:
+/** Table is the bordered list every page uses (`label` is its accessible name):
  *  `<Table><thead><tr><Th>…</Th></tr></thead><tbody><tr><Td>…</Td></tr></tbody></Table>`. */
-export function Table({ children, className }: { children: ReactNode; className?: string }) {
+export function Table({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
   return (
     <div className={cn('overflow-x-auto rounded-lg border border-border bg-surface', className)}>
-      <table className="w-full border-collapse text-left text-sm">{children}</table>
+      <table aria-label={label} className="w-full border-collapse text-left text-sm">{children}</table>
     </div>
   );
 }

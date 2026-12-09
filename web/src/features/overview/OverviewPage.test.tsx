@@ -93,4 +93,29 @@ describe('OverviewPage', () => {
     expect(await rows()).toHaveLength(6);
     await waitFor(() => expect(screen.getByText('mysql')).toBeInTheDocument());
   });
+
+  it('shows the targets tile as unavailable, not empty, when /targets failed with no data', async () => {
+    mockApi(routes({ 'GET /api/v1/targets': () => problem(500, 'targets broke') }));
+    renderApp('/');
+    await rows();
+    expect(await screen.findByText('Targets are unavailable.')).toBeInTheDocument();
+    expect(screen.queryByText('No targets configured.')).not.toBeInTheDocument();
+  });
+
+  it('shows the call to action when every host is revoked, and no jobs table', async () => {
+    mockApi(routes({ 'GET /api/v1/agents': () => json({ agents: [agent({ id: 'a-web', revoked: true, online: false })] }) }));
+    renderApp('/');
+    expect(await screen.findByRole('link', { name: 'Add your first host' })).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('labels the jobs of a revoked host "revoked", not "offline"', async () => {
+    const revoked = agent({ id: 'a-db', name: 'db-1', online: false, revoked: true });
+    mockApi(routes({ 'GET /api/v1/agents': () => json({ agents: [web, revoked] }) }));
+    renderApp('/');
+    const list = await rows();
+    const dbRow = list.find((r) => within(r).queryByText('mysql'))!;
+    expect(within(dbRow).getByText('revoked')).toBeInTheDocument();
+    expect(within(dbRow).queryByText('offline')).not.toBeInTheDocument();
+  });
 });

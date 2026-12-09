@@ -1,29 +1,30 @@
 import { Link } from '@tanstack/react-router';
-import { jobPath } from '../../api/refs.ts';
 import { useT } from '../../i18n/useT.ts';
 import { Age } from '../../ui/age.tsx';
 import { Badge } from '../../ui/badge.tsx';
 import { StatusBadge } from '../../ui/status.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
+import { RunStatus } from './RunStatus.tsx';
 import { sortJobs, type Job } from './sortJobs.ts';
-
-type RunStatus = NonNullable<Job['last_run']>['status'];
-
-const RUN_COLOR: Record<RunStatus, string> = {
-  running: 'text-muted',
-  ok: 'text-ok',
-  partial: 'text-warn',
-  failed: 'text-fail',
-  skipped_busy: 'text-warn',
-};
 
 /**
  * JobsTable lists jobs sorted by urgency (sortJobs). `offline` holds the ids
- * of hosts that are not connected: their rows get an "offline" badge.
+ * of hosts that are not connected: their rows get an "offline" badge;
+ * `revoked` the ids of revoked hosts, which get a "revoked" badge instead.
  * `showHost={false}` drops the host column on a host page. Rows link to the
  * job page, keyed by the agent id.
  */
-export function JobsTable({ jobs, offline = new Set<string>(), showHost = true }: { jobs: readonly Job[]; offline?: ReadonlySet<string>; showHost?: boolean }) {
+export function JobsTable({
+  jobs,
+  offline = new Set<string>(),
+  revoked = new Set<string>(),
+  showHost = true,
+}: {
+  jobs: readonly Job[];
+  offline?: ReadonlySet<string>;
+  revoked?: ReadonlySet<string>;
+  showHost?: boolean;
+}) {
   const t = useT();
   const columns = 6 + (showHost ? 1 : 0);
   return (
@@ -52,19 +53,19 @@ export function JobsTable({ jobs, offline = new Set<string>(), showHost = true }
                   <Link to="/agents/$id" params={{ id: job.agent_id }} className="hover:text-accent">
                     {job.agent_name}
                   </Link>
-                  {offline.has(job.agent_id) && <Badge>{t('jobs.offline')}</Badge>}
+                  {revoked.has(job.agent_id) ? <Badge>{t('jobs.revoked')}</Badge> : offline.has(job.agent_id) && <Badge>{t('jobs.offline')}</Badge>}
                 </div>
               </Td>
             )}
             <Td mono>
-              <a href={jobPath(job.agent_id, job.name)} className="hover:text-accent">
+              <Link to="/jobs/$agent/$job" params={{ agent: job.agent_id, job: job.name }} className="hover:text-accent">
                 {job.name}
-              </a>
+              </Link>
             </Td>
             <Td>
               {job.last_run ? (
                 <span className="inline-flex items-center gap-2">
-                  <span className={RUN_COLOR[job.last_run.status]}>{t(`jobs.runStatus.${job.last_run.status}`)}</span>
+                  <RunStatus status={job.last_run.status} />
                   <Age date={job.last_run.finished_at ?? job.last_run.started_at} />
                 </span>
               ) : (

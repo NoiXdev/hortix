@@ -173,6 +173,10 @@ func (s *server) runNow(ctx context.Context, in *jobInput) (*runNowOutput, error
 	if ok, err := s.policyApplies(ctx, j); err != nil {
 		return nil, err
 	} else if !ok {
+		// The web UI matches this detail and "agent offline" below
+		// (RUN_NOW_NO_POLICY and RUN_NOW_AGENT_OFFLINE in
+		// web/src/features/jobs/runNowMessage.ts) to tell the two 409s
+		// apart; change them together.
 		return nil, huma.Error409Conflict("no policy applies to the job")
 	}
 	id, err := runs.RunNow(s.d.Registry, j.AgentID, j.Name)

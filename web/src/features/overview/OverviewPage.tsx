@@ -49,7 +49,8 @@ export function OverviewPage() {
     );
   }
 
-  if (agents.data.length === 0) {
+  const live = agents.data.filter((a) => !a.revoked);
+  if (live.length === 0) {
     return (
       <>
         <PageHeader title={title} />
@@ -65,9 +66,9 @@ export function OverviewPage() {
     );
   }
 
-  const live = agents.data.filter((a) => !a.revoked);
   const online = live.filter((a) => a.online).length;
-  const offline = new Set(agents.data.filter((a) => !a.online).map((a) => a.id));
+  const offline = new Set(live.filter((a) => !a.online).map((a) => a.id));
+  const revoked = new Set(agents.data.filter((a) => a.revoked).map((a) => a.id));
   const counts = countByHealth(jobs.data);
 
   return (
@@ -101,13 +102,13 @@ export function OverviewPage() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted">{t('overview.tiles.noTargets')}</p>
+              <p className="text-sm text-muted">{targets.error && !targets.data ? t('overview.tiles.targetsUnavailable') : t('overview.tiles.noTargets')}</p>
             )}
           </Tile>
         </div>
         <section className="flex flex-col gap-3">
           <h2 className="text-base font-semibold">{t('overview.jobsTitle')}</h2>
-          <JobsTable jobs={jobs.data} offline={offline} />
+          <JobsTable jobs={jobs.data} offline={offline} revoked={revoked} />
         </section>
       </div>
     </>

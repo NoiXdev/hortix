@@ -4,6 +4,7 @@ export const enOverview = {
     jobs: 'Jobs by health',
     sizes: 'Size of latest backups',
     noTargets: 'No targets configured.',
+    targetsUnavailable: 'Targets are unavailable.',
   },
   jobsTitle: 'Jobs',
   empty: {

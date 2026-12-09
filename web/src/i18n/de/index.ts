@@ -3,6 +3,7 @@ import { deAgents } from './agents.ts';
 import { deAuth } from './auth.ts';
 import { deCommon } from './common.ts';
 import { deFormat } from './format.ts';
+import { deJobPage } from './jobPage.ts';
 import { deJobs } from './jobs.ts';
 import { deOverview } from './overview.ts';
 import { deShell } from './shell.ts';
@@ -14,6 +15,7 @@ export const de: Catalogue = {
   auth: deAuth,
   common: deCommon,
   format: deFormat,
+  jobPage: deJobPage,
   jobs: deJobs,
   overview: deOverview,
   shell: deShell,

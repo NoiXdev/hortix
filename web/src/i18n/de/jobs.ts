@@ -18,6 +18,7 @@ export const deJobs: Catalogue['jobs'] = {
     skipped_busy: 'Übersprungen (belegt)',
   },
   offline: 'offline',
+  revoked: 'widerrufen',
   empty: 'Noch keine Jobs.',
   none: '—',
   defaultPolicy: 'Standard',

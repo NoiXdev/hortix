@@ -2,6 +2,8 @@ import { createRootRouteWithContext, createRoute, createRouter, redirect, type R
 import type { QueryClient } from '@tanstack/react-query';
 import { isApiError } from './api/problem.ts';
 import { AgentPage } from './features/agents/AgentPage.tsx';
+import { JobPage } from './features/jobs/JobPage.tsx';
+import { RunDetail } from './features/jobs/RunDetail.tsx';
 import { LoginPage } from './features/auth/LoginPage.tsx';
 import { SetupPage } from './features/auth/SetupPage.tsx';
 import { OverviewPage } from './features/overview/OverviewPage.tsx';
@@ -87,6 +89,8 @@ const adminRoute = createRoute({
 const overviewRoute = createRoute({ getParentRoute: () => appRoute, path: '/', component: OverviewPage });
 const agentsRoute = createRoute({ getParentRoute: () => appRoute, path: '/agents', component: () => <Placeholder title="shell.nav.agents" /> });
 const agentRoute = createRoute({ getParentRoute: () => appRoute, path: '/agents/$id', component: AgentPage });
+const jobRoute = createRoute({ getParentRoute: () => appRoute, path: '/jobs/$agent/$job', component: JobPage });
+const runRoute = createRoute({ getParentRoute: () => appRoute, path: '/jobs/$agent/$job/runs/$id', component: RunDetail });
 const targetsRoute = createRoute({ getParentRoute: () => appRoute, path: '/targets', component: () => <Placeholder title="shell.nav.targets" /> });
 const policiesRoute = createRoute({ getParentRoute: () => appRoute, path: '/policies', component: () => <Placeholder title="shell.nav.policies" /> });
 const credentialsRoute = createRoute({ getParentRoute: () => appRoute, path: '/credentials', component: () => <Placeholder title="shell.nav.credentials" /> });
@@ -102,6 +106,8 @@ const routeTree = rootRoute.addChildren([
     overviewRoute,
     agentsRoute,
     agentRoute,
+    jobRoute,
+    runRoute,
     targetsRoute,
     policiesRoute,
     credentialsRoute,

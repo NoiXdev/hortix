@@ -2,6 +2,7 @@ import { enAgents } from './agents.ts';
 import { enAuth } from './auth.ts';
 import { enCommon } from './common.ts';
 import { enFormat } from './format.ts';
+import { enJobPage } from './jobPage.ts';
 import { enJobs } from './jobs.ts';
 import { enOverview } from './overview.ts';
 import { enShell } from './shell.ts';
@@ -18,6 +19,7 @@ export const en = {
   auth: enAuth,
   common: enCommon,
   format: enFormat,
+  jobPage: enJobPage,
   jobs: enJobs,
   overview: enOverview,
   shell: enShell,
