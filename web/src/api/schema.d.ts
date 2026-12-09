@@ -1078,7 +1078,7 @@ export interface components {
              * @example https://example.com/api/schemas/PolicyBody.json
              */
             readonly $schema?: string;
-            /** @description The notification channels the events of the policy's jobs go to. On update an omitted list keeps the current channels and an empty one removes them */
+            /** @description The notification channels the events of the policy's jobs go to. On update an omitted or null list keeps the current channels; [] clears them */
             channel_ids?: string[] | null;
             name: string;
             retention?: components["schemas"]["RetentionBody"];
@@ -1509,6 +1509,7 @@ export interface components {
         };
         WebhookView: {
             signing_secret_set: boolean;
+            /** @description The full URL for admins; viewers see scheme://host/… only, since the path often carries a token */
             url: string;
         } | null;
     };

@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/noixdev/hortix/internal/auth"
 	"github.com/noixdev/hortix/internal/catalog"
 	"github.com/noixdev/hortix/internal/config"
 )
@@ -42,7 +44,7 @@ type emailView struct {
 // is null for another type.
 type webhookView struct {
 	_                struct{} `nullable:"true"`
-	URL              string   `json:"url"`
+	URL              string   `json:"url" doc:"The full URL for admins; viewers see scheme://host/… only, since the path often carries a token"`
 	SigningSecretSet bool     `json:"signing_secret_set"`
 }
 
@@ -138,7 +140,7 @@ func (s *server) listChannels(ctx context.Context, _ *struct{}) (*channelsOutput
 	out := &channelsOutput{}
 	out.Body.Channels = make([]channelView, 0, len(cs))
 	for _, ch := range cs {
-		out.Body.Channels = append(out.Body.Channels, newChannelView(ch, used[ch.ID]))
+		out.Body.Channels = append(out.Body.Channels, newChannelView(ch, used[ch.ID], isAdmin(ctx)))
 	}
 	return out, nil
 }
@@ -152,7 +154,7 @@ func (s *server) getChannel(ctx context.Context, in *channelIDInput) (*channelOu
 	if err != nil {
 		return nil, err
 	}
-	return &channelOutput{Body: newChannelView(ch, used[ch.ID])}, nil
+	return &channelOutput{Body: newChannelView(ch, used[ch.ID], isAdmin(ctx))}, nil
 }
 
 func (s *server) createChannel(ctx context.Context, in *createChannelInput) (*createdOutput, error) {
@@ -194,7 +196,9 @@ func (s *server) duplicateChannel(ctx context.Context, in *duplicateInput) (*cre
 	return newCreated(ch.ID), nil
 }
 
-func newChannelView(ch catalog.Channel, usedBy []string) channelView {
+// newChannelView is ch as the API shows it; fullURL false masks a webhook
+// URL to its scheme and host.
+func newChannelView(ch catalog.Channel, usedBy []string, fullURL bool) channelView {
 	v := channelView{
 		ID: ch.ID, Name: ch.Name, Type: ch.Type, Language: ch.Language, Events: nonNil(ch.Events),
 		Managed: ch.Managed, ConfigRemoved: ch.ConfigRemoved, UsedBy: nonNil(usedBy),
@@ -205,7 +209,27 @@ func newChannelView(ch catalog.Channel, usedBy []string) channelView {
 		v.Email = &emailView{Host: e.Host, Port: e.Port, Security: e.Security, Username: e.Username, From: e.From,
 			To: nonNil(e.To), PasswordSet: ch.HasPassword}
 	case config.ChannelWebhook:
-		v.Webhook = &webhookView{URL: ch.Webhook.URL, SigningSecretSet: ch.HasSigningSecret}
+		u := ch.Webhook.URL
+		if !fullURL {
+			u = maskURL(u)
+		}
+		v.Webhook = &webhookView{URL: u, SigningSecretSet: ch.HasSigningSecret}
 	}
 	return v
+}
+
+// isAdmin reports whether the request's user is an admin.
+func isAdmin(ctx context.Context) bool {
+	u, ok := auth.UserFrom(ctx)
+	return ok && u.Role == auth.RoleAdmin
+}
+
+// maskURL is raw cut to scheme://host/…, without user info, path or query,
+// which may carry a token; "…" when raw does not parse.
+func maskURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "…"
+	}
+	return u.Scheme + "://" + u.Host + "/…"
 }

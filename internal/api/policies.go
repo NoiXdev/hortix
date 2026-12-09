@@ -48,7 +48,7 @@ type policyBody struct {
 	Name       string        `json:"name"`
 	Schedule   string        `json:"schedule,omitempty"`
 	TargetIDs  []string      `json:"target_ids,omitempty"`
-	ChannelIDs []string      `json:"channel_ids,omitempty" doc:"The notification channels the events of the policy's jobs go to. On update an omitted list keeps the current channels and an empty one removes them"`
+	ChannelIDs []string      `json:"channel_ids,omitempty" doc:"The notification channels the events of the policy's jobs go to. On update an omitted or null list keeps the current channels; [] clears them"`
 	Retention  retentionBody `json:"retention,omitempty"`
 }
 

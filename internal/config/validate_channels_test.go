@@ -47,6 +47,21 @@ func TestValidateChannels(t *testing.T) {
 		{"password without username", email(func(c *Channel) { c.Email.Password = "p" }), ""},
 		{"every security", email(func(c *Channel) { c.Email.Security = "tls" }), ""},
 		{"security none", email(func(c *Channel) { c.Email.Security = "none" }), ""},
+		{"login over none", email(func(c *Channel) {
+			c.Email.Security, c.Email.Username, c.Email.Password = "none", "u", "p"
+		}), "email.security: none sends the login in plain text; use starttls or tls, or a loopback host"},
+		{"login over none to localhost", email(func(c *Channel) {
+			c.Email.Host, c.Email.Security, c.Email.Username, c.Email.Password = "localhost", "none", "u", "p"
+		}), ""},
+		{"login over none to 127.0.0.0/8", email(func(c *Channel) {
+			c.Email.Host, c.Email.Security, c.Email.Username, c.Email.Password = "127.1.2.3", "none", "u", "p"
+		}), ""},
+		{"login over none to ::1", email(func(c *Channel) {
+			c.Email.Host, c.Email.Security, c.Email.Username, c.Email.Password = "::1", "none", "u", "p"
+		}), ""},
+		{"login over none to a lookalike", email(func(c *Channel) {
+			c.Email.Host, c.Email.Security, c.Email.Username, c.Email.Password = "localhost.example.com", "none", "u", "p"
+		}), "email.security: none sends the login in plain text; use starttls or tls, or a loopback host"},
 		{"security starttls", email(func(c *Channel) { c.Email.Security = "starttls" }), ""},
 		{"default port", email(func(c *Channel) { c.Email.Port = 0 }), ""},
 		{"language en", email(func(c *Channel) { c.Language = "en" }), ""},

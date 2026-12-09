@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/mail"
 	"net/url"
 	"slices"
@@ -55,6 +56,9 @@ func (v *validator) email(p string, e *Email) {
 	if e.Username != "" && e.Password == "" {
 		v.errorf(p+".password", "required with a username")
 	}
+	if e.Security == SecurityNone && e.Username != "" && !LoopbackHost(e.Host) {
+		v.errorf(p+".security", "none sends the login in plain text; use starttls or tls, or a loopback host")
+	}
 	if e.From == "" {
 		v.errorf(p+".from", "required")
 	} else if !validAddress(e.From) {
@@ -68,6 +72,17 @@ func (v *validator) email(p string, e *Email) {
 			v.errorf(fmt.Sprintf("%s.to[%d]", p, i), "must be an e-mail address")
 		}
 	}
+}
+
+// LoopbackHost reports whether host is localhost or a loopback IP address
+// (127.0.0.0/8, ::1). Only there may an SMTP login go over a plain
+// connection.
+func LoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // validAddress reports whether s is one RFC 5322 address, optionally with a

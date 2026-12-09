@@ -166,6 +166,11 @@ func TestChannelAPI(t *testing.T) {
 	w = f.do(request{method: http.MethodPost, path: "/api/v1/notifications", body: bad, cookie: adminC})
 	wantProblem(t, w, http.StatusUnprocessableEntity, "email.to: at least one recipient required")
 	bodies = append(bodies, w.Body.String())
+	plain := newEmailChannelBody("plain")
+	plain["email"].(map[string]any)["security"] = "none"
+	w = f.do(request{method: http.MethodPost, path: "/api/v1/notifications", body: plain, cookie: adminC})
+	wantProblem(t, w, http.StatusUnprocessableEntity, "email.security: none sends the login in plain text; use starttls or tls, or a loopback host")
+	bodies = append(bodies, w.Body.String())
 
 	// A policy routes to channels; one in use cannot be deleted.
 	pol := newPolicyBody("routed")
@@ -267,4 +272,43 @@ func TestPolicyChannelIDsAPI(t *testing.T) {
 	body["channel_ids"] = []string{"ghost"}
 	wantProblem(t, f.do(request{method: http.MethodPut, path: "/api/v1/policies/" + id, body: body, cookie: adminC}),
 		http.StatusUnprocessableEntity, `notifications[0]: unknown notification channel "ghost"`)
+}
+
+func TestChannelWebhookURLMaskedForViewers(t *testing.T) {
+	f := newFixture(t)
+	adminC, viewerC := f.adminCookie(), f.viewerCookie()
+	body := newWebhookChannelBody("hook")
+	body["webhook"].(map[string]any)["url"] = "https://hooks.example.com:8443/services/T0/B0/token-9f2c?k=v"
+	w := f.do(request{method: http.MethodPost, path: "/api/v1/notifications", body: body, cookie: adminC})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	id := decode[idBody](t, w).ID
+
+	tests := []struct {
+		name   string
+		cookie *http.Cookie
+		want   string
+	}{
+		{"admin sees the full URL", adminC, "https://hooks.example.com:8443/services/T0/B0/token-9f2c?k=v"},
+		{"viewer sees scheme and host", viewerC, "https://hooks.example.com:8443/…"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := f.do(request{method: http.MethodGet, path: "/api/v1/notifications/" + id, cookie: tt.cookie})
+			if got := decode[channelResp](t, w); got.Webhook == nil || got.Webhook.URL != tt.want {
+				t.Fatalf("get: webhook = %+v, want url %q", got.Webhook, tt.want)
+			}
+			w = f.do(request{method: http.MethodGet, path: "/api/v1/notifications", cookie: tt.cookie})
+			list := decode[struct {
+				Channels []channelResp `json:"channels"`
+			}](t, w).Channels
+			if len(list) != 1 || list[0].Webhook == nil || list[0].Webhook.URL != tt.want {
+				t.Fatalf("list = %+v, want url %q", list, tt.want)
+			}
+			if tt.cookie == viewerC && strings.Contains(w.Body.String(), "token-9f2c") {
+				t.Fatalf("viewer list holds the URL token: %s", w.Body)
+			}
+		})
+	}
 }
