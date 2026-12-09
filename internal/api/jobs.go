@@ -102,6 +102,13 @@ type listJobsInput struct {
 }
 
 func (s *server) listJobs(ctx context.Context, in *listJobsInput) (*jobsOutput, error) {
+	var filter uuid.UUID
+	if in.Agent != "" {
+		var err error
+		if filter, err = uuid.Parse(in.Agent); err != nil {
+			return nil, huma.Error422UnprocessableEntity("agent must be an agent id (UUID)")
+		}
+	}
 	jobs, err := s.d.Catalog.ListJobs(ctx)
 	if err != nil {
 		return nil, err
@@ -113,7 +120,7 @@ func (s *server) listJobs(ctx context.Context, in *listJobsInput) (*jobsOutput, 
 	out := &jobsOutput{}
 	out.Body.Jobs = make([]jobView, 0, len(jobs))
 	for _, j := range jobs {
-		if in.Agent != "" && j.AgentID.String() != in.Agent {
+		if filter != uuid.Nil && j.AgentID != filter {
 			continue
 		}
 		out.Body.Jobs = append(out.Body.Jobs, st.view(j))

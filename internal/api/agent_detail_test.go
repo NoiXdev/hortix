@@ -80,6 +80,9 @@ func TestGetAgentWithoutOrphans(t *testing.T) {
 	f := newFixture(t)
 	s := f.seed()
 	w := f.do(request{method: http.MethodGet, path: "/api/v1/agents/" + s.agent.String(), cookie: f.adminCookie()})
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
 	if !strings.Contains(w.Body.String(), `"orphans":[]`) {
 		t.Errorf("body = %s, want an empty orphans array", w.Body)
 	}
@@ -154,6 +157,12 @@ func TestJobsFilterByAgent(t *testing.T) {
 	}
 	if got := count("?agent=" + s.agent.String()); got != 2 {
 		t.Errorf("own agent jobs = %d, want 2", got)
+	}
+	if got := count("?agent=" + strings.ToUpper(s.agent.String())); got != 2 {
+		t.Errorf("uppercase agent jobs = %d, want 2", got)
+	}
+	if w := f.do(request{method: http.MethodGet, path: "/api/v1/jobs?agent=web", cookie: adminC}); w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("malformed agent status = %d, want 422", w.Code)
 	}
 	if got := count("?agent=" + uuid.NewString()); got != 0 {
 		t.Errorf("other agent jobs = %d, want 0", got)

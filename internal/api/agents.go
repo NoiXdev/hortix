@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -32,17 +31,16 @@ type agentView struct {
 	Revoked    bool       `json:"revoked"`
 }
 
+// AgentView is agentView under an exported name: huma merges only exported
+// embedded fields, and agentDetailView needs that.
+type AgentView = agentView
+
 // agentDetailView is one agent with what its host page needs.
 type agentDetailView struct {
-	ID         string        `json:"id" format:"uuid"`
-	Name       string        `json:"name"`
-	Version    string        `json:"version"`
-	Online     bool          `json:"online"`
-	LastSeenAt *time.Time    `json:"last_seen_at" nullable:"true"`
-	Revoked    bool          `json:"revoked"`
-	CreatedAt  time.Time     `json:"created_at" doc:"When the agent enrolled"`
-	Timezone   string        `json:"timezone" doc:"The zone the agent evaluates schedules in; empty while unknown"`
-	Orphans    []problemView `json:"orphans" doc:"Label problems of containers that belong to no job"`
+	AgentView
+	CreatedAt time.Time     `json:"created_at" doc:"When the agent enrolled"`
+	Timezone  string        `json:"timezone" doc:"The zone the agent evaluates schedules in; empty while unknown"`
+	Orphans   []problemView `json:"orphans" doc:"Label problems of containers that belong to no job"`
 }
 
 type agentDetailOutput struct {
@@ -116,10 +114,7 @@ func (s *server) listAgents(ctx context.Context, _ *struct{}) (*agentsOutput, er
 	out := &agentsOutput{}
 	out.Body.Agents = make([]agentView, 0, len(agents))
 	for _, a := range agents {
-		out.Body.Agents = append(out.Body.Agents, agentView{
-			ID: a.ID.String(), Name: a.Name, Version: a.Version, Online: s.d.Registry.Online(a.ID),
-			LastSeenAt: a.LastSeenAt, Revoked: a.RevokedAt != nil,
-		})
+		out.Body.Agents = append(out.Body.Agents, s.agentView(a))
 	}
 	return out, nil
 }
@@ -193,10 +188,15 @@ func (s *server) getAgent(ctx context.Context, in *agentIDInput) (*agentDetailOu
 		return nil, err
 	}
 	return &agentDetailOutput{Body: agentDetailView{
-		ID: a.ID.String(), Name: a.Name, Version: a.Version, Online: s.d.Registry.Online(a.ID),
-		LastSeenAt: a.LastSeenAt, Revoked: a.RevokedAt != nil, CreatedAt: a.EnrolledAt,
-		Timezone: a.Timezone, Orphans: problemViews(orphans),
+		AgentView: s.agentView(a), CreatedAt: a.EnrolledAt, Timezone: a.Timezone, Orphans: problemViews(orphans),
 	}}, nil
+}
+
+func (s *server) agentView(a enroll.Agent) agentView {
+	return agentView{
+		ID: a.ID.String(), Name: a.Name, Version: a.Version, Online: s.d.Registry.Online(a.ID),
+		LastSeenAt: a.LastSeenAt, Revoked: a.RevokedAt != nil,
+	}
 }
 
 // renameAudit is the audit detail of a rename.
@@ -209,10 +209,11 @@ func (s *server) renameAgent(ctx context.Context, in *renameAgentInput) (*struct
 	if err != nil {
 		return nil, huma.Error404NotFound("agent not found")
 	}
+	if err := ca.CheckAgentName(in.Body.Name); err != nil {
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	}
 	err = s.d.Enroll.RenameAgent(ctx, id, in.Body.Name)
 	switch {
-	case errors.Is(err, ca.ErrInvalidInput):
-		return nil, huma.Error422UnprocessableEntity(strings.TrimPrefix(err.Error(), "rename agent: invalid input: "))
 	case errors.Is(err, enroll.ErrUnknownAgent):
 		return nil, huma.Error404NotFound("agent not found")
 	case errors.Is(err, enroll.ErrAgentRevoked):
