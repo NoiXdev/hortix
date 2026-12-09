@@ -23,6 +23,9 @@ hub:
   # public_url: https://hortix.example.com
   data_dir: /var/lib/hortix
   secret_key: ${HORTIX_SECRET_KEY}     # 64 hex characters: openssl rand -hex 32
+  # How long a scheduled backup may be late before it counts as missed
+  # (at least 5m).
+  # missed_grace: 30m
 
 agent:
   # name: web-1                        # defaults to the hostname ("local" in all-in-one)

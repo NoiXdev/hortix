@@ -109,7 +109,7 @@ func (st jobState) nextRun(j catalog.Job, p catalog.Policy) *time.Time {
 // health rates a job by its last final run (nil: none yet):
 //
 //   - unknown: no final run yet, or the agent is revoked;
-//   - failed: the last final run failed;
+//   - failed: the last final run failed or was missed;
 //   - warning: the last final run is partial or skipped_busy, or the job has
 //     label problems;
 //   - ok: otherwise.
@@ -117,7 +117,7 @@ func health(lastFinal *runs.Run, revoked, problems bool) string {
 	switch {
 	case lastFinal == nil || revoked:
 		return healthUnknown
-	case lastFinal.Status == runs.StatusFailed:
+	case lastFinal.Status == runs.StatusFailed, lastFinal.Status == runs.StatusMissed:
 		return healthFailed
 	case lastFinal.Status == runs.StatusPartial, lastFinal.Status == runs.StatusSkippedBusy, problems:
 		return healthWarning

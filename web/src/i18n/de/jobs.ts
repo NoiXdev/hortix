@@ -16,6 +16,7 @@ export const deJobs: Catalogue['jobs'] = {
     partial: 'Teilweise',
     failed: 'Fehlgeschlagen',
     skipped_busy: 'Übersprungen (belegt)',
+    missed: 'Ausgeblieben',
   },
   offline: 'offline',
   revoked: 'widerrufen',

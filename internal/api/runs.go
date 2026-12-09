@@ -20,13 +20,13 @@ type runView struct {
 	AgentID     string      `json:"agent_id" format:"uuid"`
 	Job         string      `json:"job"`
 	Trigger     string      `json:"trigger" enum:"schedule,manual"`
-	Status      string      `json:"status" enum:"running,ok,partial,failed,skipped_busy"`
+	Status      string      `json:"status" enum:"running,ok,partial,failed,skipped_busy,missed" doc:"missed is a scheduled run that never started; the hub records it"`
 	StartedAt   time.Time   `json:"started_at"`
 	FinishedAt  *time.Time  `json:"finished_at" nullable:"true"`
 	ArchiveName string      `json:"archive_name"`
 	SizeBytes   int64       `json:"size_bytes"`
 	ReceivedAt  time.Time   `json:"received_at"`
-	Result      *resultView `json:"result" doc:"The full result; only in the response for one run, and null in lists and while the run is running"`
+	Result      *resultView `json:"result" doc:"The full result; only in the response for one run, and null in lists, while the run is running and for a missed run"`
 }
 
 // resultView is the full result of a finished run; the run view's field is

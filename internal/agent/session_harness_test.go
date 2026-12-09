@@ -144,7 +144,7 @@ type sessionEnv struct {
 func newSessionEnv(t *testing.T) *sessionEnv {
 	t.Helper()
 	sink := &runsSink{events: make(chan string, 256)}
-	reg := hubrpc.NewRegistry()
+	reg := hubrpc.NewRegistry(time.Now)
 	h := newHubWith(t, hubrpc.NewStreamHandler(hubrpc.StreamDeps{
 		Registry: reg, Sink: sink, Now: time.Now,
 		Revoked: func(context.Context, uuid.UUID) (bool, error) { return false, nil },

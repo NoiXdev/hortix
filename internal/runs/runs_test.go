@@ -290,7 +290,7 @@ func assertRun(t *testing.T, got, want Run) {
 }
 
 func TestRunNowOffline(t *testing.T) {
-	id, err := RunNow(hubrpc.NewRegistry(), uuid.New(), "blog")
+	id, err := RunNow(hubrpc.NewRegistry(time.Now), uuid.New(), "blog")
 	if !errors.Is(err, hubrpc.ErrAgentOffline) {
 		t.Fatalf("RunNow = %v, want ErrAgentOffline", err)
 	}

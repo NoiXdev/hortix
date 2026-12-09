@@ -1044,14 +1044,17 @@ export interface components {
             job: string;
             /** Format: date-time */
             received_at: string;
-            /** @description The full result; only in the response for one run, and null in lists and while the run is running */
+            /** @description The full result; only in the response for one run, and null in lists, while the run is running and for a missed run */
             result: components["schemas"]["ResultView"];
             /** Format: int64 */
             size_bytes: number;
             /** Format: date-time */
             started_at: string;
-            /** @enum {string} */
-            status: "running" | "ok" | "partial" | "failed" | "skipped_busy";
+            /**
+             * @description missed is a scheduled run that never started; the hub records it
+             * @enum {string}
+             */
+            status: "running" | "ok" | "partial" | "failed" | "skipped_busy" | "missed";
             /** @enum {string} */
             trigger: "schedule" | "manual";
         } | null;
@@ -1245,14 +1248,17 @@ export interface components {
             job: string;
             /** Format: date-time */
             received_at: string;
-            /** @description The full result; only in the response for one run, and null in lists and while the run is running */
+            /** @description The full result; only in the response for one run, and null in lists, while the run is running and for a missed run */
             result: components["schemas"]["ResultView"];
             /** Format: int64 */
             size_bytes: number;
             /** Format: date-time */
             started_at: string;
-            /** @enum {string} */
-            status: "running" | "ok" | "partial" | "failed" | "skipped_busy";
+            /**
+             * @description missed is a scheduled run that never started; the hub records it
+             * @enum {string}
+             */
+            status: "running" | "ok" | "partial" | "failed" | "skipped_busy" | "missed";
             /** @enum {string} */
             trigger: "schedule" | "manual";
         };

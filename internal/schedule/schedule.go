@@ -24,20 +24,43 @@ var (
 // unknown zone, "Local", a bad expression or a schedule that never fires is
 // an error.
 func Next(expr, tz string, after time.Time) (time.Time, error) {
+	s, err := Parse(expr, tz)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return s.Next(after)
+}
+
+// Schedule is a cron expression parsed for a time zone; its zero value is
+// not usable. Parse it once to walk many firings.
+type Schedule struct {
+	expr  string
+	sched cron.Schedule
+	loc   *time.Location
+}
+
+// Parse parses expr for the time zone tz as Next does.
+func Parse(expr, tz string) (Schedule, error) {
 	if tz == "Local" {
-		return time.Time{}, errLocal
+		return Schedule{}, errLocal
 	}
 	loc, err := time.LoadLocation(tz) // "" is UTC
 	if err != nil {
-		return time.Time{}, fmt.Errorf("load time zone %q: %w", tz, err)
+		return Schedule{}, fmt.Errorf("load time zone %q: %w", tz, err)
 	}
 	sched, err := cron.ParseStandard(expr)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("parse schedule %q: %w", expr, err)
+		return Schedule{}, fmt.Errorf("parse schedule %q: %w", expr, err)
 	}
-	next := sched.Next(after.In(loc))
+	return Schedule{expr: expr, sched: sched, loc: loc}, nil
+}
+
+// Next returns the schedule's first firing strictly after after, as a UTC
+// instant; a schedule that never fires is an error.
+func (s Schedule) Next(after time.Time) (time.Time, error) {
+	next := s.sched.Next(after.In(s.loc))
 	if next.IsZero() {
-		return time.Time{}, fmt.Errorf("schedule %q: %w", expr, errNever)
+		return time.Time{}, fmt.Errorf("schedule %q: %w", s.expr, errNever)
 	}
 	return next.UTC(), nil
 }

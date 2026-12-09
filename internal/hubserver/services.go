@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/noixdev/hortix/internal/hub"
 	"github.com/noixdev/hortix/internal/hubkey"
 	"github.com/noixdev/hortix/internal/hubrpc"
+	"github.com/noixdev/hortix/internal/monitor"
 	"github.com/noixdev/hortix/internal/notify"
 	"github.com/noixdev/hortix/internal/runs"
 	"github.com/noixdev/hortix/internal/secretbox"
@@ -63,7 +65,7 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 		DB: db, Catalog: h.catalog, Secrets: h.catalog, Now: d.Now, Log: d.Log,
 		PublicURL: f.Hub.PublicURL, Version: d.Version,
 	}
-	h.reg = hubrpc.NewRegistry()
+	h.reg = hubrpc.NewRegistry(d.Now)
 	h.enroll.SetRevokeHook(h.reg.Cut)
 	h.keys = &hubKeys{st: st, box: box, cfg: h.cfg.Load, log: d.Log}
 	h.pusher = &hub.PolicyPusher{
@@ -79,6 +81,15 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 		}
 	}}
 	return h
+}
+
+// monitor returns the missed-run and offline monitor of a hub that started
+// at started, with the current file's missed grace.
+func (h *hubProc) monitor(started time.Time) *monitor.Monitor {
+	return &monitor.Monitor{
+		DB: h.st.DB(), Catalog: h.catalog, Runs: h.runs, Enroll: h.enroll, Online: h.reg, Notify: h.notify,
+		Now: h.d.Now, Started: started, Grace: h.cfg.Load().Hub.MissedGrace, Log: h.log,
+	}
 }
 
 // prepare runs the startup steps before the listeners open.

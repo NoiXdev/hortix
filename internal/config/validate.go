@@ -13,6 +13,12 @@ import (
 
 const minDiscoveryInterval = 10 * time.Second
 
+// Missed-run grace: the default and the shortest allowed.
+const (
+	DefaultMissedGrace = 30 * time.Minute
+	MinMissedGrace     = 5 * time.Minute
+)
+
 // MinPasswordLength is the shortest user password, in characters (runes, not
 // bytes). Validate enforces it for users[].password; the auth package holds
 // every password it stores to the same floor.
@@ -38,6 +44,7 @@ func ValidUsername(u string) bool { return usernamePattern.MatchString(u) }
 // raw YAML, before expansion, because it cannot be seen afterwards.
 func Validate(f File) []error {
 	v := &validator{}
+	v.hub(f.Hub)
 	v.agent(f.Agent)
 	targets := v.targets(f.Targets)
 	channels := v.channels(f.Notifications)
@@ -80,6 +87,13 @@ func field(prefix, name string) string {
 func (v *validator) required(path, value string) {
 	if value == "" {
 		v.errorf(path, "required")
+	}
+}
+
+// hub checks the hub settings; a zero missed_grace is the default.
+func (v *validator) hub(h Hub) {
+	if h.MissedGrace != 0 && h.MissedGrace < MinMissedGrace {
+		v.errorf("hub.missed_grace", "must be at least %s", MinMissedGrace)
 	}
 }
 

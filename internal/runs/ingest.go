@@ -129,12 +129,14 @@ func (s *Service) ingested(ctx context.Context, id, errText string) Ingested {
 		return Ingested{}
 	}
 	ing := Ingested{New: true, Run: run, Error: errText}
-	// "Before" mirrors List's order: started_at descending, then id.
+	// "Before" mirrors List's order: started_at descending, then missed
+	// last, then id.
 	prev, err := scanRun(s.DB.QueryRowContext(ctx, selectRun+` FROM runs
 		WHERE agent_id = ?1 AND job = ?2 AND status <> ?3 AND id <> ?4
-		  AND (started_at < ?5 OR (started_at = ?5 AND id > ?4))
-		ORDER BY started_at DESC, id LIMIT 1`,
-		run.AgentID.String(), run.Job, StatusRunning, id, run.StartedAt.UnixMilli()))
+		  AND (started_at < ?5 OR (started_at = ?5 AND (
+			(status = 'missed') > ?6 OR ((status = 'missed') = ?6 AND id > ?4))))
+		ORDER BY started_at DESC, status = 'missed', id LIMIT 1`,
+		run.AgentID.String(), run.Job, StatusRunning, id, run.StartedAt.UnixMilli(), run.Status == StatusMissed))
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:

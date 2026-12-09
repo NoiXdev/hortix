@@ -46,6 +46,7 @@ type liveStream struct {
 	cancel context.CancelCauseFunc
 	sendMu sync.Mutex
 	closed atomic.Bool // set once Serve is returning
+	since  time.Time   // when the stream registered, at the registry's clock
 }
 
 // Send phases: a send is pending while it waits for sendMu, acquired once it
@@ -133,12 +134,17 @@ func (l *liveStream) close() { l.closed.Store(true) }
 type Registry struct {
 	mu          sync.Mutex
 	streams     map[uuid.UUID][]*liveStream
+	now         func() time.Time
 	pushTimeout time.Duration // bounds one Push; tests shorten it
 }
 
-// NewRegistry returns an empty registry.
-func NewRegistry() *Registry {
-	return &Registry{streams: map[uuid.UUID][]*liveStream{}, pushTimeout: pushTimeout}
+// NewRegistry returns an empty registry that times stream registrations
+// with now (nil means time.Now).
+func NewRegistry(now func() time.Time) *Registry {
+	if now == nil {
+		now = time.Now
+	}
+	return &Registry{streams: map[uuid.UUID][]*liveStream{}, now: now, pushTimeout: pushTimeout}
 }
 
 // register adds a stream for the agent and returns it with a context that is
@@ -146,7 +152,7 @@ func NewRegistry() *Registry {
 // cut. A third stream supersedes the oldest.
 func (r *Registry) register(ctx context.Context, agentID uuid.UUID, srv agentpb.AgentService_AgentStreamServer) (*liveStream, context.Context) {
 	ctx, cancel := context.WithCancelCause(ctx)
-	l := &liveStream{srv: srv, ctx: ctx, cancel: cancel}
+	l := &liveStream{srv: srv, ctx: ctx, cancel: cancel, since: r.now()}
 	r.mu.Lock()
 	live := append(r.streams[agentID], l)
 	var dropped []*liveStream
@@ -201,6 +207,19 @@ func (r *Registry) Online(agentID uuid.UUID) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return len(r.streams[agentID]) > 0
+}
+
+// OnlineSince reports when the agent's newest live stream registered, and
+// false when it has none. After a reconnect that is the new stream's
+// registration, even while the old stream lingers.
+func (r *Registry) OnlineSince(agentID uuid.UUID) (time.Time, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	live := r.streams[agentID]
+	if len(live) == 0 {
+		return time.Time{}, false
+	}
+	return live[len(live)-1].since, true
 }
 
 // Cut removes every live stream of the agent from the registry, so no later

@@ -39,6 +39,14 @@ func TestScheduleNext(t *testing.T) {
 			if !tt.wantErr && got.Location() != time.UTC {
 				t.Errorf("Next location = %s, want UTC", got.Location())
 			}
+			// A parsed schedule answers as Next does.
+			s, err := Parse(tt.expr, tt.tz)
+			if err == nil {
+				got, err = s.Next(tt.after)
+			}
+			if (err != nil) != tt.wantErr || !got.Equal(tt.want) {
+				t.Errorf("Parse then Next = %s, %v; want %s (error %v)", got, err, tt.want, tt.wantErr)
+			}
 		})
 	}
 }

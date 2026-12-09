@@ -57,6 +57,7 @@ func envKeys() []envKey {
 		strKey("hub.public_url", func(f *File) *string { return &f.Hub.PublicURL }),
 		strKey("hub.data_dir", func(f *File) *string { return &f.Hub.DataDir }, "HORTIX_DATA_DIR"),
 		strKey("hub.secret_key", func(f *File) *string { return &f.Hub.SecretKey }, "HORTIX_SECRET_KEY"),
+		durKey("hub.missed_grace", func(f *File) *time.Duration { return &f.Hub.MissedGrace }),
 		strKey("agent.name", func(f *File) *string { return &f.Agent.Name }),
 		strKey("agent.hub_url", func(f *File) *string { return &f.Agent.HubURL }, "HORTIX_HUB_URL"),
 		strKey("agent.enroll_token", func(f *File) *string { return &f.Agent.EnrollToken }, "HORTIX_ENROLL_TOKEN"),

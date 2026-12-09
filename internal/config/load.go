@@ -72,6 +72,9 @@ func applyDefaults(f *File) {
 	setDefault(&f.Hub.Listen, defaultListen)
 	setDefault(&f.Hub.GRPCListen, defaultGRPCListen)
 	setDefault(&f.Hub.DataDir, defaultDataDir)
+	if f.Hub.MissedGrace == 0 {
+		f.Hub.MissedGrace = DefaultMissedGrace
+	}
 	setDefault(&f.Agent.DataDir, defaultDataDir)
 	setDefault(&f.Agent.Timezone, defaultTimezone)
 	if f.Agent.DiscoveryInterval == 0 {

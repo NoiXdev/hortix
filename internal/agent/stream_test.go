@@ -133,7 +133,7 @@ func (r *recHandler) OnMessage(m *agentpb.HubMessage) error {
 
 func TestRunStreamSessionAndReconnect(t *testing.T) {
 	sink := newHubSink()
-	reg := hubrpc.NewRegistry()
+	reg := hubrpc.NewRegistry(time.Now)
 	h := newHubWith(t, hubrpc.NewStreamHandler(hubrpc.StreamDeps{Registry: reg, Sink: sink, Now: time.Now, Revoked: func(context.Context, uuid.UUID) (bool, error) { return false, nil }}))
 	id, _ := h.enrolled(t, "alpha")
 

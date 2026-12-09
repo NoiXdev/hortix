@@ -95,8 +95,9 @@ type Filter struct {
 // selectRun lists the columns scanRun reads, in its order.
 const selectRun = `SELECT id, agent_id, job, "trigger", status, started_at, finished_at, archive_name, size_bytes, received_at`
 
-// List returns the runs matching f, newest first (started_at descending,
-// then id).
+// List returns the runs matching f, newest first: started_at descending;
+// at an equal start a reported run before the hub's missed run of that
+// slot, then by id.
 func (s *Service) List(ctx context.Context, f Filter) ([]Run, error) {
 	limit := f.Limit
 	if limit <= 0 {
@@ -113,11 +114,15 @@ func (s *Service) List(ctx context.Context, f Filter) ([]Run, error) {
 			beforeID = f.BeforeID.String()
 		}
 	}
-	// The cursor condition mirrors the order: started_at DESC, then id.
+	// The cursor condition mirrors the order: started_at DESC, then missed
+	// last, then id. The cursor run's own status places it in a tie; an
+	// unknown cursor run counts as not missed.
 	rows, err := s.DB.QueryContext(ctx, selectRun+` FROM runs
 		WHERE (?1 IS NULL OR agent_id = ?1) AND (?2 = '' OR job = ?2)
-		  AND (?3 IS NULL OR started_at < ?3 OR (?5 IS NOT NULL AND started_at = ?3 AND id > ?5))
-		ORDER BY started_at DESC, id LIMIT ?4`, agent, f.Job, before, limit, beforeID)
+		  AND (?3 IS NULL OR started_at < ?3 OR (?5 IS NOT NULL AND started_at = ?3 AND (
+			(status = 'missed') > COALESCE((SELECT status = 'missed' FROM runs WHERE id = ?5), 0)
+			OR ((status = 'missed') = COALESCE((SELECT status = 'missed' FROM runs WHERE id = ?5), 0) AND id > ?5))))
+		ORDER BY started_at DESC, status = 'missed', id LIMIT ?4`, agent, f.Job, before, limit, beforeID)
 	if err != nil {
 		return nil, fmt.Errorf("list runs: %w", err)
 	}
@@ -158,10 +163,10 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (Run, *agentpb.RunResul
 }
 
 // lastPerJobQuery picks the newest final run of every job, else its running
-// run.
+// run, in List's order.
 const lastPerJobQuery = selectRun + ` FROM (
 	SELECT *, ROW_NUMBER() OVER (
-		PARTITION BY agent_id, job ORDER BY status = 'running', started_at DESC, id
+		PARTITION BY agent_id, job ORDER BY status = 'running', started_at DESC, status = 'missed', id
 	) AS pick FROM runs
 ) WHERE pick = 1`
 

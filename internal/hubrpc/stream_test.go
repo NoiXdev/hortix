@@ -106,7 +106,7 @@ type streamEnv struct {
 func newStreamEnv(t *testing.T, sink Sink) *streamEnv {
 	t.Helper()
 	e := newEnv(t)
-	reg := NewRegistry()
+	reg := NewRegistry(time.Now)
 	fs, _ := sink.(*fakeSink)
 	handler := NewStreamHandler(StreamDeps{Registry: reg, Sink: sink, Now: time.Now, Revoked: e.enr.Revoked, Log: slog.New(slog.NewTextHandler(e.log, nil))})
 	e.sw.set(handler)
@@ -157,7 +157,7 @@ func expectCode(t *testing.T, what string, ch <-chan error, code codes.Code, msg
 }
 
 func TestPushOffline(t *testing.T) {
-	r := NewRegistry()
+	r := NewRegistry(time.Now)
 	id := uuid.New()
 	if err := r.Push(id, &agentpb.HubMessage{}); !errors.Is(err, ErrAgentOffline) {
 		t.Fatalf("Push = %v, want ErrAgentOffline", err)
@@ -242,7 +242,7 @@ func TestStreamDeregistersWhenItEnds(t *testing.T) {
 
 func TestHeartbeatUpdatesLastSeen(t *testing.T) {
 	e := newEnv(t)
-	reg := NewRegistry()
+	reg := NewRegistry(time.Now)
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	inv := &hub.Inventory{DB: e.st.DB(), Now: time.Now}
 	sink := &seenOnly{fakeSink: newFakeSink(), inv: inv}
@@ -398,7 +398,7 @@ func TestRevokeBetweenAuthAndRegisterIsCaught(t *testing.T) {
 func TestRevokedLookupErrorEndsStreamInternal(t *testing.T) {
 	e := newEnv(t)
 	sink := newFakeSink()
-	h := NewStreamHandler(StreamDeps{Registry: NewRegistry(), Sink: sink, Now: time.Now,
+	h := NewStreamHandler(StreamDeps{Registry: NewRegistry(time.Now), Sink: sink, Now: time.Now,
 		Revoked: func(context.Context, uuid.UUID) (bool, error) { return false, errors.New("disk on fire") },
 		Log:     slog.New(slog.NewTextHandler(e.log, nil))})
 	e.sw.set(h)
@@ -419,7 +419,7 @@ func TestRevokedLookupErrorEndsStreamInternal(t *testing.T) {
 }
 
 func TestNewStreamHandlerPanicsWithoutDeps(t *testing.T) {
-	full := StreamDeps{Registry: NewRegistry(), Sink: newFakeSink(), Revoked: func(context.Context, uuid.UUID) (bool, error) { return false, nil }}
+	full := StreamDeps{Registry: NewRegistry(time.Now), Sink: newFakeSink(), Revoked: func(context.Context, uuid.UUID) (bool, error) { return false, nil }}
 	tests := []struct {
 		name string
 		mut  func(*StreamDeps)
@@ -456,7 +456,7 @@ func (f *fakeServer) Send(*agentpb.HubMessage) error {
 }
 
 func TestPushAfterCutIsOffline(t *testing.T) {
-	r := NewRegistry()
+	r := NewRegistry(time.Now)
 	id := uuid.New()
 	srv := &fakeServer{}
 	r.register(context.Background(), id, srv)
@@ -477,7 +477,7 @@ func TestPushAfterCutIsOffline(t *testing.T) {
 }
 
 func TestSendAfterCloseIsOffline(t *testing.T) {
-	r := NewRegistry()
+	r := NewRegistry(time.Now)
 	id := uuid.New()
 	srv := &fakeServer{}
 	ls, _ := r.register(context.Background(), id, srv)
@@ -606,7 +606,7 @@ func TestCutEndsStreamBlockedInResultAck(t *testing.T) {
 }
 
 func TestQueuedPushesDoNotCancelHealthyStream(t *testing.T) {
-	r := NewRegistry()
+	r := NewRegistry(time.Now)
 	r.pushTimeout = 200 * time.Millisecond
 	id := uuid.New()
 	srv := &fakeServer{delay: 150 * time.Millisecond} // slow but completing
@@ -690,5 +690,38 @@ func TestResultAckTimeoutKeepsStream(t *testing.T) {
 	}
 	if strings.Contains(logged, "level=ERROR") {
 		t.Errorf("ack timeout logged as an error:\n%s", logged)
+	}
+}
+
+// TestOnlineSince: an agent is online since its newest live stream
+// registered, at the registry's clock.
+func TestOnlineSince(t *testing.T) {
+	t1 := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	now := t1
+	r := NewRegistry(func() time.Time { return now })
+	id := uuid.New()
+	if _, ok := r.OnlineSince(id); ok {
+		t.Fatal("OnlineSince of an agent without a stream: online")
+	}
+	first, _ := r.register(context.Background(), id, &fakeServer{})
+	if got, ok := r.OnlineSince(id); !ok || !got.Equal(t1) {
+		t.Fatalf("OnlineSince = %s, %v; want %s, true", got, ok, t1)
+	}
+	now = t1.Add(time.Minute)
+	if got, _ := r.OnlineSince(id); !got.Equal(t1) {
+		t.Errorf("OnlineSince moved with the clock to %s", got)
+	}
+	// A reconnect before the old stream ended: the newest stream counts.
+	second, _ := r.register(context.Background(), id, &fakeServer{})
+	if got, ok := r.OnlineSince(id); !ok || !got.Equal(t1.Add(time.Minute)) {
+		t.Errorf("OnlineSince with two streams = %s, %v; want %s", got, ok, t1.Add(time.Minute))
+	}
+	r.deregister(id, first)
+	if got, ok := r.OnlineSince(id); !ok || !got.Equal(t1.Add(time.Minute)) {
+		t.Errorf("OnlineSince after the old stream ended = %s, %v; want %s", got, ok, t1.Add(time.Minute))
+	}
+	r.deregister(id, second)
+	if _, ok := r.OnlineSince(id); ok {
+		t.Error("OnlineSince after the last stream ended: online")
 	}
 }

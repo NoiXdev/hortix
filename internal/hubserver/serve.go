@@ -30,6 +30,7 @@ const (
 
 // serve listens, serves until ctx ends and shuts down.
 func (h *hubProc) serve(ctx context.Context) error {
+	started := h.d.Now()
 	f := h.cfg.Load()
 	grpcLis, err := net.Listen("tcp", f.Hub.GRPCListen)
 	if err != nil {
@@ -67,6 +68,9 @@ func (h *hubProc) serve(ctx context.Context) error {
 	})
 	g.Go(func() error {
 		return (&notify.Dispatcher{Service: h.notify}).Run(gctx)
+	})
+	g.Go(func() error {
+		return h.monitor(started).Run(gctx)
 	})
 	h.log.InfoContext(ctx, "hub listening", "http", httpLis.Addr().String(), "grpc", grpcLis.Addr().String(), "version", h.d.Version)
 	if h.d.Ready != nil {

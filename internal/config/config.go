@@ -47,6 +47,9 @@ type Hub struct {
 	PublicURL      string `yaml:"public_url"`
 	DataDir        string `yaml:"data_dir"`
 	SecretKey      string `yaml:"secret_key"`
+	// MissedGrace is how long after its slot a scheduled run may start
+	// before the hub records it as missed.
+	MissedGrace time.Duration `yaml:"missed_grace"`
 }
 
 // Agent configures the agent process. EnrollToken is also settable as

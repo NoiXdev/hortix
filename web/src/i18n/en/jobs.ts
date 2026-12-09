@@ -14,6 +14,7 @@ export const enJobs = {
     partial: 'Partial',
     failed: 'Failed',
     skipped_busy: 'Skipped (busy)',
+    missed: 'Missed',
   },
   offline: 'offline',
   revoked: 'revoked',

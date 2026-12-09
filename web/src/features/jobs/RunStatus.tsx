@@ -9,6 +9,7 @@ const COLOR: Record<RunStatusValue, string> = {
   partial: 'text-warn',
   failed: 'text-fail',
   skipped_busy: 'text-warn',
+  missed: 'text-fail',
 };
 
 /** RunStatus is a run's status word in its status colour. */
