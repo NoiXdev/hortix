@@ -322,6 +322,7 @@ func TestRunResultReportsSuperseded(t *testing.T) {
 	steps := []struct {
 		name       string
 		start      *agentpb.RunStarted
+		missed     time.Time // when set, a missed run of blog is recorded at it first
 		msg        *agentpb.RunResult
 		superseded bool
 	}{
@@ -334,8 +335,20 @@ func TestRunResultReportsSuperseded(t *testing.T) {
 		{name: "a newer running run does not count",
 			start: started(uuid.NewString(), "blog", t0.Add(5*time.Hour)),
 			msg:   result(uuid.NewString(), "blog", agentpb.Status_STATUS_PARTIAL, t0.Add(4*time.Hour))},
+		{name: "a skipped_busy run is not superseded by older runs",
+			msg: result(uuid.NewString(), "blog", agentpb.Status_STATUS_SKIPPED_BUSY, t0.Add(7*time.Hour))},
+		{name: "a newer skipped_busy run does not count: it overlapped this run",
+			msg: result(uuid.NewString(), "blog", agentpb.Status_STATUS_FAILED, t0.Add(6*time.Hour))},
+		{name: "a missed run of the same slot does not count",
+			missed: t0.Add(8 * time.Hour),
+			msg:    result(uuid.NewString(), "blog", agentpb.Status_STATUS_FAILED, t0.Add(8*time.Hour))},
+		{name: "a newer missed run counts", superseded: true,
+			msg: result(uuid.NewString(), "blog", agentpb.Status_STATUS_OK, t0.Add(7*time.Hour+30*time.Minute))},
 	}
 	for _, st := range steps {
+		if !st.missed.IsZero() {
+			recordMissed(t, db, a, "blog", st.missed)
+		}
 		if st.start != nil {
 			mustStarted(t, svc, a, st.start)
 		}
@@ -395,4 +408,16 @@ func TestRunResultLookupFailures(t *testing.T) {
 			t.Errorf("no warning naming the run:\n%s", l)
 		}
 	})
+}
+
+// recordMissed stores a missed run of job at slot, as the hub's monitor
+// does. The id sorts before every other, so an id tie-break would rank it
+// newest at an equal start.
+func recordMissed(t *testing.T, db *sql.DB, agent uuid.UUID, job string, slot time.Time) {
+	t.Helper()
+	if _, err := db.Exec(`INSERT INTO runs (id, agent_id, job, "trigger", status, started_at, finished_at, received_at)
+		VALUES ('00000000-0000-0000-0000-000000000000', ?, ?, 'schedule', 'missed', ?, ?, ?)`,
+		agent.String(), job, slot.UnixMilli(), slot.UnixMilli(), slot.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -39,9 +39,10 @@ func (s *Service) RunStarted(ctx context.Context, agentID uuid.UUID, m *agentpb.
 // Ingested is what RunResult did with a result. New is true only when the
 // call stored the run's final status for the first time; then Run is the
 // stored run, Previous the job's newest final run that started before it
-// (nil for none), Superseded whether a final run of the job that started
-// after it is already stored (a result that arrived late), and Error the
-// error the agent reported. Otherwise every other field is zero.
+// (nil for none), Superseded whether a run of the job that comes after it
+// and tells its health is already stored (a result that arrived late; see
+// supersededQuery), and Error the error the agent reported. Otherwise
+// every other field is zero.
 type Ingested struct {
 	New        bool
 	Run        Run
@@ -97,6 +98,18 @@ func (s *Service) RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.R
 	return s.ingested(ctx, id, m.GetError()), nil
 }
 
+// supersededQuery reports whether a run of the job that tells its health
+// (ok, partial, failed or missed: not running, and not skipped_busy, which
+// only says that another run overlapped) comes after run ?3, which started
+// at ?4 and is missed when ?5 is true. At an equal start a real run comes
+// after a missed one, so the late result of a slot recorded as missed still
+// counts; between two of a kind the lower id comes after, as in List.
+const supersededQuery = `SELECT EXISTS (SELECT 1 FROM runs
+	WHERE agent_id = ?1 AND job = ?2 AND id <> ?3
+	  AND status IN ('ok', 'partial', 'failed', 'missed')
+	  AND (started_at > ?4 OR (started_at = ?4 AND (
+		(status <> 'missed' AND ?5) OR ((status = 'missed') = ?5 AND id < ?3)))))`
+
 // lookupTimeout bounds the reads after a result is stored. They are
 // detached from the stream's cancellation: the result is stored, and an
 // ended stream must not cost the run its alert.
@@ -129,11 +142,8 @@ func (s *Service) ingested(ctx context.Context, id, errText string) Ingested {
 	default:
 		ing.Previous = &prev
 	}
-	// The mirror image: a final run that comes after this one.
-	err = s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM runs
-		WHERE agent_id = ?1 AND job = ?2 AND status <> ?3 AND id <> ?4
-		  AND (started_at > ?5 OR (started_at = ?5 AND id < ?4)))`,
-		run.AgentID.String(), run.Job, StatusRunning, id, run.StartedAt.UnixMilli()).Scan(&ing.Superseded)
+	err = s.DB.QueryRowContext(ctx, supersededQuery,
+		run.AgentID.String(), run.Job, id, run.StartedAt.UnixMilli(), run.Status == StatusMissed).Scan(&ing.Superseded)
 	if err != nil {
 		s.lookupFailed(ctx, id, "look for a newer run", err)
 	}

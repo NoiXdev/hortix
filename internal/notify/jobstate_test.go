@@ -279,6 +279,7 @@ func TestLateResultsDoNotAlert(t *testing.T) {
 	type report struct {
 		started time.Duration // after t0
 		status  agentpb.Status
+		missed  bool // record a missed run at started instead, without alerting
 		want    Kind
 	}
 	tests := []struct {
@@ -294,6 +295,19 @@ func TestLateResultsDoNotAlert(t *testing.T) {
 			{started: time.Hour, status: agentpb.Status_STATUS_OK},
 			{started: 3 * time.Hour, status: agentpb.Status_STATUS_OK, want: KindRunRecovered},
 		}},
+		{"a newer skipped_busy run does not hide the failure it overlapped", []report{
+			{started: 2 * time.Hour, status: agentpb.Status_STATUS_SKIPPED_BUSY},
+			{started: time.Hour, status: agentpb.Status_STATUS_FAILED, want: KindRunFailed},
+		}},
+		{"a newer skipped_busy run does not hide the recovery it overlapped", []report{
+			{started: 0, status: agentpb.Status_STATUS_FAILED, want: KindRunFailed},
+			{started: 3 * time.Hour, status: agentpb.Status_STATUS_SKIPPED_BUSY},
+			{started: 2 * time.Hour, status: agentpb.Status_STATUS_OK, want: KindRunRecovered},
+		}},
+		{"a late result of a slot recorded as missed still alerts", []report{
+			{started: time.Hour, missed: true},
+			{started: time.Hour, status: agentpb.Status_STATUS_FAILED, want: KindRunFailed},
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -302,6 +316,15 @@ func TestLateResultsDoNotAlert(t *testing.T) {
 			for i, r := range tt.reports {
 				before := len(f.queued())
 				at := t0.Add(r.started)
+				if r.missed {
+					// The id sorts first: an id tie-break would rank it newest.
+					if _, err := f.db.Exec(`INSERT INTO runs (id, agent_id, job, "trigger", status, started_at, finished_at, received_at)
+						VALUES ('00000000-0000-0000-0000-000000000000', ?, 'app', 'schedule', 'missed', ?, ?, ?)`,
+						agent.String(), at.UnixMilli(), at.UnixMilli(), at.UnixMilli()); err != nil {
+						t.Fatal(err)
+					}
+					continue
+				}
 				ing, err := rs.RunResult(t.Context(), agent, &agentpb.RunResult{RunId: uuid.NewString(), Job: "app",
 					Trigger: agentpb.Trigger_TRIGGER_SCHEDULE, Status: r.status,
 					StartedAt: timestamppb.New(at), FinishedAt: timestamppb.New(at.Add(time.Minute))})
