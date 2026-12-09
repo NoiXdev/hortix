@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { App } from '../App.tsx';
 import { createAppRouter, type AppRouter } from '../router.tsx';
@@ -24,4 +24,14 @@ export function renderAppWith(path: string, adjust: (router: AppRouter) => void,
   adjust(router);
   const utils = render(<App router={router} queryClient={queryClient} lang={lang} />);
   return { ...utils, router, queryClient, history };
+}
+
+/** tryLeave starts a navigation away from the page (to /targets) and gives
+ *  it time to land. A blocked navigation never settles, so it is not
+ *  awaited; check `router.state.location` afterwards. */
+export async function tryLeave(router: AppRouter) {
+  await act(async () => {
+    void router.navigate({ to: '/targets' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
 }

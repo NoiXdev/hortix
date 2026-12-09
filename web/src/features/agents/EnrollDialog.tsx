@@ -9,6 +9,7 @@ import { fieldIssues } from '../../api/fieldErrors.ts';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
+import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
 import { statusQuery } from '../../lib/status.ts';
 import { Age } from '../../ui/age.tsx';
@@ -47,21 +48,32 @@ const FIELDS = ['max_uses', 'ttl'];
  * EnrollDialog creates an enrollment token (POST /agents/tokens) and shows
  * it once, with the compose snippet that starts the agent on the new host.
  * The token lives only in this dialog's state (useOneTimeRequest), never in
- * a cache, storage or the URL; closing the dialog unmounts it, and
- * reopening starts with the form again. Mount it conditionally.
+ * a cache, storage or the URL. From the request on, only "Done" closes the
+ * dialog (Escape, a forced close and route changes are refused), which
+ * unmounts it with the token; reopening starts with the form again. Mount
+ * it conditionally.
  */
 export function EnrollDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [name, setName] = useState('');
+  // The image tag of the snippet is the hub's own version: the agent must
+  // match it. No token is created before it is known.
+  const status = useQuery(statusQuery);
+  const version = status.data?.version;
   const enroll = useOneTimeRequest((body: TokenRequest) => unwrap(api.POST('/api/v1/agents/tokens', { body })));
+  // From the request until "Done", nothing but that button closes the
+  // dialog or leaves the page: the token would be gone.
+  useHoldPage(enroll.holding);
 
   return (
-    <Dialog open onClose={onClose} title={t('agents.enroll.title')} size="wide" dismissible={!enroll.busy}>
-      {enroll.data ? (
-        <EnrollResult token={enroll.data} name={name} onClose={onClose} />
+    <Dialog open onClose={onClose} title={t('agents.enroll.title')} size="wide" dismissible={!enroll.holding}>
+      {enroll.data && version !== undefined ? (
+        <EnrollResult token={enroll.data} name={name} version={version} onClose={onClose} />
       ) : (
         <EnrollForm
           busy={enroll.busy}
+          waiting={version === undefined}
+          statusError={version === undefined ? status.error : null}
           error={enroll.error}
           onCancel={onClose}
           onSubmit={(v) => {
@@ -74,7 +86,18 @@ export function EnrollDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function EnrollForm({ busy, error, onSubmit, onCancel }: { busy: boolean; error: unknown; onSubmit: (v: Values) => void; onCancel: () => void }) {
+interface EnrollFormProps {
+  busy: boolean;
+  /** The hub version is not known yet: no token can be created. */
+  waiting: boolean;
+  /** Why the hub version could not be read. */
+  statusError: unknown;
+  error: unknown;
+  onSubmit: (v: Values) => void;
+  onCancel: () => void;
+}
+
+function EnrollForm({ busy, waiting, statusError, error, onSubmit, onCancel }: EnrollFormProps) {
   const t = useT();
   const resolver = useMemo(() => zodResolver(schema(t)), [t]);
   const {
@@ -87,6 +110,7 @@ function EnrollForm({ busy, error, onSubmit, onCancel }: { busy: boolean; error:
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
       <p className="text-sm text-muted">{t('agents.enroll.intro')}</p>
+      <ErrorBanner error={statusError} />
       {issues.unplaced && <ErrorBanner error={error} />}
       <Field id="enroll-name" label={t('agents.enroll.name')} hint={t('agents.enroll.nameHint')} error={errors.name?.message}>
         <Input id="enroll-name" mono autoFocus autoComplete="off" {...register('name')} />
@@ -108,7 +132,7 @@ function EnrollForm({ busy, error, onSubmit, onCancel }: { busy: boolean; error:
         <Button onClick={onCancel} disabled={busy}>
           {t('common.cancel')}
         </Button>
-        <Button type="submit" variant="primary" busy={busy}>
+        <Button type="submit" variant="primary" busy={busy || (waiting && !statusError)} disabled={waiting}>
           {t('agents.enroll.create')}
         </Button>
       </div>
@@ -116,10 +140,8 @@ function EnrollForm({ busy, error, onSubmit, onCancel }: { busy: boolean; error:
   );
 }
 
-function EnrollResult({ token, name, onClose }: { token: Token; name: string; onClose: () => void }) {
+function EnrollResult({ token, name, version, onClose }: { token: Token; name: string; version: string; onClose: () => void }) {
   const t = useT();
-  // The image tag is the hub's own version; the agent must match it.
-  const version = useQuery(statusQuery).data?.version || 'latest';
   const snippet = composeSnippet({ version, hubUrl: token.hub_url, token: token.token, name });
 
   return (

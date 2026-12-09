@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { agent } from '../../test/fixtures.ts';
-import { renderApp } from '../../test/render.tsx';
+import { renderApp, tryLeave } from '../../test/render.tsx';
 import { secretPlaces } from '../../test/secrets.ts';
 
 const TOKEN = 'hxe1.AAAAAAAAAAAAAAAAAAAAAA.c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXh4eHg.cGluLXBpbi1waW4tcGluLXBpbi1waW4tcGluLXBpbi14';
@@ -55,11 +55,11 @@ describe('EnrollDialog', () => {
         '    command: agent',
         '    restart: unless-stopped',
         '    stop_grace_period: 2m',
-        '    hostname: db-2',
+        '    hostname: "db-2"',
         '    environment:',
-        '      HORTIX_HUB_URL: hub.lan:8443',
+        '      HORTIX_HUB_URL: "hub.lan:8443"',
         `      HORTIX_ENROLL_TOKEN: ${TOKEN}`,
-        '      HORTIX_AGENT_NAME: db-2',
+        '      HORTIX_AGENT_NAME: "db-2"',
         '    volumes:',
         '      - /var/run/docker.sock:/var/run/docker.sock',
         '      - hortix-agent:/var/lib/hortix',
@@ -90,15 +90,78 @@ describe('EnrollDialog', () => {
     expect(document.body.textContent).not.toContain(TOKEN);
   });
 
-  it('drops the token when the dialog is closed with Escape', async () => {
+  it('keeps a shown token against Escape, a forced close and a route change until Done', async () => {
     mockApi(routes());
-    const ctx = renderApp('/agents');
+    const { router } = renderApp('/agents');
     const dialog = await openDialog();
     await createToken(dialog);
+
     await userEvent.keyboard('{Escape}');
+    act(() => (dialog as HTMLDialogElement).close());
+    await tryLeave(router);
+
+    expect(router.state.location.pathname).toBe('/agents');
+    expect(dialog).toHaveAttribute('open');
+    expect(screen.getByRole('dialog', { name: 'Add a host' })).toBe(dialog);
+    expect(within(dialog).getByLabelText('Enrollment token')).toHaveTextContent(TOKEN);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a host' })).not.toBeInTheDocument());
-    expect(document.body.textContent).not.toContain(TOKEN);
-    expect(secretPlaces(TOKEN, ctx)).toEqual([]);
+    await act(() => router.navigate({ to: '/targets' }));
+    expect(router.state.location.pathname).toBe('/targets');
+  });
+
+  it('shows the token of a request the dialog was forced to close during', async () => {
+    let answer!: () => void;
+    mockApi(
+      routes('hub.lan:8443', {
+        'POST /api/v1/agents/tokens': () =>
+          new Promise<Response>((resolve) => {
+            answer = () => resolve(json({ token: TOKEN, expires_at: '2026-12-10T12:00:00Z', hub_url: 'hub.lan:8443' }, 201));
+          }),
+      }),
+    );
+    const { router } = renderApp('/agents');
+    const dialog = await openDialog();
+    await userEvent.type(within(dialog).getByLabelText('Host name'), 'db-2');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create token' }));
+    await waitFor(() => expect(answer).toBeTypeOf('function'));
+
+    act(() => (dialog as HTMLDialogElement).close());
+    await tryLeave(router);
+    expect(router.state.location.pathname).toBe('/agents');
+    expect(dialog).toHaveAttribute('open');
+
+    act(() => answer());
+    expect(await within(dialog).findByLabelText('Enrollment token')).toHaveTextContent(TOKEN);
+  });
+
+  it('creates no token before the hub version is known, and says why when it cannot be read', async () => {
+    mockApi(routes('hub.lan:8443', { 'GET /api/v1/status': () => problem(500, 'status broke') }));
+    renderApp('/agents');
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText('status broke')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Create token' })).toBeDisabled();
+  });
+
+  it('waits for the hub version before a token can be created', async () => {
+    let status!: () => void;
+    mockApi(
+      routes('hub.lan:8443', {
+        'GET /api/v1/status': () =>
+          new Promise<Response>((resolve) => {
+            status = () => resolve(json({ version: '2.0.0', agents_online: 0, agents_total: 0 }));
+          }),
+      }),
+    );
+    renderApp('/agents');
+    const dialog = await openDialog();
+    const create = within(dialog).getByRole('button', { name: 'Create token' });
+    expect(create).toBeDisabled();
+    act(() => status());
+    await waitFor(() => expect(create).toBeEnabled());
+    await createToken(dialog);
+    expect(within(dialog).getByLabelText('Docker Compose for the new host')).toHaveTextContent('image: noixdev/hortix:2.0.0');
   });
 
   it('asks for hub.grpc_public_addr and uses a placeholder when the hub has no public address', async () => {
@@ -107,7 +170,7 @@ describe('EnrollDialog', () => {
     const dialog = await openDialog();
     await createToken(dialog);
     expect(within(dialog).getByText(/hub\.grpc_public_addr/)).toBeInTheDocument();
-    expect(within(dialog).getByLabelText('Docker Compose for the new host')).toHaveTextContent('HORTIX_HUB_URL: hub.example.com:8443');
+    expect(within(dialog).getByLabelText('Docker Compose for the new host')).toHaveTextContent('HORTIX_HUB_URL: "hub.example.com:8443"');
   });
 
   it('copies the token to the clipboard', async () => {

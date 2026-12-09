@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
-import { renderApp } from '../../test/render.tsx';
+import { renderApp, tryLeave } from '../../test/render.tsx';
 import { secretPlaces } from '../../test/secrets.ts';
 
 const RECIPIENT = 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p';
@@ -12,7 +12,7 @@ const KEY = 'AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ
 const ALREADY_SHOWN = 'hub private key was already shown';
 const NOT_KEPT = 'hub private key is not kept';
 
-function routes(reveal: () => Response) {
+function routes(reveal: () => Response | Promise<Response>) {
   return {
     ...signedIn('admin'),
     'GET /api/v1/encryption/recipients': () => json({ recipients: [RECIPIENT] }),
@@ -46,7 +46,7 @@ describe('EncryptionPage', () => {
     expect(await within(dialog).findByLabelText('Hub private key')).toHaveTextContent(KEY);
     expect(secretPlaces(KEY, ctx)).toEqual([]);
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'I have stored the key' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Hub private key' })).not.toBeInTheDocument());
     expect(document.body.textContent).not.toContain(KEY);
     expect(secretPlaces(KEY, ctx)).toEqual([]);
@@ -58,6 +58,38 @@ describe('EncryptionPage', () => {
     await userEvent.click(within(again).getByRole('button', { name: 'Show the key' }));
     expect(await within(again).findByText('The hub private key was already shown and cannot be shown again.')).toBeInTheDocument();
     expect(requestsTo(fetchMock, 'POST /api/v1/encryption/reveal')).toHaveLength(2);
+  });
+
+  it('keeps a shown key against Escape, a forced close and a route change', async () => {
+    mockApi(routes(() => json({ identity: KEY })));
+    const { router } = renderApp('/encryption');
+    const dialog = await reveal();
+    await within(dialog).findByLabelText('Hub private key');
+
+    await userEvent.keyboard('{Escape}');
+    act(() => (dialog as HTMLDialogElement).close());
+    await tryLeave(router);
+
+    expect(router.state.location.pathname).toBe('/encryption');
+    expect(dialog).toHaveAttribute('open');
+    expect(within(dialog).getByLabelText('Hub private key')).toHaveTextContent(KEY);
+  });
+
+  it('shows the key of a reveal the dialog was forced to close during', async () => {
+    let answer!: () => void;
+    mockApi(routes(() => new Promise<Response>((resolve) => (answer = () => resolve(json({ identity: KEY }))))));
+    const { router } = renderApp('/encryption');
+    const dialog = await reveal();
+    await waitFor(() => expect(answer).toBeTypeOf('function'));
+
+    await userEvent.keyboard('{Escape}');
+    act(() => (dialog as HTMLDialogElement).close());
+    await tryLeave(router);
+    expect(router.state.location.pathname).toBe('/encryption');
+    expect(dialog).toHaveAttribute('open');
+
+    act(() => answer());
+    expect(await within(dialog).findByLabelText('Hub private key')).toHaveTextContent(KEY);
   });
 
   it('says so when the hub does not keep its private key', async () => {

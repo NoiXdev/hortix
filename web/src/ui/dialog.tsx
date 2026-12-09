@@ -7,11 +7,12 @@ export interface DialogProps {
   title: string;
   children: ReactNode;
   size?: 'default' | 'wide';
-  /** false asks the browser not to close the dialog on Escape, e.g. while a
-   *  request it started runs. A request, not a guarantee: some browsers
-   *  still close on a repeated Escape, so nothing that must survive (a
-   *  one-time secret) may depend on it; keep such values copyable until the
-   *  owner closes the dialog. */
+  /** false keeps the dialog open until its owner closes it (a button that
+   *  calls onClose and unmounts it), e.g. while a request it started runs or
+   *  while it shows a one-time secret. Escape is cancelled; a close the
+   *  browser forces anyway (Chrome's close watcher lets a repeated Escape
+   *  through) is undone by opening the dialog again, and onClose is not
+   *  called. Route changes are the owner's to block (lib/holdPage.ts). */
   dismissible?: boolean;
 }
 
@@ -43,7 +44,12 @@ export function Dialog({ open, onClose, title, children, size = 'default', dismi
       aria-labelledby={titleId}
       // Only this dialog's own events: React bubbles them from nested dialogs.
       onClose={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target !== e.currentTarget) return;
+        if (open && !dismissible) {
+          e.currentTarget.showModal();
+          return;
+        }
+        onClose();
       }}
       onCancel={(e) => {
         if (e.target === e.currentTarget && !dismissible) e.preventDefault();

@@ -3,6 +3,7 @@ import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
 import type { MessageKey } from '../../i18n/types.ts';
 import { useT } from '../../i18n/useT.ts';
+import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
 import { Button } from '../../ui/button.tsx';
 import { CopyBlock } from '../../ui/copy.tsx';
@@ -19,8 +20,10 @@ const GONE: Record<string, MessageKey> = {
 /**
  * RevealDialog warns, then on confirmation shows the hub's private key
  * once (POST /encryption/reveal), with copy. The key lives only in this
- * dialog's state (useOneTimeRequest), never in a cache, storage or the URL;
- * closing the dialog unmounts it, and reopening asks again. The hub answers
+ * dialog's state (useOneTimeRequest), never in a cache, storage or the URL.
+ * From the request on, only its own button closes the dialog (Escape, a
+ * forced close and route changes are refused); closing unmounts it with the
+ * key, and reopening asks again. The hub answers
  * a second reveal with a 410, shown as "already shown". Mount it
  * conditionally.
  */
@@ -29,9 +32,13 @@ export function RevealDialog({ onClose }: { onClose: () => void }) {
   const reveal = useOneTimeRequest(() => unwrap(api.POST('/api/v1/encryption/reveal')));
   const gone = isApiError(reveal.error, 410) ? GONE[reveal.error.detail ?? ''] : undefined;
   const key = reveal.data?.identity;
+  // From the request until "I have stored the key", nothing else closes the
+  // dialog or leaves the page: the hub marks the key shown before it
+  // answers, so a dropped answer would lose it for good.
+  useHoldPage(reveal.holding);
 
   return (
-    <Dialog open onClose={onClose} title={t('encryption.reveal.title')} size="wide" dismissible={!reveal.busy}>
+    <Dialog open onClose={onClose} title={t('encryption.reveal.title')} size="wide" dismissible={!reveal.holding}>
       {key ? (
         <div className="flex flex-col gap-4">
           <Warning>{t('encryption.reveal.store')}</Warning>

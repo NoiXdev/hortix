@@ -37,6 +37,25 @@ describe('AuditPage', () => {
     expect(urls).toEqual([null, 'c1']);
   });
 
+  it('shows an entry that two pages both carry once', async () => {
+    mockApi({
+      ...signedIn('admin'),
+      'GET /api/v1/audit': (req) =>
+        new URL(req.url).searchParams.get('cursor') === 'c1'
+          ? json({ entries: [entry(2, 'config.reload'), entry(1, 'user.create')], next_cursor: '' })
+          : json({ entries: [entry(3, 'token.create'), entry(2, 'config.reload')], next_cursor: 'c1' }),
+    });
+    renderApp('/audit');
+    const table = await screen.findByRole('table', { name: 'Audit' });
+    await within(table).findByText('token.create');
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await within(table).findByText('user.create');
+    const objects = within(table)
+      .getAllByText(/^obj-\d$/)
+      .map((el) => el.textContent);
+    expect(objects).toEqual(['obj-3', 'obj-2', 'obj-1']);
+  });
+
   it('says when the log is empty', async () => {
     mockApi({ ...signedIn('admin'), 'GET /api/v1/audit': () => json({ entries: [], next_cursor: '' }) });
     renderApp('/audit');

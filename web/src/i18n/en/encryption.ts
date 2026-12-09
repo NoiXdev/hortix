@@ -14,6 +14,6 @@ export const enEncryption = {
     store: 'Store this key offline now. It is not shown again.',
     alreadyShown: 'The hub private key was already shown and cannot be shown again.',
     notKept: 'The hub does not keep its private key, so it cannot be shown.',
-    done: 'Done',
+    done: 'I have stored the key',
   },
 };

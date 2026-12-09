@@ -27,9 +27,19 @@ export function validTtl(text: string): boolean {
   return ms !== null && ms >= MIN_TTL_MS && ms <= MAX_TTL_MS;
 }
 
+// yamlString writes `value` as a YAML double-quoted scalar, so a value such
+// as 123, true, 01 or [2001:db8::1]:8443 stays a string. A JSON string is a
+// YAML double-quoted scalar with the same escapes; JSON leaves DEL, the C1
+// controls, U+2028/U+2029 and the BOM raw, which YAML does not allow (or
+// reads as line breaks), so they are escaped as \uXXXX too.
+export function yamlString(value: string): string {
+  return JSON.stringify(value).replace(/[\u007f-\u009f\u2028\u2029\ufeff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
 /** composeSnippet is the Docker Compose file that starts the agent on a new
  *  host with the token. An empty `hubUrl` (the hub has no public address)
- *  becomes the placeholder. */
+ *  becomes the placeholder. The host name and the hub address are quoted;
+ *  the token (base64url and dots) and the version are plain. */
 export function composeSnippet({ version, hubUrl, token, name }: { version: string; hubUrl: string; token: string; name: string }): string {
   return [
     'services:',
@@ -38,11 +48,11 @@ export function composeSnippet({ version, hubUrl, token, name }: { version: stri
     '    command: agent',
     '    restart: unless-stopped',
     '    stop_grace_period: 2m',
-    `    hostname: ${name}`,
+    `    hostname: ${yamlString(name)}`,
     '    environment:',
-    `      HORTIX_HUB_URL: ${hubUrl || HUB_URL_PLACEHOLDER}`,
+    `      HORTIX_HUB_URL: ${yamlString(hubUrl || HUB_URL_PLACEHOLDER)}`,
     `      HORTIX_ENROLL_TOKEN: ${token}`,
-    `      HORTIX_AGENT_NAME: ${name}`,
+    `      HORTIX_AGENT_NAME: ${yamlString(name)}`,
     '    volumes:',
     '      - /var/run/docker.sock:/var/run/docker.sock',
     '      - hortix-agent:/var/lib/hortix',

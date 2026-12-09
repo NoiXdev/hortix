@@ -16,6 +16,6 @@ export const deEncryption: Catalogue['encryption'] = {
     store: 'Bewahren Sie diesen Schlüssel jetzt offline auf. Er wird nicht noch einmal angezeigt.',
     alreadyShown: 'Der private Hub-Schlüssel wurde bereits angezeigt und kann nicht noch einmal angezeigt werden.',
     notKept: 'Der Hub bewahrt seinen privaten Schlüssel nicht auf, daher kann er nicht angezeigt werden.',
-    done: 'Fertig',
+    done: 'Ich habe den Schlüssel gespeichert',
   },
 };
