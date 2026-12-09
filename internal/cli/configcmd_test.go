@@ -57,7 +57,7 @@ policies:
 	}{
 		{"valid file", []string{"config", "validate", good}, 0, "ok\n", nil},
 		{"invalid file lists every error", []string{"config", "validate", bad}, 1, "",
-			[]string{"targets[0].id", "targets[0].type: type rsync is not supported yet", "policies[0].schedule"}},
+			[]string{"targets[0].id", `targets[0].type: unknown type "rsync" (use sftp)`, "policies[0].schedule"}},
 		{"unresolved variable", []string{"config", "validate", unresolved}, 1, "", []string{"MISSING_VAR"}},
 		{"missing file", []string{"config", "validate", filepath.Join(dir, "nope.yml")}, 1, "", []string{"nope.yml"}},
 		{"no file argument", []string{"config", "validate"}, 2, "", []string{"usage: hortix config validate <file>"}},

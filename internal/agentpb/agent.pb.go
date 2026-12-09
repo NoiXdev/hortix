@@ -1472,12 +1472,15 @@ func (x *EffectivePolicy) GetCredentials() []*CredentialSpec {
 	return nil
 }
 
+// TargetSpec is one storage target; the block that matches type ("s3" or
+// "sftp") is set and the other one is absent.
 type TargetSpec struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Type          string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`
 	S3            *S3Spec                `protobuf:"bytes,4,opt,name=s3,proto3" json:"s3,omitempty"`
+	Sftp          *SFTPSpec              `protobuf:"bytes,5,opt,name=sftp,proto3" json:"sftp,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1536,6 +1539,13 @@ func (x *TargetSpec) GetType() string {
 func (x *TargetSpec) GetS3() *S3Spec {
 	if x != nil {
 		return x.S3
+	}
+	return nil
+}
+
+func (x *TargetSpec) GetSftp() *SFTPSpec {
+	if x != nil {
+		return x.Sftp
 	}
 	return nil
 }
@@ -1640,6 +1650,92 @@ func (x *S3Spec) GetInsecure() bool {
 	return false
 }
 
+// SFTPSpec configures an SFTP target. host_key is the SHA256 fingerprint of
+// one of the server's host keys ("SHA256:<43 base64 chars>"); port 0 means 22.
+type SFTPSpec struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Host          string                 `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
+	Port          int32                  `protobuf:"varint,2,opt,name=port,proto3" json:"port,omitempty"`
+	User          string                 `protobuf:"bytes,3,opt,name=user,proto3" json:"user,omitempty"`
+	Path          string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
+	PrivateKey    string                 `protobuf:"bytes,5,opt,name=private_key,json=privateKey,proto3" json:"private_key,omitempty"`
+	HostKey       string                 `protobuf:"bytes,6,opt,name=host_key,json=hostKey,proto3" json:"host_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SFTPSpec) Reset() {
+	*x = SFTPSpec{}
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SFTPSpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SFTPSpec) ProtoMessage() {}
+
+func (x *SFTPSpec) ProtoReflect() protoreflect.Message {
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SFTPSpec.ProtoReflect.Descriptor instead.
+func (*SFTPSpec) Descriptor() ([]byte, []int) {
+	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *SFTPSpec) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *SFTPSpec) GetPort() int32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *SFTPSpec) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *SFTPSpec) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *SFTPSpec) GetPrivateKey() string {
+	if x != nil {
+		return x.PrivateKey
+	}
+	return ""
+}
+
+func (x *SFTPSpec) GetHostKey() string {
+	if x != nil {
+		return x.HostKey
+	}
+	return ""
+}
+
 type PolicySpec struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1656,7 +1752,7 @@ type PolicySpec struct {
 
 func (x *PolicySpec) Reset() {
 	*x = PolicySpec{}
-	mi := &file_hortix_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1668,7 +1764,7 @@ func (x *PolicySpec) String() string {
 func (*PolicySpec) ProtoMessage() {}
 
 func (x *PolicySpec) ProtoReflect() protoreflect.Message {
-	mi := &file_hortix_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1681,7 +1777,7 @@ func (x *PolicySpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicySpec.ProtoReflect.Descriptor instead.
 func (*PolicySpec) Descriptor() ([]byte, []int) {
-	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{21}
+	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *PolicySpec) GetId() string {
@@ -1751,7 +1847,7 @@ type CredentialSpec struct {
 
 func (x *CredentialSpec) Reset() {
 	*x = CredentialSpec{}
-	mi := &file_hortix_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1763,7 +1859,7 @@ func (x *CredentialSpec) String() string {
 func (*CredentialSpec) ProtoMessage() {}
 
 func (x *CredentialSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_hortix_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1776,7 +1872,7 @@ func (x *CredentialSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CredentialSpec.ProtoReflect.Descriptor instead.
 func (*CredentialSpec) Descriptor() ([]byte, []int) {
-	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{22}
+	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *CredentialSpec) GetId() string {
@@ -1916,13 +2012,14 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\vcredentials\x18\b \x03(\v2\x1f.hortix.agent.v1.CredentialSpecR\vcredentials\x1a>\n" +
 	"\x10AssignmentsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"m\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x9c\x01\n" +
 	"\n" +
 	"TargetSpec\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
 	"\x04type\x18\x03 \x01(\tR\x04type\x12'\n" +
-	"\x02s3\x18\x04 \x01(\v2\x17.hortix.agent.v1.S3SpecR\x02s3\"\xe5\x01\n" +
+	"\x02s3\x18\x04 \x01(\v2\x17.hortix.agent.v1.S3SpecR\x02s3\x12-\n" +
+	"\x04sftp\x18\x05 \x01(\v2\x19.hortix.agent.v1.SFTPSpecR\x04sftp\"\xe5\x01\n" +
 	"\x06S3Spec\x12\x1a\n" +
 	"\bendpoint\x18\x01 \x01(\tR\bendpoint\x12\x16\n" +
 	"\x06region\x18\x02 \x01(\tR\x06region\x12\x16\n" +
@@ -1934,7 +2031,15 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"secret_key\x18\x06 \x01(\tR\tsecretKey\x12\x1d\n" +
 	"\n" +
 	"path_style\x18\a \x01(\bR\tpathStyle\x12\x1a\n" +
-	"\binsecure\x18\b \x01(\bR\binsecure\"\xeb\x01\n" +
+	"\binsecure\x18\b \x01(\bR\binsecure\"\x96\x01\n" +
+	"\bSFTPSpec\x12\x12\n" +
+	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\x02 \x01(\x05R\x04port\x12\x12\n" +
+	"\x04user\x18\x03 \x01(\tR\x04user\x12\x12\n" +
+	"\x04path\x18\x04 \x01(\tR\x04path\x12\x1f\n" +
+	"\vprivate_key\x18\x05 \x01(\tR\n" +
+	"privateKey\x12\x19\n" +
+	"\bhost_key\x18\x06 \x01(\tR\ahostKey\"\xeb\x01\n" +
 	"\n" +
 	"PolicySpec\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -1980,7 +2085,7 @@ func file_hortix_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_hortix_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_hortix_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_hortix_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_hortix_agent_v1_agent_proto_goTypes = []any{
 	(Trigger)(0),                  // 0: hortix.agent.v1.Trigger
 	(Status)(0),                   // 1: hortix.agent.v1.Status
@@ -2005,10 +2110,11 @@ var file_hortix_agent_v1_agent_proto_goTypes = []any{
 	(*EffectivePolicy)(nil),       // 20: hortix.agent.v1.EffectivePolicy
 	(*TargetSpec)(nil),            // 21: hortix.agent.v1.TargetSpec
 	(*S3Spec)(nil),                // 22: hortix.agent.v1.S3Spec
-	(*PolicySpec)(nil),            // 23: hortix.agent.v1.PolicySpec
-	(*CredentialSpec)(nil),        // 24: hortix.agent.v1.CredentialSpec
-	nil,                           // 25: hortix.agent.v1.EffectivePolicy.AssignmentsEntry
-	(*timestamppb.Timestamp)(nil), // 26: google.protobuf.Timestamp
+	(*SFTPSpec)(nil),              // 23: hortix.agent.v1.SFTPSpec
+	(*PolicySpec)(nil),            // 24: hortix.agent.v1.PolicySpec
+	(*CredentialSpec)(nil),        // 25: hortix.agent.v1.CredentialSpec
+	nil,                           // 26: hortix.agent.v1.EffectivePolicy.AssignmentsEntry
+	(*timestamppb.Timestamp)(nil), // 27: google.protobuf.Timestamp
 }
 var file_hortix_agent_v1_agent_proto_depIdxs = []int32{
 	7,  // 0: hortix.agent.v1.AgentMessage.heartbeat:type_name -> hortix.agent.v1.Heartbeat
@@ -2019,36 +2125,37 @@ var file_hortix_agent_v1_agent_proto_depIdxs = []int32{
 	17, // 5: hortix.agent.v1.HubMessage.policy:type_name -> hortix.agent.v1.Policy
 	18, // 6: hortix.agent.v1.HubMessage.run_job:type_name -> hortix.agent.v1.RunJob
 	19, // 7: hortix.agent.v1.HubMessage.result_ack:type_name -> hortix.agent.v1.ResultAck
-	26, // 8: hortix.agent.v1.Heartbeat.sent_at:type_name -> google.protobuf.Timestamp
+	27, // 8: hortix.agent.v1.Heartbeat.sent_at:type_name -> google.protobuf.Timestamp
 	9,  // 9: hortix.agent.v1.Inventory.jobs:type_name -> hortix.agent.v1.InventoryJob
 	11, // 10: hortix.agent.v1.Inventory.orphans:type_name -> hortix.agent.v1.Problem
 	10, // 11: hortix.agent.v1.InventoryJob.members:type_name -> hortix.agent.v1.InventoryMember
 	11, // 12: hortix.agent.v1.InventoryJob.problems:type_name -> hortix.agent.v1.Problem
 	0,  // 13: hortix.agent.v1.RunStarted.trigger:type_name -> hortix.agent.v1.Trigger
-	26, // 14: hortix.agent.v1.RunStarted.started_at:type_name -> google.protobuf.Timestamp
+	27, // 14: hortix.agent.v1.RunStarted.started_at:type_name -> google.protobuf.Timestamp
 	0,  // 15: hortix.agent.v1.RunResult.trigger:type_name -> hortix.agent.v1.Trigger
 	1,  // 16: hortix.agent.v1.RunResult.status:type_name -> hortix.agent.v1.Status
-	26, // 17: hortix.agent.v1.RunResult.started_at:type_name -> google.protobuf.Timestamp
-	26, // 18: hortix.agent.v1.RunResult.finished_at:type_name -> google.protobuf.Timestamp
+	27, // 17: hortix.agent.v1.RunResult.started_at:type_name -> google.protobuf.Timestamp
+	27, // 18: hortix.agent.v1.RunResult.finished_at:type_name -> google.protobuf.Timestamp
 	13, // 19: hortix.agent.v1.RunResult.steps:type_name -> hortix.agent.v1.Step
 	14, // 20: hortix.agent.v1.RunResult.targets:type_name -> hortix.agent.v1.TargetOutcome
 	11, // 21: hortix.agent.v1.RunResult.problems:type_name -> hortix.agent.v1.Problem
 	21, // 22: hortix.agent.v1.EffectivePolicy.targets:type_name -> hortix.agent.v1.TargetSpec
-	23, // 23: hortix.agent.v1.EffectivePolicy.policies:type_name -> hortix.agent.v1.PolicySpec
-	25, // 24: hortix.agent.v1.EffectivePolicy.assignments:type_name -> hortix.agent.v1.EffectivePolicy.AssignmentsEntry
-	24, // 25: hortix.agent.v1.EffectivePolicy.credentials:type_name -> hortix.agent.v1.CredentialSpec
+	24, // 23: hortix.agent.v1.EffectivePolicy.policies:type_name -> hortix.agent.v1.PolicySpec
+	26, // 24: hortix.agent.v1.EffectivePolicy.assignments:type_name -> hortix.agent.v1.EffectivePolicy.AssignmentsEntry
+	25, // 25: hortix.agent.v1.EffectivePolicy.credentials:type_name -> hortix.agent.v1.CredentialSpec
 	22, // 26: hortix.agent.v1.TargetSpec.s3:type_name -> hortix.agent.v1.S3Spec
-	2,  // 27: hortix.agent.v1.AgentService.Enroll:input_type -> hortix.agent.v1.EnrollRequest
-	4,  // 28: hortix.agent.v1.AgentService.Renew:input_type -> hortix.agent.v1.RenewRequest
-	5,  // 29: hortix.agent.v1.AgentService.AgentStream:input_type -> hortix.agent.v1.AgentMessage
-	3,  // 30: hortix.agent.v1.AgentService.Enroll:output_type -> hortix.agent.v1.EnrollResponse
-	3,  // 31: hortix.agent.v1.AgentService.Renew:output_type -> hortix.agent.v1.EnrollResponse
-	6,  // 32: hortix.agent.v1.AgentService.AgentStream:output_type -> hortix.agent.v1.HubMessage
-	30, // [30:33] is the sub-list for method output_type
-	27, // [27:30] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	23, // 27: hortix.agent.v1.TargetSpec.sftp:type_name -> hortix.agent.v1.SFTPSpec
+	2,  // 28: hortix.agent.v1.AgentService.Enroll:input_type -> hortix.agent.v1.EnrollRequest
+	4,  // 29: hortix.agent.v1.AgentService.Renew:input_type -> hortix.agent.v1.RenewRequest
+	5,  // 30: hortix.agent.v1.AgentService.AgentStream:input_type -> hortix.agent.v1.AgentMessage
+	3,  // 31: hortix.agent.v1.AgentService.Enroll:output_type -> hortix.agent.v1.EnrollResponse
+	3,  // 32: hortix.agent.v1.AgentService.Renew:output_type -> hortix.agent.v1.EnrollResponse
+	6,  // 33: hortix.agent.v1.AgentService.AgentStream:output_type -> hortix.agent.v1.HubMessage
+	31, // [31:34] is the sub-list for method output_type
+	28, // [28:31] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_hortix_agent_v1_agent_proto_init() }
@@ -2074,7 +2181,7 @@ func file_hortix_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hortix_agent_v1_agent_proto_rawDesc), len(file_hortix_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   24,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

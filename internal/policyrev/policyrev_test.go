@@ -40,6 +40,9 @@ func TestRevision(t *testing.T) {
 		{name: "schedule", mutate: func(p *agentpb.EffectivePolicy) { p.Policies[0].Schedule = "@hourly" }},
 		{name: "assignment", mutate: func(p *agentpb.EffectivePolicy) { p.Assignments["shop"] = "nightly" }},
 		{name: "target secret", mutate: func(p *agentpb.EffectivePolicy) { p.Targets[0].S3.SecretKey = "x" }},
+		{name: "sftp target", mutate: func(p *agentpb.EffectivePolicy) {
+			p.Targets[0] = &agentpb.TargetSpec{Id: "s3", Type: "sftp", Sftp: &agentpb.SFTPSpec{Host: "h", PrivateKey: "k"}}
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

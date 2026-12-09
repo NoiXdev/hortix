@@ -7,37 +7,56 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/noixdev/hortix/internal/catalog"
+	"github.com/noixdev/hortix/internal/config"
 	"github.com/noixdev/hortix/internal/runs"
 )
 
-// targetView is a storage target; its secrets are never returned.
+// targetView is a storage target; its secrets are never returned. Only the
+// settings block that matches type is set; the other one is null.
 type targetView struct {
-	ID            string   `json:"id"`
-	Name          string   `json:"name"`
-	Type          string   `json:"type"`
-	S3            s3View   `json:"s3"`
-	Managed       bool     `json:"managed" doc:"The config file owns the target; it is read-only here"`
-	ConfigRemoved bool     `json:"config_removed" doc:"The config file no longer lists the target, but a policy still uses it"`
-	UsedBy        []string `json:"used_by" doc:"Names of the policies that use the target"`
-	LatestSize    int64    `json:"latest_size_bytes" doc:"The size of the latest backups on the target: per present job of a non-revoked agent, the size of its newest run that uploaded to the target, summed. Only the newest 50 ok or partial runs of each job are considered"`
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	Type          string    `json:"type" doc:"s3 or sftp"`
+	S3            *s3View   `json:"s3" doc:"The S3 settings; null unless type is s3"`
+	SFTP          *sftpView `json:"sftp" doc:"The SFTP settings; null unless type is sftp"`
+	Managed       bool      `json:"managed" doc:"The config file owns the target; it is read-only here"`
+	ConfigRemoved bool      `json:"config_removed" doc:"The config file no longer lists the target, but a policy still uses it"`
+	UsedBy        []string  `json:"used_by" doc:"Names of the policies that use the target"`
+	LatestSize    int64     `json:"latest_size_bytes" doc:"The size of the latest backups on the target: per present job of a non-revoked agent, the size of its newest run that uploaded to the target, summed. Only the newest 50 ok or partial runs of each job are considered"`
 }
 
+// s3View is the S3 settings of a target; the target view's field is null for
+// another type.
 type s3View struct {
-	Endpoint     string `json:"endpoint"`
-	Region       string `json:"region"`
-	Bucket       string `json:"bucket"`
-	Prefix       string `json:"prefix"`
-	PathStyle    bool   `json:"path_style"`
-	Insecure     bool   `json:"insecure"`
-	AccessKeySet bool   `json:"access_key_set"`
-	SecretKeySet bool   `json:"secret_key_set"`
+	_            struct{} `nullable:"true"`
+	Endpoint     string   `json:"endpoint"`
+	Region       string   `json:"region"`
+	Bucket       string   `json:"bucket"`
+	Prefix       string   `json:"prefix"`
+	PathStyle    bool     `json:"path_style"`
+	Insecure     bool     `json:"insecure"`
+	AccessKeySet bool     `json:"access_key_set"`
+	SecretKeySet bool     `json:"secret_key_set"`
 }
 
-// targetBody is the body of a target create or update. The secrets are
-// write-only: on update an omitted or empty one keeps the stored value.
+// sftpView is the SFTP settings of a target; the target view's field is null
+// for another type.
+type sftpView struct {
+	_             struct{} `nullable:"true"`
+	Host          string   `json:"host"`
+	Port          int      `json:"port" doc:"0 means 22"`
+	User          string   `json:"user"`
+	Path          string   `json:"path"`
+	HostKey       string   `json:"host_key" doc:"The SHA256 fingerprint of one of the server's host keys"`
+	PrivateKeySet bool     `json:"private_key_set"`
+}
+
+// targetBody is the body of a target create or update. Only the settings
+// block that matches type is used. The secrets are write-only: on update an
+// omitted or empty one keeps the stored value.
 type targetBody struct {
 	Name string `json:"name"`
-	Type string `json:"type,omitempty" doc:"Only s3 is supported"`
+	Type string `json:"type,omitempty" doc:"s3 or sftp; it cannot change on update"`
 	S3   struct {
 		Endpoint  string `json:"endpoint,omitempty"`
 		Region    string `json:"region,omitempty"`
@@ -48,13 +67,27 @@ type targetBody struct {
 		AccessKey string `json:"access_key,omitempty" doc:"Write-only"`
 		SecretKey string `json:"secret_key,omitempty" doc:"Write-only"`
 	} `json:"s3,omitempty"`
+	SFTP struct {
+		Host       string `json:"host,omitempty"`
+		Port       int    `json:"port,omitempty" doc:"0 or omitted means 22"`
+		User       string `json:"user,omitempty"`
+		Path       string `json:"path,omitempty" doc:"The directory archives are stored under"`
+		HostKey    string `json:"host_key,omitempty" doc:"The SHA256 fingerprint of one of the server's host keys, as ssh-keygen -lf prints it (SHA256:...)"`
+		PrivateKey string `json:"private_key,omitempty" doc:"Write-only; an unencrypted OpenSSH or PEM private key"`
+	} `json:"sftp,omitempty"`
 }
 
 func (b targetBody) target(id string) catalog.Target {
-	return catalog.Target{ID: id, Name: b.Name, Type: b.Type, S3: catalog.S3Settings{
-		Endpoint: b.S3.Endpoint, Region: b.S3.Region, Bucket: b.S3.Bucket, Prefix: b.S3.Prefix,
-		PathStyle: b.S3.PathStyle, Insecure: b.S3.Insecure, AccessKey: b.S3.AccessKey, SecretKey: b.S3.SecretKey,
-	}}
+	return catalog.Target{ID: id, Name: b.Name, Type: b.Type,
+		S3: catalog.S3Settings{
+			Endpoint: b.S3.Endpoint, Region: b.S3.Region, Bucket: b.S3.Bucket, Prefix: b.S3.Prefix,
+			PathStyle: b.S3.PathStyle, Insecure: b.S3.Insecure, AccessKey: b.S3.AccessKey, SecretKey: b.S3.SecretKey,
+		},
+		SFTP: catalog.SFTPSettings{
+			Host: b.SFTP.Host, Port: b.SFTP.Port, User: b.SFTP.User, Path: b.SFTP.Path,
+			HostKey: b.SFTP.HostKey, PrivateKey: b.SFTP.PrivateKey,
+		},
+	}
 }
 
 type targetsOutput struct {
@@ -229,13 +262,22 @@ func (s *server) latestSizes(ctx context.Context, targetIDs []string) (map[strin
 }
 
 func newTargetView(t catalog.Target, usedBy []string, latestSize int64) targetView {
-	return targetView{
+	v := targetView{
 		ID: t.ID, Name: t.Name, Type: t.Type, Managed: t.Managed, ConfigRemoved: t.ConfigRemoved, UsedBy: nonNil(usedBy),
 		LatestSize: latestSize,
-		S3: s3View{
+	}
+	switch t.Type {
+	case config.TypeS3:
+		v.S3 = &s3View{
 			Endpoint: t.S3.Endpoint, Region: t.S3.Region, Bucket: t.S3.Bucket, Prefix: t.S3.Prefix,
 			PathStyle: t.S3.PathStyle, Insecure: t.S3.Insecure,
 			AccessKeySet: t.HasAccessKey, SecretKeySet: t.HasSecretKey,
-		},
+		}
+	case config.TypeSFTP:
+		v.SFTP = &sftpView{
+			Host: t.SFTP.Host, Port: t.SFTP.Port, User: t.SFTP.User, Path: t.SFTP.Path, HostKey: t.SFTP.HostKey,
+			PrivateKeySet: t.HasPrivateKey,
+		}
 	}
+	return v
 }

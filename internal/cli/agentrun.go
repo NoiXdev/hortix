@@ -178,15 +178,20 @@ func newScheduler(f config.File, eng dockerx.Engine, log *slog.Logger) *agent.Sc
 // targetFromSpec builds a storage target from the policy's spec. The spec
 // holds secrets, so they never go into an error.
 func targetFromSpec(spec *agentpb.TargetSpec) (target.Target, error) {
-	s3 := spec.GetS3()
-	if spec.GetType() != "s3" || s3 == nil {
-		return nil, fmt.Errorf("target %s: type %q is not supported", spec.GetId(), spec.GetType())
+	switch s3, sftp := spec.GetS3(), spec.GetSftp(); {
+	case spec.GetType() == config.TypeS3 && s3 != nil:
+		return target.NewS3(target.S3Config{
+			Name: spec.GetId(), Endpoint: s3.GetEndpoint(), Region: s3.GetRegion(), Bucket: s3.GetBucket(),
+			Prefix: s3.GetPrefix(), AccessKey: s3.GetAccessKey(), SecretKey: s3.GetSecretKey(),
+			PathStyle: s3.GetPathStyle(), Insecure: s3.GetInsecure(),
+		})
+	case spec.GetType() == config.TypeSFTP && sftp != nil:
+		return target.NewSFTP(target.SFTPConfig{
+			Name: spec.GetId(), Host: sftp.GetHost(), Port: int(sftp.GetPort()), User: sftp.GetUser(),
+			Path: sftp.GetPath(), PrivateKey: sftp.GetPrivateKey(), HostKey: sftp.GetHostKey(),
+		})
 	}
-	return target.NewS3(target.S3Config{
-		Name: spec.GetId(), Endpoint: s3.GetEndpoint(), Region: s3.GetRegion(), Bucket: s3.GetBucket(),
-		Prefix: s3.GetPrefix(), AccessKey: s3.GetAccessKey(), SecretKey: s3.GetSecretKey(),
-		PathStyle: s3.GetPathStyle(), Insecure: s3.GetInsecure(),
-	})
+	return nil, fmt.Errorf("target %s: type %q is not supported", spec.GetId(), spec.GetType())
 }
 
 // renewable is the part of *agent.Identity the renewal loop uses.

@@ -58,12 +58,20 @@ type Agent struct {
 	DiscoveryInterval time.Duration `yaml:"discovery_interval"`
 }
 
-// Target is a storage target. Only type s3 is supported.
+// Target types.
+const (
+	TypeS3   = "s3"
+	TypeSFTP = "sftp"
+)
+
+// Target is a storage target of type s3 or sftp; the block that matches the
+// type configures it, and the other one is ignored.
 type Target struct {
 	ID   string `yaml:"id"`
 	Name string `yaml:"name"`
 	Type string `yaml:"type"`
 	S3   *S3    `yaml:"s3"`
+	SFTP *SFTP  `yaml:"sftp"`
 }
 
 // S3 is the S3 target configuration. AccessKey and SecretKey are secret
@@ -77,6 +85,19 @@ type S3 struct {
 	SecretKey string `yaml:"secret_key"`
 	PathStyle bool   `yaml:"path_style"`
 	Insecure  bool   `yaml:"insecure"`
+}
+
+// SFTP is the SFTP target configuration. PrivateKey is a secret field
+// (private_key_file) holding an unencrypted OpenSSH or PEM private key.
+// HostKey is the SHA256 fingerprint of one of the server's host keys, as
+// ssh-keygen -lf prints it. Port 0 means 22.
+type SFTP struct {
+	Host       string `yaml:"host"`
+	Port       int    `yaml:"port"`
+	User       string `yaml:"user"`
+	Path       string `yaml:"path"`
+	PrivateKey string `yaml:"private_key"`
+	HostKey    string `yaml:"host_key"`
 }
 
 // Policy is a backup policy.

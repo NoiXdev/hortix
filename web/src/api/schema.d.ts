@@ -1081,7 +1081,7 @@ export interface components {
             prefix: string;
             region: string;
             secret_key_set: boolean;
-        };
+        } | null;
         SessionView: {
             /**
              * Format: uri
@@ -1121,6 +1121,19 @@ export interface components {
             /** @description No user exists yet, so the first admin must be created */
             needed: boolean;
         };
+        SftpView: {
+            host: string;
+            /** @description The SHA256 fingerprint of one of the server's host keys */
+            host_key: string;
+            path: string;
+            /**
+             * Format: int64
+             * @description 0 means 22
+             */
+            port: number;
+            private_key_set: boolean;
+            user: string;
+        } | null;
         StatusOutputBody: {
             /**
              * Format: uri
@@ -1153,7 +1166,8 @@ export interface components {
             readonly $schema?: string;
             name: string;
             s3?: components["schemas"]["TargetBodyS3Struct"];
-            /** @description Only s3 is supported */
+            sftp?: components["schemas"]["TargetBodySFTPStruct"];
+            /** @description s3 or sftp; it cannot change on update */
             type?: string;
         };
         TargetBodyS3Struct: {
@@ -1167,6 +1181,21 @@ export interface components {
             region?: string;
             /** @description Write-only */
             secret_key?: string;
+        };
+        TargetBodySFTPStruct: {
+            host?: string;
+            /** @description The SHA256 fingerprint of one of the server's host keys, as ssh-keygen -lf prints it (SHA256:...) */
+            host_key?: string;
+            /** @description The directory archives are stored under */
+            path?: string;
+            /**
+             * Format: int64
+             * @description 0 or omitted means 22
+             */
+            port?: number;
+            /** @description Write-only; an unencrypted OpenSSH or PEM private key */
+            private_key?: string;
+            user?: string;
         };
         TargetOutcome: {
             /** Format: int32 */
@@ -1193,7 +1222,11 @@ export interface components {
             /** @description The config file owns the target; it is read-only here */
             managed: boolean;
             name: string;
+            /** @description The S3 settings; null unless type is s3 */
             s3: components["schemas"]["S3View"];
+            /** @description The SFTP settings; null unless type is sftp */
+            sftp: components["schemas"]["SftpView"];
+            /** @description s3 or sftp */
             type: string;
             /** @description Names of the policies that use the target */
             used_by: string[] | null;

@@ -37,7 +37,7 @@ func TestValidateItems(t *testing.T) {
 		{"target valid", target(func(*Target) {}), ""},
 		{"target uuid id", target(func(t *Target) { t.ID = "0b6f6c1e-8a43-4f0e-9d5a-1c2b3d4e5f60" }), ""},
 		{"target bad id", target(func(t *Target) { t.ID = "Bad ID" }), "id: must match " + idPattern.String()},
-		{"target rsync", target(func(t *Target) { t.Type = "rsync" }), "type: type rsync is not supported yet"},
+		{"target rsync", target(func(t *Target) { t.Type = "rsync" }), `type: unknown type "rsync" (use sftp)`},
 		{"target unknown type", target(func(t *Target) { t.Type = "gcs" }), `type: unknown type "gcs"`},
 		{"target s3 missing", target(func(t *Target) { t.S3 = nil }), "s3: required for type s3"},
 		{"target bucket missing", target(func(t *Target) { t.S3.Bucket = "" }), "s3.bucket: required"},

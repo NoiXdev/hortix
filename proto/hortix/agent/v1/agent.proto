@@ -167,11 +167,14 @@ message EffectivePolicy {
   repeated CredentialSpec credentials = 8;
 }
 
+// TargetSpec is one storage target; the block that matches type ("s3" or
+// "sftp") is set and the other one is absent.
 message TargetSpec {
   string id = 1;
   string name = 2;
   string type = 3;
   S3Spec s3 = 4;
+  SFTPSpec sftp = 5;
 }
 
 message S3Spec {
@@ -183,6 +186,17 @@ message S3Spec {
   string secret_key = 6;
   bool path_style = 7;
   bool insecure = 8;
+}
+
+// SFTPSpec configures an SFTP target. host_key is the SHA256 fingerprint of
+// one of the server's host keys ("SHA256:<43 base64 chars>"); port 0 means 22.
+message SFTPSpec {
+  string host = 1;
+  int32 port = 2;
+  string user = 3;
+  string path = 4;
+  string private_key = 5;
+  string host_key = 6;
 }
 
 message PolicySpec {

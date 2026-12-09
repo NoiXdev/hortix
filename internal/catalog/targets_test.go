@@ -115,7 +115,7 @@ func TestTargetInvalid(t *testing.T) {
 			tg.Type = "rsync"
 			_, err := f.cat.CreateTarget(ctx, tg)
 			return err
-		}, "type: type rsync is not supported yet"},
+		}, `type: unknown type "rsync" (use sftp)`},
 		{"create without secret key", func() error {
 			tg := s3Target("x")
 			tg.S3.SecretKey = ""

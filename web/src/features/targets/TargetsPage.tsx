@@ -66,8 +66,8 @@ export function TargetsPage() {
                   <div className="flex flex-col gap-0.5">
                     <Badge className="self-start">{t('targets.type.s3')}</Badge>
                     <span className="font-mono text-xs text-muted">
-                      {target.s3.bucket}
-                      {target.s3.prefix && `/${target.s3.prefix}`}
+                      {target.s3?.bucket}
+                      {target.s3?.prefix && `/${target.s3.prefix}`}
                     </span>
                   </div>
                 </Td>

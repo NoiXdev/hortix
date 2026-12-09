@@ -272,7 +272,7 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name: "validation errors are returned", yaml: "targets:\n  - id: A\n    type: rsync\n",
-			wantErr: []string{"targets[0].id", "targets[0].type: type rsync is not supported yet"},
+			wantErr: []string{"targets[0].id", `targets[0].type: unknown type "rsync" (use sftp)`},
 		},
 	}
 	for _, tt := range tests {

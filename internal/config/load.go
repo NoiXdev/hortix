@@ -90,7 +90,7 @@ func setDefault(s *string, def string) {
 }
 
 var (
-	secretFields = map[string]bool{"secret_key": true, "access_key": true, "password": true, "enroll_token": true}
+	secretFields = map[string]bool{"secret_key": true, "access_key": true, "password": true, "enroll_token": true, "private_key": true}
 	varRef       = regexp.MustCompile(`^\$\{[A-Za-z_][A-Za-z0-9_]*\}$`)
 	varName      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )

@@ -12,15 +12,17 @@ import (
 	"github.com/noixdev/hortix/internal/config"
 )
 
-// Target is a storage target.
+// Target is a storage target of type s3 or sftp. Only the settings block
+// that matches Type is stored; the other one is always empty.
 type Target struct {
 	ID, Name, Type         string
 	S3                     S3Settings
+	SFTP                   SFTPSettings
 	Managed, ConfigRemoved bool
-	// HasAccessKey and HasSecretKey tell that a secret is stored; Get and
-	// List fill them in place of the write-only values.
-	HasAccessKey, HasSecretKey bool
-	CreatedAt, UpdatedAt       time.Time
+	// HasAccessKey, HasSecretKey and HasPrivateKey tell that a secret is
+	// stored; Get and List fill them in place of the write-only values.
+	HasAccessKey, HasSecretKey, HasPrivateKey bool
+	CreatedAt, UpdatedAt                      time.Time
 }
 
 // S3Settings configures an S3 target. AccessKey and SecretKey are write-only:
@@ -32,10 +34,18 @@ type S3Settings struct {
 	AccessKey, SecretKey             string
 }
 
+// SFTPSettings configures an SFTP target. Port 0 means 22. HostKey is the
+// SHA256 fingerprint of one of the server's host keys. PrivateKey is
+// write-only: Get and List return it empty, and an empty value on update
+// keeps the stored key.
+type SFTPSettings struct {
+	Host                string
+	Port                int
+	User, Path, HostKey string
+	PrivateKey          string
+}
+
 const (
-	targetColumns = `id, name, type, s3_endpoint, s3_region, s3_bucket, s3_prefix,
-		s3_path_style, s3_insecure, managed, config_removed, created_at, updated_at,
-		length(access_key_sealed) > 0, length(secret_key_sealed) > 0`
 	targetNameTaken = `SELECT COUNT(*) FROM targets WHERE name = ? AND id <> ?`
 	// keptSecret stands in for an unchanged write-only secret during
 	// validation.
@@ -112,27 +122,24 @@ func (c *Catalog) UpdateTarget(ctx context.Context, t Target) (Target, error) {
 		if cur.Managed {
 			return c.managed()
 		}
+		if t.Type != cur.Type {
+			return invalid(errors.New("type cannot change"))
+		}
 		check := t
 		check.S3.AccessKey = nameOr(t.S3.AccessKey, keptSecret)
 		check.S3.SecretKey = nameOr(t.S3.SecretKey, keptSecret)
+		check.SFTP.PrivateKey = nameOr(t.SFTP.PrivateKey, keptSecret)
 		if err := checkTarget(check); err != nil {
 			return err
 		}
 		if err := nameFree(ctx, tx, targetNameTaken, "name", t.Name, t.ID); err != nil {
 			return err
 		}
-		var ak, sk []byte
-		if t.S3.AccessKey != "" {
-			if ak, err = c.seal(t.S3.AccessKey, aadTarget(t.ID, "access_key")); err != nil {
-				return err
-			}
+		sealed, err := c.sealGiven(t)
+		if err != nil {
+			return err
 		}
-		if t.S3.SecretKey != "" {
-			if sk, err = c.seal(t.S3.SecretKey, aadTarget(t.ID, "secret_key")); err != nil {
-				return err
-			}
-		}
-		return updateTarget(ctx, tx, t, ak, sk, false, millis(c.now()))
+		return updateTarget(ctx, tx, t, sealed, false, millis(c.now()))
 	})
 	if err != nil {
 		return Target{}, fmt.Errorf("update target: %w", err)
@@ -183,14 +190,7 @@ func (c *Catalog) DuplicateTarget(ctx context.Context, id, newName string) (Targ
 		if err := nameFree(ctx, tx, targetNameTaken, "name", newName, newID); err != nil {
 			return err
 		}
-		ak, sk, err := targetSecrets(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if t.S3.AccessKey, err = c.open(ak, aadTarget(id, "access_key")); err != nil {
-			return err
-		}
-		if t.S3.SecretKey, err = c.open(sk, aadTarget(id, "secret_key")); err != nil {
+		if t, err = c.withSecrets(ctx, tx, t); err != nil {
 			return err
 		}
 		t.ID, t.Name = newID, newName
@@ -208,78 +208,55 @@ func checkTarget(t Target) error {
 	if t.Name == "" {
 		errs = append(errs, errors.New("name: required"))
 	}
-	errs = append(errs, config.ValidateTarget(config.Target{ID: t.ID, Name: t.Name, Type: t.Type, S3: &config.S3{
-		Endpoint: t.S3.Endpoint, Region: t.S3.Region, Bucket: t.S3.Bucket, Prefix: t.S3.Prefix,
-		AccessKey: t.S3.AccessKey, SecretKey: t.S3.SecretKey, PathStyle: t.S3.PathStyle, Insecure: t.S3.Insecure,
-	}})...)
+	errs = append(errs, config.ValidateTarget(configTarget(t))...)
 	if len(errs) > 0 {
 		return invalid(errs...)
 	}
 	return nil
 }
 
-func scanTarget(s scanner) (Target, error) {
-	var t Target
-	var created, updated int64
-	if err := s.Scan(&t.ID, &t.Name, &t.Type, &t.S3.Endpoint, &t.S3.Region, &t.S3.Bucket, &t.S3.Prefix,
-		&t.S3.PathStyle, &t.S3.Insecure, &t.Managed, &t.ConfigRemoved, &created, &updated,
-		&t.HasAccessKey, &t.HasSecretKey); err != nil {
-		return Target{}, fmt.Errorf("scan target: %w", err)
+// configTarget is t in the config's shape, with both settings blocks.
+func configTarget(t Target) config.Target {
+	return config.Target{ID: t.ID, Name: t.Name, Type: t.Type,
+		S3: &config.S3{
+			Endpoint: t.S3.Endpoint, Region: t.S3.Region, Bucket: t.S3.Bucket, Prefix: t.S3.Prefix,
+			AccessKey: t.S3.AccessKey, SecretKey: t.S3.SecretKey, PathStyle: t.S3.PathStyle, Insecure: t.S3.Insecure,
+		},
+		SFTP: &config.SFTP{
+			Host: t.SFTP.Host, Port: t.SFTP.Port, User: t.SFTP.User, Path: t.SFTP.Path,
+			PrivateKey: t.SFTP.PrivateKey, HostKey: t.SFTP.HostKey,
+		},
 	}
-	t.CreatedAt, t.UpdatedAt = fromMillis(created), fromMillis(updated)
-	return t, nil
 }
 
-func getTarget(ctx context.Context, q querier, id string) (Target, error) {
-	t, err := scanTarget(q.QueryRowContext(ctx, `SELECT `+targetColumns+` FROM targets WHERE id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return Target{}, ErrNotFound
+// targetFromConfig is a config file target as a catalog target; the settings
+// block of the other type is left empty.
+func targetFromConfig(ft config.Target) Target {
+	t := Target{ID: ft.ID, Name: config.EffectiveName(ft.Name, ft.ID), Type: ft.Type}
+	if s := ft.S3; s != nil && ft.Type == config.TypeS3 {
+		t.S3 = S3Settings{Endpoint: s.Endpoint, Region: s.Region, Bucket: s.Bucket, Prefix: s.Prefix,
+			PathStyle: s.PathStyle, Insecure: s.Insecure, AccessKey: s.AccessKey, SecretKey: s.SecretKey}
 	}
-	return t, err
+	if s := ft.SFTP; s != nil && ft.Type == config.TypeSFTP {
+		t.SFTP = SFTPSettings{Host: s.Host, Port: s.Port, User: s.User, Path: s.Path,
+			HostKey: s.HostKey, PrivateKey: s.PrivateKey}
+	}
+	return t
 }
 
-func targetSecrets(ctx context.Context, q querier, id string) (access, secret []byte, err error) {
-	if err := q.QueryRowContext(ctx, `SELECT access_key_sealed, secret_key_sealed FROM targets WHERE id = ?`, id).
-		Scan(&access, &secret); err != nil {
-		return nil, nil, fmt.Errorf("read target secrets: %w", err)
+// ofType clears the settings block that does not match t's type.
+func (t Target) ofType() Target {
+	if t.Type != config.TypeS3 {
+		t.S3 = S3Settings{}
 	}
-	return access, secret, nil
+	if t.Type != config.TypeSFTP {
+		t.SFTP = SFTPSettings{}
+	}
+	return t
 }
 
-// insertTarget stores t, sealing its secrets under t.ID.
-func (c *Catalog) insertTarget(ctx context.Context, tx *sql.Tx, t Target, managed bool) error {
-	ak, err := c.seal(t.S3.AccessKey, aadTarget(t.ID, "access_key"))
-	if err != nil {
-		return err
-	}
-	sk, err := c.seal(t.S3.SecretKey, aadTarget(t.ID, "secret_key"))
-	if err != nil {
-		return err
-	}
-	now := millis(c.now())
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO targets (id, name, type, s3_endpoint, s3_region, s3_bucket, s3_prefix, s3_path_style,
-		   s3_insecure, access_key_sealed, secret_key_sealed, managed, config_removed, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-		t.ID, t.Name, t.Type, t.S3.Endpoint, t.S3.Region, t.S3.Bucket, t.S3.Prefix, boolInt(t.S3.PathStyle),
-		boolInt(t.S3.Insecure), ak, sk, boolInt(managed), now, now); err != nil {
-		return fmt.Errorf("insert target: %w", err)
-	}
-	return nil
-}
-
-// updateTarget overwrites every column of t.ID and clears config_removed. A
-// nil sealed secret keeps the stored one.
-func updateTarget(ctx context.Context, tx *sql.Tx, t Target, ak, sk []byte, managed bool, now int64) error {
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE targets SET name = ?, type = ?, s3_endpoint = ?, s3_region = ?, s3_bucket = ?, s3_prefix = ?,
-		   s3_path_style = ?, s3_insecure = ?,
-		   access_key_sealed = COALESCE(?, access_key_sealed), secret_key_sealed = COALESCE(?, secret_key_sealed),
-		   managed = ?, config_removed = 0, updated_at = ?
-		 WHERE id = ?`,
-		t.Name, t.Type, t.S3.Endpoint, t.S3.Region, t.S3.Bucket, t.S3.Prefix, boolInt(t.S3.PathStyle),
-		boolInt(t.S3.Insecure), nullable(ak), nullable(sk), boolInt(managed), now, t.ID); err != nil {
-		return fmt.Errorf("update target row: %w", err)
-	}
-	return nil
+// public is t without its write-only secrets.
+func (t Target) public() Target {
+	t.S3.AccessKey, t.S3.SecretKey, t.SFTP.PrivateKey = "", "", ""
+	return t
 }

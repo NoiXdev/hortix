@@ -139,3 +139,32 @@ func TestLogResult(t *testing.T) {
 		})
 	}
 }
+
+func TestStandaloneSFTPTarget(t *testing.T) {
+	const hostKey = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s"
+	f := standaloneFile()
+	f.Targets = []config.Target{
+		// An S3 block left on an SFTP target is not carried along.
+		{ID: "box", Name: "Box", Type: "sftp", S3: &config.S3{Bucket: "stray", AccessKey: "AK", SecretKey: "SK"},
+			SFTP: &config.SFTP{Host: "backup.example.com", Port: 23, User: "u123", Path: "/backups", PrivateKey: "PK", HostKey: hostKey}},
+		{ID: "local", Type: "s3", S3: &config.S3{Bucket: "b1", AccessKey: "AK1", SecretKey: "SK1"},
+			SFTP: &config.SFTP{Host: "stray"}},
+	}
+	got, err := StandalonePolicy(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []*agentpb.TargetSpec{
+		{Id: "box", Name: "Box", Type: "sftp", Sftp: &agentpb.SFTPSpec{
+			Host: "backup.example.com", Port: 23, User: "u123", Path: "/backups", PrivateKey: "PK", HostKey: hostKey}},
+		{Id: "local", Name: "local", Type: "s3", S3: &agentpb.S3Spec{Bucket: "b1", AccessKey: "AK1", SecretKey: "SK1"}},
+	}
+	if len(got.GetTargets()) != len(want) {
+		t.Fatalf("targets = %v, want %v", got.GetTargets(), want)
+	}
+	for i := range want {
+		if !proto.Equal(got.GetTargets()[i], want[i]) {
+			t.Fatalf("targets[%d] = %v, want %v", i, got.GetTargets()[i], want[i])
+		}
+	}
+}

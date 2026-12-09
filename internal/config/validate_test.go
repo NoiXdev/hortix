@@ -48,7 +48,7 @@ func TestValidate(t *testing.T) {
 			f.Targets[0].Name = "Same"
 			f.Policies[0].Name = "Same"
 		}, ""},
-		{"rsync target", func(f *File) { f.Targets[0].Type = "rsync" }, "targets[0].type: type rsync is not supported yet"},
+		{"rsync target", func(f *File) { f.Targets[0].Type = "rsync" }, `targets[0].type: unknown type "rsync" (use sftp)`},
 		{"unknown target type", func(f *File) { f.Targets[0].Type = "gcs" }, `targets[0].type: unknown type "gcs"`},
 		{"s3 block missing", func(f *File) { f.Targets[0].S3 = nil }, "targets[0].s3: required for type s3"},
 		{"s3 bucket missing", func(f *File) { f.Targets[0].S3.Bucket = "" }, "targets[0].s3.bucket: required"},

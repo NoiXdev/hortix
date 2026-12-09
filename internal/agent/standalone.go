@@ -60,19 +60,28 @@ func StandalonePolicy(f config.File) (*agentpb.EffectivePolicy, error) {
 	return ep, nil
 }
 
+// standaloneTarget carries the block that matches the target's type; the
+// agent refuses a spec without one when it builds the target.
 func standaloneTarget(t config.Target) *agentpb.TargetSpec {
 	spec := &agentpb.TargetSpec{Id: t.ID, Name: config.EffectiveName(t.Name, t.ID), Type: t.Type}
-	if s := t.S3; s != nil {
+	switch {
+	case t.Type == config.TypeS3 && t.S3 != nil:
+		s := t.S3
 		spec.S3 = &agentpb.S3Spec{
 			Endpoint: s.Endpoint, Region: s.Region, Bucket: s.Bucket, Prefix: s.Prefix,
 			AccessKey: s.AccessKey, SecretKey: s.SecretKey, PathStyle: s.PathStyle, Insecure: s.Insecure,
+		}
+	case t.Type == config.TypeSFTP && t.SFTP != nil:
+		s := t.SFTP
+		spec.Sftp = &agentpb.SFTPSpec{
+			Host: s.Host, Port: count32(s.Port), User: s.User, Path: s.Path, PrivateKey: s.PrivateKey, HostKey: s.HostKey,
 		}
 	}
 	return spec
 }
 
-// count32 converts a validated, non-negative retention count, saturating at
-// the proto field's range.
+// count32 converts a validated, non-negative retention count or port,
+// saturating at the proto field's range.
 func count32(n int) int32 {
 	if n > math.MaxInt32 {
 		return math.MaxInt32

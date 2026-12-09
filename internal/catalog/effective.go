@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/config"
 	"github.com/noixdev/hortix/internal/policyrev"
 )
 
@@ -110,19 +111,19 @@ func (c *Catalog) targetSpec(ctx context.Context, tx *sql.Tx, id string) (*agent
 	if err != nil {
 		return nil, fmt.Errorf("read target: %w", err)
 	}
-	ak, sk, err := targetSecrets(ctx, tx, id)
-	if err != nil {
+	if t, err = c.withSecrets(ctx, tx, t); err != nil {
 		return nil, err
 	}
-	s3 := &agentpb.S3Spec{Endpoint: t.S3.Endpoint, Region: t.S3.Region, Bucket: t.S3.Bucket, Prefix: t.S3.Prefix,
-		PathStyle: t.S3.PathStyle, Insecure: t.S3.Insecure}
-	if s3.AccessKey, err = c.open(ak, aadTarget(id, "access_key")); err != nil {
-		return nil, err
+	spec := &agentpb.TargetSpec{Id: t.ID, Name: t.Name, Type: t.Type}
+	switch t.Type {
+	case config.TypeS3:
+		spec.S3 = &agentpb.S3Spec{Endpoint: t.S3.Endpoint, Region: t.S3.Region, Bucket: t.S3.Bucket, Prefix: t.S3.Prefix,
+			PathStyle: t.S3.PathStyle, Insecure: t.S3.Insecure, AccessKey: t.S3.AccessKey, SecretKey: t.S3.SecretKey}
+	case config.TypeSFTP:
+		spec.Sftp = &agentpb.SFTPSpec{Host: t.SFTP.Host, Port: count32(t.SFTP.Port), User: t.SFTP.User,
+			Path: t.SFTP.Path, PrivateKey: t.SFTP.PrivateKey, HostKey: t.SFTP.HostKey}
 	}
-	if s3.SecretKey, err = c.open(sk, aadTarget(id, "secret_key")); err != nil {
-		return nil, err
-	}
-	return &agentpb.TargetSpec{Id: t.ID, Name: t.Name, Type: t.Type, S3: s3}, nil
+	return spec, nil
 }
 
 func (c *Catalog) credentialSpecs(ctx context.Context, tx *sql.Tx, agentID string, ep *agentpb.EffectivePolicy) error {
@@ -159,8 +160,8 @@ func (c *Catalog) credentialSpecs(ctx context.Context, tx *sql.Tx, agentID strin
 	return nil
 }
 
-// count32 converts a validated, non-negative retention count, saturating at
-// the proto field's range.
+// count32 converts a validated, non-negative retention count or port,
+// saturating at the proto field's range.
 func count32(n int) int32 {
 	if n > math.MaxInt32 {
 		return math.MaxInt32

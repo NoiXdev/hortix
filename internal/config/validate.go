@@ -21,6 +21,7 @@ const MinPasswordLength = 10
 var (
 	idPattern       = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 	usernamePattern = regexp.MustCompile(`^[A-Za-z0-9._@-]{1,64}$`)
+	hostKeyPattern  = regexp.MustCompile(`^SHA256:[A-Za-z0-9+/]{43}$`)
 )
 
 // UsernameRule describes the usernames ValidUsername accepts.
@@ -122,10 +123,12 @@ func (v *validator) uniqueName(path, name string, seen map[string]bool) {
 func (v *validator) target(p string, t Target, seen map[string]bool) {
 	v.id(field(p, "id"), t.ID, seen)
 	switch t.Type {
-	case "s3":
+	case TypeS3:
 		v.s3(field(p, "s3"), t.S3)
+	case TypeSFTP:
+		v.sftp(field(p, "sftp"), t.SFTP)
 	case "rsync":
-		v.errorf(field(p, "type"), "type rsync is not supported yet")
+		v.errorf(field(p, "type"), "unknown type %q (use sftp)", t.Type)
 	default:
 		v.errorf(field(p, "type"), "unknown type %q", t.Type)
 	}
@@ -139,6 +142,27 @@ func (v *validator) s3(p string, s *S3) {
 	v.required(p+".bucket", s.Bucket)
 	v.required(p+".access_key", s.AccessKey)
 	v.required(p+".secret_key", s.SecretKey)
+}
+
+func (v *validator) sftp(p string, s *SFTP) {
+	if s == nil {
+		v.errorf(p, "required for type sftp")
+		return
+	}
+	v.required(p+".host", s.Host)
+	if s.Port < 0 || s.Port > 65535 {
+		v.errorf(p+".port", "must be between 1 and 65535 (0 means 22)")
+	}
+	v.required(p+".user", s.User)
+	v.required(p+".path", s.Path)
+	v.required(p+".private_key", s.PrivateKey)
+	switch {
+	case s.HostKey == "":
+		v.errorf(p+".host_key", "required")
+	case !hostKeyPattern.MatchString(s.HostKey):
+		// The value is not echoed: a misplaced secret must not end up here.
+		v.errorf(p+".host_key", "must be a SHA256 fingerprint (SHA256:<43 base64 characters>), as ssh-keygen -lf prints it")
+	}
 }
 
 func (v *validator) policies(ps []Policy, targets map[string]bool) {

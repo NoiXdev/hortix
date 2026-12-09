@@ -108,6 +108,7 @@ export function target(over: Partial<TargetFixture> = {}): TargetFixture {
       region: 'eu-1',
       secret_key_set: true,
     },
+    sftp: null,
     type: 's3',
     used_by: [],
     ...over,

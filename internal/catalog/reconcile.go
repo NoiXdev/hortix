@@ -124,10 +124,7 @@ func (r *reconciler) targetName(id string) string { return r.targets[id].Name }
 func (r *reconciler) policyName(id string) string { return r.policies[id].Name }
 
 func (r *reconciler) target(ctx context.Context, ft config.Target) error {
-	want := Target{ID: ft.ID, Name: config.EffectiveName(ft.Name, ft.ID), Type: ft.Type, S3: S3Settings{
-		Endpoint: ft.S3.Endpoint, Region: ft.S3.Region, Bucket: ft.S3.Bucket, Prefix: ft.S3.Prefix,
-		PathStyle: ft.S3.PathStyle, Insecure: ft.S3.Insecure, AccessKey: ft.S3.AccessKey, SecretKey: ft.S3.SecretKey,
-	}}
+	want := targetFromConfig(ft)
 	names := targetNames()
 	if err := r.claim(ctx, names, want.Name, want.ID); err != nil {
 		return err
@@ -139,25 +136,22 @@ func (r *reconciler) target(ctx context.Context, ft config.Target) error {
 	if !cur.Managed {
 		r.warnf("target %s is now managed by the configuration file", ft.ID)
 	}
-	storedA, storedS, err := targetSecrets(ctx, r.tx, ft.ID)
+	stored, err := targetSecrets(ctx, r.tx, ft.ID)
 	if err != nil {
 		return err
 	}
-	ak, err := r.c.resealIfChanged(storedA, want.S3.AccessKey, aadTarget(ft.ID, "access_key"))
+	// The file is authoritative, so it may change a target's type; the
+	// secrets of the old type are then cleared.
+	sealed, err := r.c.resealChanged(stored, want)
 	if err != nil {
 		return err
 	}
-	sk, err := r.c.resealIfChanged(storedS, want.S3.SecretKey, aadTarget(ft.ID, "secret_key"))
-	if err != nil {
-		return err
-	}
-	public := want
-	public.S3.AccessKey, public.S3.SecretKey = "", ""
-	same := cur.Name == public.Name && cur.Type == public.Type && cur.S3 == public.S3
-	if same && ak == nil && sk == nil && cur.Managed && !cur.ConfigRemoved {
+	public := want.public()
+	same := cur.Name == public.Name && cur.Type == public.Type && cur.S3 == public.S3 && cur.SFTP == public.SFTP
+	if same && sealed.unchanged() && cur.Managed && !cur.ConfigRemoved {
 		return r.unpark(ctx, names, ft.ID, want.Name)
 	}
-	return updateTarget(ctx, r.tx, want, ak, sk, true, r.now)
+	return updateTarget(ctx, r.tx, want, sealed, true, r.now)
 }
 
 func (r *reconciler) policy(ctx context.Context, fp config.Policy) error {

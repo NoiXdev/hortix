@@ -60,12 +60,12 @@ function toBody(v: Values): Body {
 function defaults(target?: Target): Values {
   return {
     name: target?.name ?? '',
-    endpoint: target?.s3.endpoint ?? '',
-    region: target?.s3.region ?? '',
-    bucket: target?.s3.bucket ?? '',
-    prefix: target?.s3.prefix ?? '',
-    path_style: target?.s3.path_style ?? false,
-    insecure: target?.s3.insecure ?? false,
+    endpoint: target?.s3?.endpoint ?? '',
+    region: target?.s3?.region ?? '',
+    bucket: target?.s3?.bucket ?? '',
+    prefix: target?.s3?.prefix ?? '',
+    path_style: target?.s3?.path_style ?? false,
+    insecure: target?.s3?.insecure ?? false,
     access_key: '',
     secret_key: '',
   };
@@ -137,14 +137,14 @@ export function TargetFormDialog({ target, onClose }: { target?: Target; onClose
           <SecretField
             id="target-access-key"
             label={t('targets.form.accessKey')}
-            isSet={target?.s3.access_key_set ?? false}
+            isSet={target?.s3?.access_key_set ?? false}
             error={fieldError('access_key', 's3.access_key')}
             {...register('access_key')}
           />
           <SecretField
             id="target-secret-key"
             label={t('targets.form.secretKey')}
-            isSet={target?.s3.secret_key_set ?? false}
+            isSet={target?.s3?.secret_key_set ?? false}
             error={fieldError('secret_key', 's3.secret_key')}
             {...register('secret_key')}
           />
