@@ -1,0 +1,170 @@
+import { useMemo } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, unwrap } from '../../api/client.ts';
+import { fieldIssues } from '../../api/fieldErrors.ts';
+import { targetsQuery } from '../../api/queries.ts';
+import type { components } from '../../api/schema';
+import { useT } from '../../i18n/useT.ts';
+import type { MessageKey, TFunction } from '../../i18n/types.ts';
+import { Button } from '../../ui/button.tsx';
+import { Dialog } from '../../ui/dialog.tsx';
+import { ErrorBanner } from '../../ui/error-banner.tsx';
+import { Field, Input } from '../../ui/field.tsx';
+import { useToast } from '../../ui/toastContext.ts';
+
+type Policy = components['schemas']['PolicyView'];
+
+const KEEPS = ['keep_last', 'keep_daily', 'keep_weekly', 'keep_monthly'] as const;
+type Keep = (typeof KEEPS)[number];
+const KEEP_LABEL: Record<Keep, MessageKey> = {
+  keep_last: 'policies.form.keepLast',
+  keep_daily: 'policies.form.keepDaily',
+  keep_weekly: 'policies.form.keepWeekly',
+  keep_monthly: 'policies.form.keepMonthly',
+};
+
+// The retention fields hold text so an empty or half-typed number is caught
+// here, not sent as 0.
+function schema(t: TFunction) {
+  const whole = z.string().trim().regex(/^\d+$/, t('policies.form.integer'));
+  return z.object({
+    name: z.string().trim().min(1, t('common.required')),
+    schedule: z.string().trim().min(1, t('common.required')),
+    target_ids: z.array(z.string()).min(1, t('policies.form.targetRequired')),
+    keep_last: whole,
+    keep_daily: whole,
+    keep_weekly: whole,
+    keep_monthly: whole,
+  });
+}
+
+type Values = z.infer<ReturnType<typeof schema>>;
+
+function defaults(p?: Policy): Values {
+  return {
+    name: p?.name ?? '',
+    schedule: p?.schedule ?? '',
+    target_ids: p?.target_ids ?? [],
+    keep_last: String(p?.retention.keep_last ?? 0),
+    keep_daily: String(p?.retention.keep_daily ?? 0),
+    keep_weekly: String(p?.retention.keep_weekly ?? 0),
+    keep_monthly: String(p?.retention.keep_monthly ?? 0),
+  };
+}
+
+// Every rule is sent, 0 included, so a rule set to 0 is explicit.
+function toBody(v: Values): components['schemas']['PolicyBody'] {
+  return {
+    name: v.name,
+    schedule: v.schedule,
+    target_ids: v.target_ids,
+    retention: { keep_last: Number(v.keep_last), keep_daily: Number(v.keep_daily), keep_weekly: Number(v.keep_weekly), keep_monthly: Number(v.keep_monthly) },
+  };
+}
+
+/**
+ * PolicyFormDialog creates (no `policy`) or edits a policy. The schedule is
+ * a plain cron input: no client-side preview; the API's 422 shows at the
+ * field. Targets are a checklist whose order is the upload order. A refusal
+ * keeps the dialog and its input.
+ */
+export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose: () => void }) {
+  const t = useT();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const targets = useQuery(targetsQuery);
+  const editing = policy !== undefined;
+  const resolver = useMemo(() => zodResolver(schema(t)), [t]);
+  const {
+    register,
+    handleSubmit,
+    control,
+    setValue,
+    formState: { errors, isSubmitted },
+  } = useForm<Values>({ resolver, defaultValues: defaults(policy) });
+  const selected = useWatch({ control, name: 'target_ids' });
+
+  const save = useMutation({
+    mutationFn: async (values: Values) => {
+      const body = toBody(values);
+      if (policy) await unwrap(api.PUT('/api/v1/policies/{id}', { params: { path: { id: policy.id } }, body }));
+      else await unwrap(api.POST('/api/v1/policies', { body }));
+    },
+    onSuccess: async (_, values) => {
+      await Promise.all(['policies', 'jobs'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+      toast.success(t(editing ? 'policies.form.updated' : 'policies.form.created', { name: values.name }));
+      onClose();
+    },
+  });
+
+  const toggle = (id: string, on: boolean) =>
+    setValue('target_ids', on ? [...selected, id] : selected.filter((x) => x !== id), { shouldValidate: isSubmitted, shouldDirty: true });
+
+  const issues = fieldIssues(save.error);
+  const apiField = (key: string) => issues.fields[key] ?? null;
+  const unplaced = save.error !== null && Object.keys(issues.fields).length === 0;
+  const targetsError = errors.target_ids?.message ?? apiField('targets');
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      size="wide"
+      dismissible={!save.isPending}
+      title={policy ? t('policies.form.titleEdit', { name: policy.name }) : t('policies.form.titleNew')}
+    >
+      <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
+        {unplaced && <ErrorBanner error={save.error} />}
+        <Field id="policy-name" label={t('policies.form.name')} error={errors.name?.message ?? apiField('name')}>
+          <Input id="policy-name" autoFocus {...register('name')} />
+        </Field>
+        <Field
+          id="policy-schedule"
+          label={t('policies.form.schedule')}
+          hint={t('policies.form.scheduleHint')}
+          error={errors.schedule?.message ?? apiField('schedule')}
+        >
+          <Input id="policy-schedule" mono placeholder="0 3 * * *" {...register('schedule')} />
+        </Field>
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-sm font-medium">{t('policies.form.targets')}</legend>
+          {targets.data?.length === 0 && <p className="text-sm text-muted">{t('policies.form.noTargets')}</p>}
+          {targets.data?.map((target) => (
+            <label key={target.id} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={selected.includes(target.id)} onChange={(e) => toggle(target.id, e.target.checked)} />
+              {target.name}
+            </label>
+          ))}
+          {targets.error && <ErrorBanner error={targets.error} />}
+          {targetsError ? (
+            <span role="alert" className="text-xs text-fail">
+              {targetsError}
+            </span>
+          ) : (
+            <span className="text-xs text-muted">{t('policies.form.targetsHint')}</span>
+          )}
+        </fieldset>
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-sm font-medium">{t('policies.form.retention')}</legend>
+          <div className="grid grid-cols-4 gap-3">
+            {KEEPS.map((keep) => (
+              <Field key={keep} id={`policy-${keep}`} label={t(KEEP_LABEL[keep])} error={errors[keep]?.message ?? apiField(`retention.${keep}`)}>
+                <Input id={`policy-${keep}`} type="number" min={0} step={1} mono {...register(keep)} />
+              </Field>
+            ))}
+          </div>
+          <span className="text-xs text-muted">{t('policies.form.retentionHint')}</span>
+        </fieldset>
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button type="submit" variant="primary" busy={save.isPending}>
+            {t('common.save')}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

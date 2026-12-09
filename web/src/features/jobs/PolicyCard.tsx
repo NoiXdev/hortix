@@ -2,26 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { policiesQuery, targetsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
-import type { TFunction } from '../../i18n/types.ts';
 import { cn } from '../../lib/cn.ts';
 import { useSession } from '../../lib/session.ts';
 import { Age } from '../../ui/age.tsx';
 import { Badge } from '../../ui/badge.tsx';
 import { Field } from '../../ui/field.tsx';
 import { useToast } from '../../ui/toastContext.ts';
+import { retentionText } from './retentionText.ts';
 import type { Job } from './sortJobs.ts';
-
-type Retention = { keep_last: number; keep_daily: number; keep_weekly: number; keep_monthly: number };
-
-function retentionText(r: Retention, t: TFunction): string {
-  const parts = [
-    r.keep_last > 0 && t('jobPage.policy.keep.last', { n: r.keep_last }),
-    r.keep_daily > 0 && t('jobPage.policy.keep.daily', { n: r.keep_daily }),
-    r.keep_weekly > 0 && t('jobPage.policy.keep.weekly', { n: r.keep_weekly }),
-    r.keep_monthly > 0 && t('jobPage.policy.keep.monthly', { n: r.keep_monthly }),
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(', ') : t('jobPage.policy.retentionNone');
-}
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (

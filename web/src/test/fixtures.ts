@@ -87,3 +87,29 @@ export function policy(over: Partial<PolicyFixture> = {}): PolicyFixture {
     ...over,
   };
 }
+
+export type TargetFixture = Schemas['TargetView'];
+
+/** target builds an unmanaged, unused S3 TargetView with both keys set. */
+export function target(over: Partial<TargetFixture> = {}): TargetFixture {
+  return {
+    config_removed: false,
+    id: 't1',
+    latest_size_bytes: 0,
+    managed: false,
+    name: 'offsite',
+    s3: {
+      access_key_set: true,
+      bucket: 'backups',
+      endpoint: 'https://s3.example.com',
+      insecure: false,
+      path_style: true,
+      prefix: 'hortix/',
+      region: 'eu-1',
+      secret_key_set: true,
+    },
+    type: 's3',
+    used_by: [],
+    ...over,
+  };
+}

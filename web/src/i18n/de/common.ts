@@ -9,6 +9,13 @@ export const deCommon: Catalogue['common'] = {
   confirmTitle: 'Sind Sie sicher?',
   close: 'Schließen',
   required: 'Pflichtfeld.',
+  edit: 'Bearbeiten',
+  delete: 'Löschen',
+  duplicate: 'Duplizieren',
+  newName: 'Neuer Name',
+  actions: 'Aktionen',
+  secretSet: 'Ein Wert ist gesetzt. Feld leer lassen, um ihn zu behalten.',
+  managed: { badge: 'Per Konfiguration verwaltet', removed: 'Aus der Konfiguration entfernt, wird noch verwendet' },
   items: { one: '{count} Eintrag', other: '{count} Einträge' },
   errors: {
     network: 'Der Hub ist nicht erreichbar.',

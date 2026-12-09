@@ -5,8 +5,10 @@ import { enFormat } from './format.ts';
 import { enJobPage } from './jobPage.ts';
 import { enJobs } from './jobs.ts';
 import { enOverview } from './overview.ts';
+import { enPolicies } from './policies.ts';
 import { enShell } from './shell.ts';
 import { enStatus } from './status.ts';
+import { enTargets } from './targets.ts';
 
 /**
  * The English catalogue, the source of every key (types.ts: Catalogue).
@@ -22,6 +24,8 @@ export const en = {
   jobPage: enJobPage,
   jobs: enJobs,
   overview: enOverview,
+  policies: enPolicies,
   shell: enShell,
   status: enStatus,
+  targets: enTargets,
 };

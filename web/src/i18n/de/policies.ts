@@ -1,0 +1,32 @@
+import type { Catalogue } from '../types.ts';
+
+export const dePolicies: Catalogue['policies'] = {
+  new: 'Neue Richtlinie',
+  empty: 'Noch keine Richtlinien.',
+  columns: { name: 'Name', schedule: 'Zeitplan', targets: 'Ziele', retention: 'Aufbewahrung', usedBy: 'Verwendet von' },
+  default: 'Standard',
+  setDefault: 'Als Standard festlegen',
+  defaultSet: '{name} ist jetzt die Standardrichtlinie.',
+  form: {
+    titleNew: 'Neue Richtlinie',
+    titleEdit: 'Richtlinie {name} bearbeiten',
+    name: 'Name',
+    schedule: 'Zeitplan',
+    scheduleHint: 'Cron-Ausdruck mit fünf Feldern, zum Beispiel 0 3 * * *.',
+    targets: 'Ziele',
+    targetsHint: 'Archive werden in der Reihenfolge hochgeladen, in der Sie die Ziele auswählen.',
+    noTargets: 'Es gibt noch kein Ziel. Legen Sie zuerst eines an.',
+    targetRequired: 'Wählen Sie mindestens ein Ziel.',
+    retention: 'Aufbewahrung',
+    retentionHint: 'Wie viele Archive jede Regel behält. 0 schaltet eine Regel aus.',
+    keepLast: 'Letzte behalten',
+    keepDaily: 'Täglich behalten',
+    keepWeekly: 'Wöchentlich behalten',
+    keepMonthly: 'Monatlich behalten',
+    integer: 'Geben Sie eine ganze Zahl ab 0 ein.',
+    created: 'Richtlinie {name} angelegt.',
+    updated: 'Richtlinie {name} gespeichert.',
+  },
+  duplicate: { title: 'Richtlinie {name} duplizieren', done: 'Richtlinie {name} angelegt.' },
+  delete: { title: 'Richtlinie {name} löschen?', message: 'Die Richtlinie wird aus dem Hub entfernt.', done: 'Richtlinie {name} gelöscht.' },
+};

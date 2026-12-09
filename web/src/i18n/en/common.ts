@@ -7,6 +7,13 @@ export const enCommon = {
   confirmTitle: 'Are you sure?',
   close: 'Close',
   required: 'Required.',
+  edit: 'Edit',
+  delete: 'Delete',
+  duplicate: 'Duplicate',
+  newName: 'New name',
+  actions: 'Actions',
+  secretSet: 'A value is set. Leave the field empty to keep it.',
+  managed: { badge: 'Managed by config', removed: 'Removed from config, still in use' },
   items: { one: '{count} item', other: '{count} items' },
   errors: {
     network: 'The hub cannot be reached.',
