@@ -11,7 +11,7 @@ import (
 func TestRequireReportsRenewal(t *testing.T) {
 	s, _, clk := newService(t)
 	mustCreate(t, s, "root", "root-password", RoleAdmin)
-	tok, _, err := s.Login(context.Background(), "root", "root-password")
+	tok, _, err := loginToken(context.Background(), s, "root", "root-password")
 	if err != nil {
 		t.Fatal(err)
 	}

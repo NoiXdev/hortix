@@ -92,7 +92,7 @@ func newFixture(t *testing.T, opts ...option) *fixture {
 		logs:   &syncBuf{},
 	}
 	log := slog.New(slog.NewTextHandler(f.logs, nil))
-	f.auth = &auth.Service{DB: f.db, Now: f.clk.Now, Log: log}
+	f.auth = &auth.Service{DB: f.db, Now: f.clk.Now, Log: log, Box: secretbox.New(key)}
 	f.setup = &auth.Setup{Store: st, Service: f.auth}
 	f.enroll = enroll.New(f.db, f.clk.Now)
 	f.cat = catalog.New(f.db, secretbox.New(key), f.clk.Now)

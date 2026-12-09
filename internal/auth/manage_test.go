@@ -65,7 +65,7 @@ func TestUpdateUser(t *testing.T) {
 			ctx := context.Background()
 			mustCreate(t, s, "root", "root-password", RoleAdmin)
 			bob := mustCreate(t, s, "bob", "bob-password", RoleViewer)
-			if _, _, err := s.Login(ctx, "bob", "bob-password"); err != nil {
+			if _, _, err := loginToken(ctx, s, "bob", "bob-password"); err != nil {
 				t.Fatal(err)
 			}
 			before := readUser(t, st.DB(), "bob")
@@ -172,7 +172,7 @@ func TestDeleteUserRevokesSessions(t *testing.T) {
 	ctx := context.Background()
 	mustCreate(t, s, "root", "root-password", RoleAdmin)
 	bob := mustCreate(t, s, "bob", "bob-password", RoleViewer)
-	tok, _, err := s.Login(ctx, "bob", "bob-password")
+	tok, _, err := loginToken(ctx, s, "bob", "bob-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,11 +240,11 @@ func TestChangePassword(t *testing.T) {
 			s, st, _ := newService(t)
 			ctx := context.Background()
 			bob := mustCreate(t, s, "bob", "bob-password", RoleViewer)
-			keep, _, err := s.Login(ctx, "bob", "bob-password")
+			keep, _, err := loginToken(ctx, s, "bob", "bob-password")
 			if err != nil {
 				t.Fatal(err)
 			}
-			other, _, err := s.Login(ctx, "bob", "bob-password")
+			other, _, err := loginToken(ctx, s, "bob", "bob-password")
 			if err != nil {
 				t.Fatal(err)
 			}

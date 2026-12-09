@@ -46,7 +46,7 @@ func TestLoginTimingSameWork(t *testing.T) {
 			s.hash = func(pw string) (string, error) { hashes.Add(1); return cheapHash(pw) }
 
 			for i := range 2 {
-				tok, u, err := s.Login(context.Background(), tt.username, tt.pw)
+				tok, u, err := loginToken(context.Background(), s, tt.username, tt.pw)
 				if !errors.Is(err, tt.want) {
 					t.Fatalf("Login #%d err = %v, want %v", i, err, tt.want)
 				}
@@ -71,7 +71,7 @@ func TestLoginStoresOnlyTokenHash(t *testing.T) {
 	s, st, _ := newService(t)
 	mustCreate(t, s, "alice", "alice-password", RoleAdmin)
 
-	tok, u, err := s.Login(context.Background(), "alice", "alice-password")
+	tok, u, err := loginToken(context.Background(), s, "alice", "alice-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,11 +98,11 @@ func TestLoginPurgesExpiredSessions(t *testing.T) {
 	s, st, clk := newService(t)
 	ctx := context.Background()
 	mustCreate(t, s, "alice", "alice-password", RoleAdmin)
-	if _, _, err := s.Login(ctx, "alice", "alice-password"); err != nil {
+	if _, _, err := loginToken(ctx, s, "alice", "alice-password"); err != nil {
 		t.Fatal(err)
 	}
 	clk.Add(12 * time.Hour)
-	if _, _, err := s.Login(ctx, "alice", "alice-password"); err != nil {
+	if _, _, err := loginToken(ctx, s, "alice", "alice-password"); err != nil {
 		t.Fatal(err)
 	}
 	if n := countRows(t, st.DB(), `SELECT count(*) FROM sessions`); n != 1 {
@@ -114,7 +114,7 @@ func TestSessionSlidingExpiry(t *testing.T) {
 	s, st, clk := newService(t)
 	ctx := context.Background()
 	mustCreate(t, s, "alice", "alice-password", RoleViewer)
-	tok, _, err := s.Login(ctx, "alice", "alice-password")
+	tok, _, err := loginToken(ctx, s, "alice", "alice-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestSessionRejects(t *testing.T) {
 			s, _, clk := newService(t)
 			ctx := context.Background()
 			mustCreate(t, s, "alice", "alice-password", RoleAdmin)
-			tok, _, err := s.Login(ctx, "alice", "alice-password")
+			tok, _, err := loginToken(ctx, s, "alice", "alice-password")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -206,11 +206,11 @@ func TestLogout(t *testing.T) {
 	s, st, _ := newService(t)
 	ctx := context.Background()
 	mustCreate(t, s, "alice", "alice-password", RoleAdmin)
-	keep, _, err := s.Login(ctx, "alice", "alice-password")
+	keep, _, err := loginToken(ctx, s, "alice", "alice-password")
 	if err != nil {
 		t.Fatal(err)
 	}
-	drop, _, err := s.Login(ctx, "alice", "alice-password")
+	drop, _, err := loginToken(ctx, s, "alice", "alice-password")
 	if err != nil {
 		t.Fatal(err)
 	}

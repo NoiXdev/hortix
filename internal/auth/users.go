@@ -7,11 +7,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/noixdev/hortix/internal/secretbox"
 )
 
 // Role is a user's role. An admin may do everything a viewer may.
@@ -49,6 +52,9 @@ type User struct {
 	// DisabledAt is set while a managed user is missing from the config file
 	// and while an admin has disabled an unmanaged user.
 	DisabledAt *time.Time
+	// TOTPEnabled is set while the user signs in with a TOTP code after the
+	// password.
+	TOTPEnabled bool
 }
 
 // Service manages users, sessions and the audit log. Instants are stored as
@@ -59,6 +65,11 @@ type Service struct {
 	DB  *sql.DB
 	Now func() time.Time
 	Log *slog.Logger
+	// Box seals TOTP secrets; without it TOTP cannot be set up.
+	Box *secretbox.Box
+	// Rand is the randomness of TOTP secrets and login challenges; nil
+	// means crypto/rand.
+	Rand io.Reader
 
 	// check and hash are test seams; nil means CheckPassword and
 	// HashPassword.
@@ -104,6 +115,25 @@ func (s *Service) dummy() (string, error) {
 		s.dummyHash, s.dummyErr = s.hashPassword(hex.EncodeToString(pw))
 	})
 	return s.dummyHash, s.dummyErr
+}
+
+// random returns the source of TOTP secrets, session tokens and login
+// challenges.
+func (s *Service) random() io.Reader {
+	if s.Rand != nil {
+		return s.Rand
+	}
+	return rand.Reader
+}
+
+// newToken returns tokenLen random bytes, the raw form of a session token or
+// a login challenge.
+func (s *Service) newToken() ([]byte, error) {
+	raw := make([]byte, tokenLen)
+	if _, err := io.ReadFull(s.random(), raw); err != nil {
+		return nil, fmt.Errorf("read randomness: %w", err)
+	}
+	return raw, nil
 }
 
 // CreateUser creates an unmanaged user. The username must pass
@@ -185,8 +215,9 @@ func (s *Service) ListUsers(ctx context.Context) ([]User, error) {
 	return out, nil
 }
 
-// userColumns are the columns scanUser reads, in order.
-const userColumns = `id, username, role, managed, created_at, disabled_at, password_hash`
+// userColumns are the columns scanUser reads, in order. They name only users
+// columns that no table joined to users repeats.
+const userColumns = `id, username, role, managed, created_at, disabled_at, totp_enabled_at IS NOT NULL, password_hash`
 
 // scanUser reads userColumns into a User and the password hash.
 func scanUser(row interface{ Scan(...any) error }) (User, string, error) {
@@ -196,7 +227,7 @@ func scanUser(row interface{ Scan(...any) error }) (User, string, error) {
 		created        int64
 		disabled       sql.NullInt64
 	)
-	if err := row.Scan(&id, &u.Username, &role, &u.Managed, &created, &disabled, &hash); err != nil {
+	if err := row.Scan(&id, &u.Username, &role, &u.Managed, &created, &disabled, &u.TOTPEnabled, &hash); err != nil {
 		return User{}, "", err
 	}
 	parsed, err := uuid.Parse(id)

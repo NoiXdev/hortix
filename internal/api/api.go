@@ -108,7 +108,7 @@ type server struct {
 	slotWait    time.Duration
 	pushTimeout time.Duration
 
-	login         func(ctx context.Context, username, pw string) (string, auth.User, error)
+	login         func(ctx context.Context, username, pw string) (auth.LoginResult, error)
 	completeSetup func(ctx context.Context, token, username, pw string) error
 }
 

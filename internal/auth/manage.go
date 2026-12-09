@@ -95,7 +95,8 @@ func (s *Service) UpdateUser(ctx context.Context, id uuid.UUID, c UserChange) (U
 }
 
 // writeUser stores u's role and disabled state, and hash when it is set, and
-// ends the user's sessions unless the change only enabled the user.
+// ends the user's sessions and login challenges unless the change only
+// enabled the user.
 func writeUser(ctx context.Context, tx *sql.Tx, u User, hash string, changed []string) error {
 	var disabled sql.NullInt64
 	if u.DisabledAt != nil {
@@ -109,10 +110,7 @@ func writeUser(ctx context.Context, tx *sql.Tx, u User, hash string, changed []s
 	if len(changed) == 1 && changed[0] == "enabled" {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, u.ID.String()); err != nil {
-		return fmt.Errorf("delete sessions: %w", err)
-	}
-	return nil
+	return endSessions(ctx, tx, u.ID, "")
 }
 
 // DeleteUser deletes the unmanaged user id with its sessions and returns it.
@@ -144,7 +142,8 @@ func (s *Service) DeleteUser(ctx context.Context, id uuid.UUID) (User, error) {
 }
 
 // ChangePassword sets the password of the unmanaged user id after verifying
-// current, and ends every session of the user except the one of keepToken.
+// current, and ends every session of the user except the one of keepToken,
+// and every login challenge.
 // A wrong current password is ErrWrongPassword, also when the password
 // changed concurrently. It runs two argon2 operations.
 func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, keepToken, current, next string) error {
@@ -172,11 +171,6 @@ func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, keepToken, c
 	if err != nil {
 		return fmt.Errorf("change password: %w", err)
 	}
-	// A malformed token keeps no session.
-	var keep any
-	if h, ok := tokenHash(keepToken); ok {
-		keep = h
-	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx,
 			`UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ? AND managed = 0`,
@@ -189,11 +183,7 @@ func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, keepToken, c
 		} else if n == 0 {
 			return ErrWrongPassword
 		}
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM sessions WHERE user_id = ? AND (?2 IS NULL OR id_sha256 != ?2)`, id.String(), keep); err != nil {
-			return fmt.Errorf("delete other sessions: %w", err)
-		}
-		return nil
+		return endSessions(ctx, tx, id, keepToken)
 	})
 	if err != nil {
 		return fmt.Errorf("change password: %w", err)

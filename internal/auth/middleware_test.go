@@ -20,7 +20,7 @@ func TestRequireRoles(t *testing.T) {
 	mustCreate(t, s, "eve", "eve-password", RoleViewer)
 	mustCreate(t, s, "gone", "gone-password", RoleAdmin)
 	login := func(u, pw string) string {
-		tok, _, err := s.Login(ctx, u, pw)
+		tok, _, err := loginToken(ctx, s, u, pw)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -108,7 +108,7 @@ func TestRequireLogsLookupFailure(t *testing.T) {
 	var logs bytes.Buffer
 	s.Log = slog.New(slog.NewTextHandler(&logs, nil))
 	mustCreate(t, s, "root", "root-password", RoleAdmin)
-	tok, _, err := s.Login(context.Background(), "root", "root-password")
+	tok, _, err := loginToken(context.Background(), s, "root", "root-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestRequireLogsLookupFailure(t *testing.T) {
 func TestRequireNilLogDiscards(t *testing.T) {
 	s, st, _ := newService(t)
 	mustCreate(t, s, "root", "root-password", RoleAdmin)
-	tok, _, err := s.Login(context.Background(), "root", "root-password")
+	tok, _, err := loginToken(context.Background(), s, "root", "root-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestRequireReadsRoleLive(t *testing.T) {
 	if err := s.ReconcileUsers(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
-	tok, _, err := s.Login(ctx, "ops", "ops-password-1")
+	tok, _, err := loginToken(ctx, s, "ops", "ops-password-1")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,13 +2,14 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // SessionCookie is the name of the cookie that carries the session token.
@@ -32,54 +33,100 @@ var (
 	ErrNoSession = errors.New("no valid session")
 )
 
-// Login checks the credentials and opens a session. It returns the session
-// token (32 random bytes, unpadded base64url); only its sha256 is stored. An
-// unknown or disabled user is verified against a dummy hash, so every failure
-// costs the same argon2 work and returns ErrBadCredentials. Login also purges
-// expired sessions.
-func (s *Service) Login(ctx context.Context, username, pw string) (string, User, error) {
+// LoginResult is the outcome of a correct password: a session token, or for
+// a user with TOTP a challenge to answer with LoginTOTP.
+type LoginResult struct {
+	User User
+	// Token is the session token; empty while a TOTP code is still needed.
+	Token string
+	// Challenge is set when the user must answer it with a TOTP code
+	// (LoginTOTP) before a session opens.
+	Challenge string
+}
+
+// Login checks the credentials. For a user without TOTP it opens a session
+// and returns its token (32 random bytes, unpadded base64url; only its sha256
+// is stored). For a user with TOTP it opens no session and returns a login
+// challenge instead (see LoginTOTP). An unknown or disabled user is verified
+// against a dummy hash, so every failure costs the same argon2 work and
+// returns ErrBadCredentials. Login also purges expired sessions and
+// challenges.
+func (s *Service) Login(ctx context.Context, username, pw string) (LoginResult, error) {
 	row := s.DB.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE username = ?`, username)
 	u, hash, err := scanUser(row)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return "", User{}, s.failLogin(pw)
+		return LoginResult{}, s.failLogin(pw)
 	case err != nil:
-		return "", User{}, fmt.Errorf("login: read user: %w", err)
+		return LoginResult{}, fmt.Errorf("login: read user: %w", err)
 	case u.DisabledAt != nil:
-		return "", User{}, s.failLogin(pw)
+		return LoginResult{}, s.failLogin(pw)
 	}
 	ok, err := s.checkPassword(hash, pw)
 	if err != nil {
-		return "", User{}, fmt.Errorf("login: %w", err)
+		return LoginResult{}, fmt.Errorf("login: %w", err)
 	}
 	if !ok {
-		return "", User{}, ErrBadCredentials
+		return LoginResult{}, ErrBadCredentials
 	}
+	if u.TOTPEnabled {
+		ch, err := s.newChallenge(ctx, u.ID)
+		if err != nil {
+			return LoginResult{}, fmt.Errorf("login: %w", err)
+		}
+		return LoginResult{User: u, Challenge: ch}, nil
+	}
+	token, err := s.openSession(ctx, s.DB, u.ID, false)
+	if err != nil {
+		return LoginResult{}, fmt.Errorf("login: %w", err)
+	}
+	return LoginResult{User: u, Token: token}, nil
+}
 
-	raw := make([]byte, tokenLen)
-	if _, err := rand.Read(raw); err != nil {
-		return "", User{}, fmt.Errorf("login: read randomness: %w", err)
+// openSession purges expired sessions and opens one for the user, as long as
+// it is still enabled and, unless totpDone, still has no TOTP (either may
+// have changed since the caller read the user; then it is
+// ErrBadCredentials). It returns the session token.
+func (s *Service) openSession(ctx context.Context, db execer, id uuid.UUID, totpDone bool) (string, error) {
+	raw, err := s.newToken()
+	if err != nil {
+		return "", fmt.Errorf("open session: %w", err)
 	}
 	sum := sha256.Sum256(raw)
 	now := s.Now()
-	if _, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now.UnixMilli()); err != nil {
-		return "", User{}, fmt.Errorf("login: purge expired sessions: %w", err)
+	if _, err := db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now.UnixMilli()); err != nil {
+		return "", fmt.Errorf("purge expired sessions: %w", err)
 	}
-	// The user may have been disabled since it was read; insert only while
-	// it is still enabled.
-	res, err := s.DB.ExecContext(ctx,
+	res, err := db.ExecContext(ctx,
 		`INSERT INTO sessions(id_sha256, user_id, created_at, expires_at)
-		 SELECT ?, id, ?, ? FROM users WHERE id = ? AND disabled_at IS NULL`,
-		sum[:], now.UnixMilli(), now.Add(sessionTTL).UnixMilli(), u.ID.String())
+		 SELECT ?, id, ?, ? FROM users WHERE id = ? AND disabled_at IS NULL AND (? OR totp_enabled_at IS NULL)`,
+		sum[:], now.UnixMilli(), now.Add(sessionTTL).UnixMilli(), id.String(), totpDone)
 	if err != nil {
-		return "", User{}, fmt.Errorf("login: insert session: %w", err)
+		return "", fmt.Errorf("insert session: %w", err)
 	}
 	if n, err := res.RowsAffected(); err != nil {
-		return "", User{}, fmt.Errorf("login: insert session: rows affected: %w", err)
+		return "", fmt.Errorf("insert session: rows affected: %w", err)
 	} else if n == 0 {
-		return "", User{}, ErrBadCredentials
+		return "", ErrBadCredentials
 	}
-	return base64.RawURLEncoding.EncodeToString(raw), u, nil
+	return base64.RawURLEncoding.EncodeToString(raw), nil
+}
+
+// endSessions deletes every login challenge of the user and every session
+// except the one of keepToken; a malformed or empty keepToken keeps none.
+func endSessions(ctx context.Context, db execer, id uuid.UUID, keepToken string) error {
+	var keep any
+	if h, ok := tokenHash(keepToken); ok {
+		keep = h
+	}
+	if _, err := db.ExecContext(ctx,
+		`DELETE FROM sessions WHERE user_id = ? AND (?2 IS NULL OR id_sha256 != ?2)`, id.String(), keep); err != nil {
+		return fmt.Errorf("delete sessions: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM login_challenges WHERE user_id = ?`, id.String()); err != nil {
+		return fmt.Errorf("delete login challenges: %w", err)
+	}
+	return nil
 }
 
 // failLogin runs the same argon2 verification as a real login against the
@@ -111,7 +158,7 @@ func (s *Service) session(ctx context.Context, token string) (User, bool, error)
 	}
 	var expiresAt int64
 	row := s.DB.QueryRowContext(ctx,
-		`SELECT s.expires_at, u.id, u.username, u.role, u.managed, u.created_at, u.disabled_at, u.password_hash
+		`SELECT s.expires_at, u.id, u.username, u.role, u.managed, u.created_at, u.disabled_at, u.totp_enabled_at IS NOT NULL, u.password_hash
 		 FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_sha256 = ?`, sum)
 	u, _, err := scanUser(scanFunc(func(dest ...any) error {
 		return row.Scan(append([]any{&expiresAt}, dest...)...)

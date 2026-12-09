@@ -58,6 +58,7 @@ func newRegistryWith(d Deps) *registry {
 	r.register("restore", restoreCommand(d))
 	r.register("config", configCommand(d))
 	r.register("token", tokenCommand(d))
+	r.register("user", userCommand(d))
 	r.register("hub", hubCommand(d))
 	r.register("agent", agentCommand(d))
 	r.register("all-in-one", allInOneCommand(d))

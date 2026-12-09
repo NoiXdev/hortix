@@ -46,7 +46,7 @@ func TestReconcileUsersKeepsHashIfUnchanged(t *testing.T) {
 		t.Fatalf("stored hash does not verify the config password: %v %v", ok, err)
 	}
 
-	tok, _, err := s.Login(ctx, "ops", "ops-password-1")
+	tok, _, err := loginToken(ctx, s, "ops", "ops-password-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,11 +84,11 @@ func TestReconcileUsers(t *testing.T) {
 	// A UI-created user the config adopts, and one it never mentions.
 	mustCreate(t, s, "Adopted", "ui-password-1", RoleViewer)
 	mustCreate(t, s, "local", "local-password", RoleViewer)
-	adoptedTok, _, err := s.Login(ctx, "Adopted", "ui-password-1")
+	adoptedTok, _, err := loginToken(ctx, s, "Adopted", "ui-password-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	localTok, _, err := s.Login(ctx, "local", "local-password")
+	localTok, _, err := loginToken(ctx, s, "local", "local-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestReconcileUsers(t *testing.T) {
 	}
 
 	// ops logs in, then disappears from the config.
-	tok, _, err := s.Login(ctx, "ops", "ops-password-1")
+	tok, _, err := loginToken(ctx, s, "ops", "ops-password-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestReconcileUsers(t *testing.T) {
 	if n := countRows(t, db, `SELECT count(*) FROM sessions WHERE user_id = ?`, ops.id); n != 0 {
 		t.Errorf("sessions = %d, want the removed user's sessions deleted", n)
 	}
-	if _, _, err := s.Login(ctx, "ops", "ops-password-1"); !errors.Is(err, ErrBadCredentials) {
+	if _, _, err := loginToken(ctx, s, "ops", "ops-password-1"); !errors.Is(err, ErrBadCredentials) {
 		t.Errorf("removed user login = %v, want ErrBadCredentials", err)
 	}
 	if r := readUser(t, db, "adopted"); r.role != "viewer" {
@@ -149,7 +149,7 @@ func TestReconcileUsers(t *testing.T) {
 	if back := readUser(t, db, "ops"); back.disabled || back.role != "viewer" || back.id != ops.id || back.hash != ops.hash {
 		t.Errorf("returning user = %+v, want re-enabled viewer with the same id and hash", back)
 	}
-	if _, _, err := s.Login(ctx, "ops", "ops-password-1"); err != nil {
+	if _, _, err := loginToken(ctx, s, "ops", "ops-password-1"); err != nil {
 		t.Errorf("returning user login = %v", err)
 	}
 	if got := readUser(t, db, "local"); got != local {

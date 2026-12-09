@@ -44,6 +44,7 @@ func adminMutations(s seeded) []routeCase {
 		{http.MethodPost, "/api/v1/users", "/api/v1/users", map[string]any{"username": "u1", "password": "u1-password-1", "role": "viewer"}},
 		{http.MethodPut, "/api/v1/users/{id}", "/api/v1/users/" + anyUserID, map[string]any{"role": "viewer"}},
 		{http.MethodDelete, "/api/v1/users/{id}", "/api/v1/users/" + anyUserID, nil},
+		{http.MethodDelete, "/api/v1/users/{id}/totp", "/api/v1/users/" + anyUserID + "/totp", nil},
 	}
 }
 
@@ -52,12 +53,17 @@ func adminMutations(s seeded) []routeCase {
 const anyUserID = "00000000-0000-4000-8000-000000000001"
 
 // nonAdminMutations are the state-changing operations open to everyone
-// (setup, login) or to every signed-in user (logout, own password change).
+// (setup, login and its TOTP step) or to every signed-in user (logout, own
+// password change, own TOTP).
 var nonAdminMutations = []string{
 	"POST /api/v1/setup",
 	"POST /api/v1/session",
+	"POST /api/v1/session/totp",
 	"DELETE /api/v1/session",
 	"PUT /api/v1/session/password",
+	"POST /api/v1/session/totp/setup",
+	"POST /api/v1/session/totp/confirm",
+	"DELETE /api/v1/session/totp",
 }
 
 // readRoutes lists every GET operation. TestNoSecretsInResponses walks it
@@ -139,6 +145,9 @@ func TestViewerCannotMutate(t *testing.T) {
 	t.Run("audit log is admin-only", func(t *testing.T) {
 		wantProblem(t, f.do(request{method: http.MethodGet, path: "/api/v1/audit", cookie: viewerC}), http.StatusForbidden, "forbidden")
 	})
+	t.Run("user list is admin-only", func(t *testing.T) {
+		wantProblem(t, f.do(request{method: http.MethodGet, path: "/api/v1/users", cookie: viewerC}), http.StatusForbidden, "forbidden")
+	})
 	if n := len(f.auditRows("agent.revoke")) + len(f.auditRows("token.create")); n != 0 {
 		t.Errorf("refused requests wrote %d audit rows", n)
 	}
@@ -192,6 +201,7 @@ func TestAuditWritten(t *testing.T) {
 	f.addUser("frank", "frank-password-1", "viewer")
 	frank := "/api/v1/users/" + f.userID("frank")
 
+	var totpSecret, totpCodeUsed string
 	tests := []struct {
 		action string
 		req    request
@@ -206,14 +216,28 @@ func TestAuditWritten(t *testing.T) {
 		{"agent.revoke", request{method: http.MethodDelete, path: "/api/v1/agents/" + s.agent.String()}, "admin agent.revoke " + s.agent.String() + " "},
 		{"user.create", request{method: http.MethodPost, path: "/api/v1/users", body: map[string]any{"username": "erin", "password": newUserPW, "role": "viewer"}}, "admin user.create erin "},
 		{"user.update", request{method: http.MethodPut, path: frank, body: map[string]any{"role": "admin", "password": newUserPW}}, "admin user.update frank "},
+		{"user.totp_reset", request{method: http.MethodDelete, path: frank + "/totp"}, "admin user.totp_reset frank "},
 		{"user.delete", request{method: http.MethodDelete, path: frank}, "admin user.delete frank "},
+		{"session.totp_enable", request{method: http.MethodPost, path: "/api/v1/session/totp/confirm"}, "admin session.totp_enable admin "},
+		{"session.totp_disable", request{method: http.MethodDelete, path: "/api/v1/session/totp", body: map[string]any{"password": adminPW}}, "admin session.totp_disable admin "},
 		{"session.password_change", request{method: http.MethodPut, path: "/api/v1/session/password", body: map[string]any{"current": adminPW, "new": newAdminPW}}, "admin session.password_change admin "},
 		{"session.logout", request{method: http.MethodDelete, path: "/api/v1/session"}, "admin session.logout admin "},
+	}
+	// prep returns the body of a request that needs earlier steps.
+	prep := map[string]func(t *testing.T) any{
+		"session.totp_enable": func(t *testing.T) any {
+			totpSecret = f.setupTOTP(adminC).Secret
+			totpCodeUsed = totpCode(t, totpSecret, f.clk.Now())
+			return map[string]any{"code": totpCodeUsed}
+		},
 	}
 	var token string
 	for _, tt := range tests {
 		t.Run(tt.action, func(t *testing.T) {
 			tt.req.cookie = adminC
+			if p := prep[tt.action]; p != nil {
+				tt.req.body = p(t)
+			}
 			w := f.do(tt.req)
 			if w.Code >= 300 {
 				t.Fatalf("status %d: %s", w.Code, w.Body)
@@ -230,7 +254,7 @@ func TestAuditWritten(t *testing.T) {
 			if !strings.HasPrefix(rows[0], tt.want) {
 				t.Errorf("audit row = %q, want it to start with %q", rows[0], tt.want)
 			}
-			for _, secret := range []string{targetSecret, targetAccess, credPassword, hubIdentity, adminPW, token, newUserPW, newAdminPW, "argon2"} {
+			for _, secret := range []string{targetSecret, targetAccess, credPassword, hubIdentity, adminPW, token, newUserPW, newAdminPW, "argon2", totpSecret, totpCodeUsed, "otpauth"} {
 				if secret != "" && strings.Contains(rows[0], secret) {
 					t.Errorf("audit row %q holds a secret", rows[0])
 				}
@@ -259,8 +283,11 @@ func TestNoSecretsInResponses(t *testing.T) {
 	if !strings.Contains(w.Body.String(), hubIdentity) {
 		t.Fatalf("reveal: %d %s", w.Code, w.Body)
 	}
-	// No response may carry a password hash either.
-	secrets := []string{targetSecret, targetAccess, credPassword, hubIdentity, token, adminPW, "argon2", "password_hash"}
+	// A pending TOTP secret is stored; only its setup response shows it.
+	totpKey := f.setupTOTP(adminC)
+	// No response may carry a password hash or a TOTP secret either.
+	secrets := []string{targetSecret, targetAccess, credPassword, hubIdentity, token, adminPW, "argon2", "password_hash",
+		totpKey.Secret, "totp_secret", "otpauth"}
 
 	routes := readRoutes(s)
 	t.Run("every read is listed", func(t *testing.T) {

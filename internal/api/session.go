@@ -50,6 +50,21 @@ type sessionView struct {
 	Role     string `json:"role" enum:"admin,viewer"`
 }
 
+// loginView answers the password step: the signed-in user, and for a user
+// with TOTP the challenge to answer with the code.
+type loginView struct {
+	Username     string `json:"username"`
+	Role         string `json:"role" enum:"admin,viewer"`
+	TOTPRequired bool   `json:"totp_required,omitempty" doc:"The user has TOTP: no session yet; answer the challenge with POST /session/totp"`
+	Challenge    string `json:"challenge,omitempty" doc:"Single-use, valid for 5 minutes and 5 codes; set with totp_required"`
+}
+
+// loginOutput sets the session cookie, unless a TOTP code is still needed.
+type loginOutput struct {
+	SetCookie string `header:"Set-Cookie" doc:"The session cookie; absent while a TOTP code is required"`
+	Body      loginView
+}
+
 type sessionOutput struct {
 	SetCookie http.Cookie `header:"Set-Cookie"`
 	Body      sessionView
@@ -95,8 +110,12 @@ func (s *server) sessionRoutes() {
 	}, s.completeSetupOp)
 	route(s, public, huma.Operation{
 		OperationID: "login", Method: http.MethodPost, Path: "/session",
-		Summary: "Sign in; sets the session cookie",
+		Summary: "Sign in; sets the session cookie, or for a user with TOTP returns a challenge for POST /session/totp",
 	}, s.loginOp)
+	route(s, public, huma.Operation{
+		OperationID: "login-totp", Method: http.MethodPost, Path: "/session/totp",
+		Summary: "Answer a login challenge with a TOTP code; sets the session cookie",
+	}, s.loginTOTPOp)
 	route(s, viewer, huma.Operation{
 		OperationID: "get-session", Method: http.MethodGet, Path: "/session",
 		Summary: "The signed-in user",
@@ -110,6 +129,7 @@ func (s *server) sessionRoutes() {
 		OperationID: "change-own-password", Method: http.MethodPut, Path: "/session/password", DefaultStatus: http.StatusNoContent,
 		Summary: "Change the signed-in user's password; ends every other session of the user",
 	}, s.changeOwnPassword)
+	s.totpRoutes()
 }
 
 func (s *server) setupStatus(ctx context.Context, _ *struct{}) (*setupStatusOutput, error) {
@@ -145,12 +165,12 @@ func (s *server) completeSetupOp(ctx context.Context, in *setupInput) (*struct{}
 	return nil, nil
 }
 
-func (s *server) loginOp(ctx context.Context, in *loginInput) (*sessionOutput, error) {
+func (s *server) loginOp(ctx context.Context, in *loginInput) (*loginOutput, error) {
 	release, err := s.acquireHashSlot(ctx)
 	if err != nil {
 		return nil, err
 	}
-	token, u, err := s.login(ctx, in.Body.Username, in.Body.Password)
+	res, err := s.login(ctx, in.Body.Username, in.Body.Password)
 	release()
 	if errors.Is(err, auth.ErrBadCredentials) {
 		s.audit(ctx, "anonymous", "session.login_failed", in.Body.Username, nil)
@@ -159,9 +179,16 @@ func (s *server) loginOp(ctx context.Context, in *loginInput) (*sessionOutput, e
 	if err != nil {
 		return nil, err
 	}
+	u := res.User
+	out := &loginOutput{Body: loginView{Username: u.Username, Role: string(u.Role)}}
+	if res.Challenge != "" {
+		// No cookie at all: the session opens with the code (loginTOTPOp).
+		out.Body.TOTPRequired, out.Body.Challenge = true, res.Challenge
+		return out, nil
+	}
 	s.audit(ctx, u.Username, "session.login", u.Username, nil)
-	out := &sessionOutput{SetCookie: s.sessionCookie(token, int(sessionMaxAge.Seconds()), in.secure)}
-	out.Body = sessionView{Username: u.Username, Role: string(u.Role)}
+	c := s.sessionCookie(res.Token, int(sessionMaxAge.Seconds()), in.secure)
+	out.SetCookie = c.String()
 	return out, nil
 }
 

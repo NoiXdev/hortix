@@ -8,7 +8,8 @@ import (
 )
 
 // Audit records that actor did action on object. actor is a username,
-// "config" for changes from the config file or "system" for internal actions.
+// "config" for changes from the config file, "cli" for the command line on
+// the hub host or "system" for internal actions.
 // detail is stored as JSON.
 //
 // detail must never carry secrets (passwords, hashes, tokens, keys, target

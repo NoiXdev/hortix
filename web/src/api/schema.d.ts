@@ -344,7 +344,7 @@ export interface paths {
         /** The signed-in user */
         get: operations["get-session"];
         put?: never;
-        /** Sign in; sets the session cookie */
+        /** Sign in; sets the session cookie, or for a user with TOTP returns a challenge for POST /session/totp */
         post: operations["login"];
         /** Sign out; expires the session cookie */
         delete: operations["logout"];
@@ -364,6 +364,58 @@ export interface paths {
         /** Change the signed-in user's password; ends every other session of the user */
         put: operations["change-own-password"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer a login challenge with a TOTP code; sets the session cookie */
+        post: operations["login-totp"];
+        /** Disable the signed-in user's TOTP with the password; ends every other session of the user */
+        delete: operations["disable-totp"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/totp/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable the pending TOTP secret with a code from it; ends every other session of the user */
+        post: operations["confirm-totp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/totp/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draw a new TOTP secret for the signed-in user, pending until confirmed; refused while TOTP is enabled */
+        post: operations["setup-totp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -506,6 +558,23 @@ export interface paths {
         post?: never;
         /** Delete a user and end its sessions */
         delete: operations["delete-user"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disable a user's TOTP, config-managed users included, and end the user's sessions; for a lost authenticator */
+        delete: operations["reset-user-totp"];
         options?: never;
         head?: never;
         patch?: never;
@@ -827,6 +896,21 @@ export interface components {
             password: string;
             username: string;
         };
+        LoginView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/LoginView.json
+             */
+            readonly $schema?: string;
+            /** @description Single-use, valid for 5 minutes and 5 codes; set with totp_required */
+            challenge?: string;
+            /** @enum {string} */
+            role: "admin" | "viewer";
+            /** @description The user has TOTP: no session yet; answer the challenge with POST /session/totp */
+            totp_required?: boolean;
+            username: string;
+        };
         MemberView: {
             container: string;
             /** @description The credential id the container's label names, empty for none */
@@ -1132,6 +1216,50 @@ export interface components {
             /** @description How long the token is valid, 5m to 720h (default 24h) */
             ttl?: string;
         };
+        TotpConfirmInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/TotpConfirmInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The current code of the pending secret */
+            code: string;
+        };
+        TotpDisableInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/TotpDisableInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The signed-in user's password */
+            password: string;
+        };
+        TotpLoginInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/TotpLoginInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description From the password step */
+            challenge: string;
+            /** @description The current 6-digit TOTP code */
+            code: string;
+        };
+        TotpSetupOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/TotpSetupOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The secret as an otpauth:// URL for a QR code; shown once */
+            otpauth_url: string;
+            /** @description Base32 secret; shown once, here only */
+            secret: string;
+        };
         UpdateCredentialInputBody: {
             /**
              * Format: uri
@@ -1177,6 +1305,8 @@ export interface components {
             managed: boolean;
             /** @enum {string} */
             role: "admin" | "viewer";
+            /** @description The user signs in with a TOTP code after the password */
+            totp_enabled: boolean;
             username: string;
         };
         UsersOutputBody: {
@@ -2067,7 +2197,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionView"];
+                    "application/json": components["schemas"]["LoginView"];
                 };
             };
             /** @description Error */
@@ -2132,6 +2262,136 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "login-totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpLoginInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "disable-totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                hortix_session?: string;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpDisableInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "confirm-totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                hortix_session?: string;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpConfirmInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "setup-totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpSetupOutputBody"];
+                };
             };
             /** @description Error */
             default: {
@@ -2519,6 +2779,35 @@ export interface operations {
         };
     };
     "delete-user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "reset-user-totp": {
         parameters: {
             query?: never;
             header?: never;

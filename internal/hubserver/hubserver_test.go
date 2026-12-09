@@ -203,3 +203,16 @@ func TestHubKeyForgottenOnlyAfterReveal(t *testing.T) {
 		})
 	}
 }
+
+func TestHubWiresTOTPSecretBox(t *testing.T) {
+	f := testConfig(t)
+	f.Users = []config.User{{Username: "admin", Role: "admin", Password: adminPassword}}
+	h := startHub(t, f, Deps{})
+	c := login(t, h, "admin", adminPassword)
+	if resp := c.do(t, http.MethodPost, "/api/v1/session/totp/setup", ""); resp.StatusCode != http.StatusOK {
+		t.Fatalf("TOTP setup = %d, want 200:\n%s", resp.StatusCode, h.logs)
+	}
+	if strings.Contains(h.logs.String(), "otpauth") {
+		t.Error("the otpauth URL was logged")
+	}
+}

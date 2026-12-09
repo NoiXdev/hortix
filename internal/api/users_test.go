@@ -13,12 +13,13 @@ import (
 
 // userResp is a user as GET /users returns it.
 type userResp struct {
-	ID        string    `json:"id"`
-	Username  string    `json:"username"`
-	Role      string    `json:"role"`
-	Managed   bool      `json:"managed"`
-	Disabled  bool      `json:"disabled"`
-	CreatedAt time.Time `json:"created_at"`
+	ID          string    `json:"id"`
+	Username    string    `json:"username"`
+	Role        string    `json:"role"`
+	Managed     bool      `json:"managed"`
+	Disabled    bool      `json:"disabled"`
+	TOTPEnabled bool      `json:"totp_enabled"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 func (f *fixture) users(t *testing.T, c *http.Cookie) []userResp {

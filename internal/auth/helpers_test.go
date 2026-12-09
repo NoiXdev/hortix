@@ -3,11 +3,13 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/noixdev/hortix/internal/secretbox"
 	"github.com/noixdev/hortix/internal/store"
 )
 
@@ -48,7 +50,23 @@ func newService(t *testing.T) (*Service, *store.Store, *testClock) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	clk := &testClock{now: t0}
-	return &Service{DB: st.DB(), Now: clk.Now, hash: cheapHash}, st, clk
+	return &Service{DB: st.DB(), Now: clk.Now, Box: secretbox.New(testBoxKey), hash: cheapHash}, st, clk
+}
+
+// testBoxKey is the secretbox key of every test Service.
+var testBoxKey = [32]byte{7, 7, 7}
+
+// loginToken signs in with a password and returns the session token; it
+// fails when the user needs a second factor.
+func loginToken(ctx context.Context, s *Service, username, pw string) (string, User, error) {
+	r, err := s.Login(ctx, username, pw)
+	if err != nil {
+		return "", User{}, err
+	}
+	if r.Challenge != "" {
+		return "", User{}, errors.New("login needs a TOTP code")
+	}
+	return r.Token, r.User, nil
 }
 
 // mustCreate creates a user or fails the test.

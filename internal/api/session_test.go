@@ -171,10 +171,10 @@ func TestPasswordHashConcurrencyCap(t *testing.T) {
 	bob := "/api/v1/users/" + f.userID("bob")
 	entered := make(chan struct{}, hashSlots)
 	release := make(chan struct{})
-	f.srv.login = func(context.Context, string, string) (string, auth.User, error) {
+	f.srv.login = func(context.Context, string, string) (auth.LoginResult, error) {
 		entered <- struct{}{}
 		<-release
-		return "", auth.User{}, auth.ErrBadCredentials
+		return auth.LoginResult{}, auth.ErrBadCredentials
 	}
 	loginReq := request{method: http.MethodPost, path: "/api/v1/session", body: map[string]string{"username": "a", "password": "b"}}
 
@@ -203,6 +203,8 @@ func TestPasswordHashConcurrencyCap(t *testing.T) {
 		{"set password", request{method: http.MethodPut, path: bob, cookie: adminC, body: map[string]string{"password": "bob-password-2"}}},
 		{"change own password", request{method: http.MethodPut, path: "/api/v1/session/password", cookie: adminC,
 			body: map[string]string{"current": adminPW, "new": "admin-password-2"}}},
+		{"disable TOTP", request{method: http.MethodDelete, path: "/api/v1/session/totp", cookie: adminC,
+			body: map[string]string{"password": adminPW}}},
 	}
 	for _, b := range blocked {
 		t.Run(b.name, func(t *testing.T) {

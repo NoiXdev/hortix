@@ -14,18 +14,19 @@ import (
 
 // userView is a hub user; it never carries the password or its hash.
 type userView struct {
-	ID        string    `json:"id" format:"uuid"`
-	Username  string    `json:"username"`
-	Role      string    `json:"role" enum:"admin,viewer"`
-	Managed   bool      `json:"managed" doc:"The config file owns the user; it is read-only here"`
-	Disabled  bool      `json:"disabled" doc:"The user cannot sign in"`
-	CreatedAt time.Time `json:"created_at"`
+	ID          string    `json:"id" format:"uuid"`
+	Username    string    `json:"username"`
+	Role        string    `json:"role" enum:"admin,viewer"`
+	Managed     bool      `json:"managed" doc:"The config file owns the user; it is read-only here"`
+	Disabled    bool      `json:"disabled" doc:"The user cannot sign in"`
+	TOTPEnabled bool      `json:"totp_enabled" doc:"The user signs in with a TOTP code after the password"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 func newUserView(u auth.User) userView {
 	return userView{
 		ID: u.ID.String(), Username: u.Username, Role: string(u.Role),
-		Managed: u.Managed, Disabled: u.DisabledAt != nil, CreatedAt: u.CreatedAt,
+		Managed: u.Managed, Disabled: u.DisabledAt != nil, TOTPEnabled: u.TOTPEnabled, CreatedAt: u.CreatedAt,
 	}
 }
 
@@ -82,6 +83,10 @@ func (s *server) userRoutes() {
 		OperationID: "delete-user", Method: http.MethodDelete, Path: "/users/{id}", DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a user and end its sessions",
 	}, s.deleteUser)
+	route(s, admin, huma.Operation{
+		OperationID: "reset-user-totp", Method: http.MethodDelete, Path: "/users/{id}/totp", DefaultStatus: http.StatusNoContent,
+		Summary: "Disable a user's TOTP, config-managed users included, and end the user's sessions; for a lost authenticator",
+	}, s.resetUserTOTP)
 }
 
 func (s *server) listUsers(ctx context.Context, _ *struct{}) (*usersOutput, error) {
@@ -149,6 +154,19 @@ func (s *server) deleteUser(ctx context.Context, in *userIDInput) (*struct{}, er
 		return nil, s.userErr(err)
 	}
 	s.audit(ctx, actor(ctx), "user.delete", u.Username, nil)
+	return nil, nil
+}
+
+func (s *server) resetUserTOTP(ctx context.Context, in *userIDInput) (*struct{}, error) {
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error404NotFound("user not found")
+	}
+	u, err := s.d.Auth.ResetTOTP(ctx, id)
+	if err != nil {
+		return nil, s.userErr(err)
+	}
+	s.audit(ctx, actor(ctx), "user.totp_reset", u.Username, nil)
 	return nil, nil
 }
 

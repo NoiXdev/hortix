@@ -150,8 +150,8 @@ func (s *Service) reconcileTx(ctx context.Context, tx *sql.Tx, users []config.Us
 		// UI-created user) ends the user's sessions. A role change alone
 		// needs nothing: Session reads the role on every request.
 		if slices.Contains(changed, "password") || slices.Contains(changed, "adopted") {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, e.ID.String()); err != nil {
-				return fmt.Errorf("users[%d]: delete sessions: %w", i, err)
+			if err := endSessions(ctx, tx, e.ID, ""); err != nil {
+				return fmt.Errorf("users[%d]: %w", i, err)
 			}
 		}
 		if err := insertAudit(ctx, tx, now, configActor, "user.update", cu.Username, userChange{Role: role, Changed: changed}); err != nil {
@@ -167,8 +167,8 @@ func (s *Service) reconcileTx(ctx context.Context, tx *sql.Tx, users []config.Us
 		if _, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = ? WHERE id = ?`, now.UnixMilli(), e.ID.String()); err != nil {
 			return fmt.Errorf("disable user: %w", err)
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, e.ID.String()); err != nil {
-			return fmt.Errorf("delete sessions of disabled user: %w", err)
+		if err := endSessions(ctx, tx, e.ID, ""); err != nil {
+			return fmt.Errorf("end sessions of disabled user: %w", err)
 		}
 		if err := insertAudit(ctx, tx, now, configActor, "user.disable", e.Username, userChange{Role: e.Role}); err != nil {
 			return err

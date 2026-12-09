@@ -54,7 +54,7 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 	h.ca = ca.New(st, box, d.Now)
 	h.enroll = enroll.New(db, d.Now)
 	h.catalog = catalog.New(db, box, d.Now)
-	h.auth = &auth.Service{DB: db, Now: d.Now, Log: d.Log}
+	h.auth = &auth.Service{DB: db, Now: d.Now, Log: d.Log, Box: box}
 	h.setup = &auth.Setup{Store: st, Service: h.auth}
 	h.runs = &runs.Service{DB: db, Now: d.Now, Log: d.Log}
 	h.reg = hubrpc.NewRegistry()
