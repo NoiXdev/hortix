@@ -214,3 +214,21 @@ func presentJobs(ctx context.Context, q querier, agentID string) ([]presentJob, 
 	}
 	return out, nil
 }
+
+// Orphans returns the label problems of the agent's latest inventory that
+// belong to no job. An agent without an inventory has none.
+func (c *Catalog) Orphans(ctx context.Context, agentID uuid.UUID) ([]*agentpb.Problem, error) {
+	var raw string
+	err := c.db.QueryRowContext(ctx, `SELECT problems_json FROM orphans WHERE agent_id = ?`, agentID.String()).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get orphans: %w", err)
+	}
+	ps, err := decodeProblems(raw)
+	if err != nil {
+		return nil, fmt.Errorf("get orphans: %w", err)
+	}
+	return ps, nil
+}

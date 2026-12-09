@@ -97,7 +97,11 @@ func (s *server) jobRoutes() {
 	}, s.runNow)
 }
 
-func (s *server) listJobs(ctx context.Context, _ *struct{}) (*jobsOutput, error) {
+type listJobsInput struct {
+	Agent string `query:"agent" doc:"Only the jobs of this agent id"`
+}
+
+func (s *server) listJobs(ctx context.Context, in *listJobsInput) (*jobsOutput, error) {
 	jobs, err := s.d.Catalog.ListJobs(ctx)
 	if err != nil {
 		return nil, err
@@ -109,6 +113,9 @@ func (s *server) listJobs(ctx context.Context, _ *struct{}) (*jobsOutput, error)
 	out := &jobsOutput{}
 	out.Body.Jobs = make([]jobView, 0, len(jobs))
 	for _, j := range jobs {
+		if in.Agent != "" && j.AgentID.String() != in.Agent {
+			continue
+		}
 		out.Body.Jobs = append(out.Body.Jobs, st.view(j))
 	}
 	return out, nil

@@ -23,6 +23,7 @@ func adminMutations(s seeded) []routeCase {
 	target, policy := "/api/v1/targets/"+s.target.ID, "/api/v1/policies/"+s.policy.ID
 	return []routeCase{
 		{http.MethodPost, "/api/v1/agents/tokens", "/api/v1/agents/tokens", map[string]any{}},
+		{http.MethodPut, "/api/v1/agents/{id}", "/api/v1/agents/" + s.agent.String(), map[string]any{"name": "web2"}},
 		{http.MethodDelete, "/api/v1/agents/{id}", "/api/v1/agents/" + s.agent.String(), nil},
 		{http.MethodPut, "/api/v1/jobs/{agent}/{job}/policy", job + "/policy", map[string]any{"policy_id": nil}},
 		{http.MethodPost, "/api/v1/jobs/{agent}/{job}/run", job + "/run", nil},
@@ -59,6 +60,7 @@ func readRoutes(s seeded) []routeCase {
 		{http.MethodGet, "/api/v1/setup/status", "/api/v1/setup/status", nil},
 		{http.MethodGet, "/api/v1/session", "/api/v1/session", nil},
 		{http.MethodGet, "/api/v1/agents", "/api/v1/agents", nil},
+		{http.MethodGet, "/api/v1/agents/{id}", "/api/v1/agents/" + s.agent.String(), nil},
 		{http.MethodGet, "/api/v1/jobs", "/api/v1/jobs", nil},
 		{http.MethodGet, "/api/v1/jobs/{agent}/{job}", job, nil},
 		{http.MethodGet, "/api/v1/runs", "/api/v1/runs", nil},
@@ -188,6 +190,7 @@ func TestAuditWritten(t *testing.T) {
 		{"job.run", request{method: http.MethodPost, path: job + "/run"}, "admin job.run " + jobObj + " "},
 		{"encryption.reveal", request{method: http.MethodPost, path: "/api/v1/encryption/reveal"}, "admin encryption.reveal hub-key "},
 		{"config.reload", request{method: http.MethodPost, path: "/api/v1/config/reload"}, "admin config.reload config "},
+		{"agent.rename", request{method: http.MethodPut, path: "/api/v1/agents/" + s.agent.String(), body: map[string]any{"name": "web2"}}, "admin agent.rename " + s.agent.String() + " "},
 		{"agent.revoke", request{method: http.MethodDelete, path: "/api/v1/agents/" + s.agent.String()}, "admin agent.revoke " + s.agent.String() + " "},
 		{"session.logout", request{method: http.MethodDelete, path: "/api/v1/session"}, "admin session.logout admin "},
 	}

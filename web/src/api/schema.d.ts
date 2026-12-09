@@ -45,8 +45,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
+        /** One agent with its time zone and orphan label problems */
+        get: operations["get-agent"];
+        /** Rename an agent */
+        put: operations["rename-agent"];
         post?: never;
         /** Revoke an agent and cut its streams */
         delete: operations["revoke-agent"];
@@ -460,6 +462,31 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgentDetailView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/AgentDetailView.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description When the agent enrolled
+             */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_seen_at: string | null;
+            name: string;
+            online: boolean;
+            /** @description Label problems of containers that belong to no job */
+            orphans: components["schemas"]["ProblemView"][] | null;
+            revoked: boolean;
+            /** @description The zone the agent evaluates schedules in; empty while unknown */
+            timezone: string;
+            version: string;
+        };
         AgentView: {
             /** Format: uuid */
             id: string;
@@ -532,6 +559,8 @@ export interface components {
             readonly $schema?: string;
             /** Format: date-time */
             expires_at: string;
+            /** @description The hub's public gRPC address for the enrollment command; empty when not configured */
+            hub_url: string;
             /** @description Shown only in this response */
             token: string;
         };
@@ -796,6 +825,16 @@ export interface components {
              */
             readonly $schema?: string;
             warnings: string[] | null;
+        };
+        RenameAgentInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/RenameAgentInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The new display name, 1-64 characters */
+            name: string;
         };
         ResultView: {
             error: string;
@@ -1100,6 +1139,70 @@ export interface operations {
             };
         };
     };
+    "get-agent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDetailView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "rename-agent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameAgentInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "revoke-agent": {
         parameters: {
             query?: never;
@@ -1376,7 +1479,10 @@ export interface operations {
     };
     "list-jobs": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only the jobs of this agent id */
+                agent?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

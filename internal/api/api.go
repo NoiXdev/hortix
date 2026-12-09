@@ -69,8 +69,11 @@ type Deps struct {
 	// PublicURL is the address browsers use; an https URL makes the
 	// session cookie Secure, and its origin is trusted for mutations.
 	PublicURL string
-	Version   string
-	Now       func() time.Time
+	// HubURL is the hub's public gRPC address that enrollment commands use;
+	// "" when not configured.
+	HubURL  string
+	Version string
+	Now     func() time.Time
 	// Log receives internal errors; nil discards.
 	Log *slog.Logger
 }
