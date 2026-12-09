@@ -8,6 +8,8 @@ export const deAuth: Catalogue['auth'] = {
     submit: 'Anmelden',
     invalid: 'Benutzername oder Passwort ist falsch.',
     setupDone: 'Admin angelegt. Melden Sie sich an, um fortzufahren.',
+    cookieDropped:
+      'Angemeldet, aber der Browser hat das Sitzungs-Cookie nicht behalten. Öffnen Sie den Hub unter seiner öffentlichen https-Adresse, oder entfernen Sie hub.public_url, um ihn über einfaches http zu nutzen.',
   },
   totp: {
     title: 'Zwei-Faktor-Anmeldung',
@@ -17,6 +19,11 @@ export const deAuth: Catalogue['auth'] = {
     codeFormat: 'Geben Sie den 6-stelligen Code ein.',
     wrongCode: 'Falscher Code.',
     expired: 'Die Anmeldung ist abgelaufen. Geben Sie Ihr Passwort erneut ein.',
+    locked: {
+      one: 'Zu viele falsche Codes. Versuchen Sie es in {count} Minute erneut.',
+      other: 'Zu viele falsche Codes. Versuchen Sie es in {count} Minuten erneut.',
+    },
+    lockedLater: 'Zu viele falsche Codes. Versuchen Sie es später erneut.',
     back: 'Zurück zur Anmeldung',
   },
   setup: {

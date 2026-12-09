@@ -6,6 +6,8 @@ export const enAuth = {
     submit: 'Sign in',
     invalid: 'Wrong username or password.',
     setupDone: 'Admin created. Sign in to continue.',
+    cookieDropped:
+      'Signed in, but the browser did not keep the session cookie. Open the hub at its public https address, or unset hub.public_url to use it over plain http.',
   },
   totp: {
     title: 'Two-factor authentication',
@@ -15,6 +17,8 @@ export const enAuth = {
     codeFormat: 'Enter the 6-digit code.',
     wrongCode: 'Wrong code.',
     expired: 'The sign-in has expired. Enter your password again.',
+    locked: { one: 'Too many wrong codes. Try again in {count} minute.', other: 'Too many wrong codes. Try again in {count} minutes.' },
+    lockedLater: 'Too many wrong codes. Try again later.',
     back: 'Back to sign in',
   },
   setup: {

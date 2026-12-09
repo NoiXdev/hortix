@@ -1,5 +1,7 @@
 # Hortix hub: web UI and API on 8080, agent gateway on 8443.
-# Web UI: http://<host>:8080, or HORTIX_PUBLIC_URL behind your reverse proxy.
+# Web UI: http://<host>:8080. Once HORTIX_PUBLIC_URL is set (the https
+# address of your reverse proxy), open the UI only at that address: the
+# session cookie is then Secure, and a browser on plain http drops it.
 #
 # Put the web UI behind your reverse proxy for TLS. Port 8443 carries gRPC
 # with the hub's own CA and mutual TLS: publish it directly (no TLS
@@ -18,15 +20,15 @@
 #      policies, users and credentials.
 #   4. Put the remaining variables into .env:
 #        HORTIX_GRPC_PUBLIC_ADDR=hortix.example.com:8443  # what agents dial
-#        HORTIX_PUBLIC_URL=https://hortix.example.com
+#        HORTIX_PUBLIC_URL=https://hortix.example.com  # only behind https; unset for plain http
 #        S3_ACCESS_KEY=...       # target "offsite"
 #        SHOP_DB_PASSWORD=...    # credential "shop-db"
 #      and check the file:
 #        docker compose -f hub.yml run --rm hub config validate /etc/hortix/hortix.yml
 #   5. docker compose -f hub.yml up -d
 #
-# On first start without users the hub logs a setup token: open
-# <public_url>/setup to create the first admin, or declare users in the
+# On first start without users the hub logs a setup token: open /setup on
+# the web UI to create the first admin, or declare users in the
 # config file. Create an enrollment token for each agent:
 #
 #   docker compose -f hub.yml exec hub hortix token create
@@ -45,7 +47,8 @@ services:
     environment:
       HORTIX_SECRET_KEY: ${HORTIX_SECRET_KEY}
       HORTIX_HUB_GRPC_PUBLIC_ADDR: ${HORTIX_GRPC_PUBLIC_ADDR:-hortix.example.com:8443}
-      HORTIX_HUB_PUBLIC_URL: ${HORTIX_PUBLIC_URL:-https://hortix.example.com}
+      # Empty means unset: the hub then serves the UI over plain http.
+      HORTIX_HUB_PUBLIC_URL: ${HORTIX_PUBLIC_URL:-}
       # Secrets referenced from the config file.
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       SHOP_DB_PASSWORD: ${SHOP_DB_PASSWORD}

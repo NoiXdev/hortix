@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
 import { useT } from '../../i18n/useT.ts';
-import { safeNext } from '../../lib/session.ts';
+import { safeNext, sessionQuery } from '../../lib/session.ts';
 import { AuthShell } from '../../ui/auth-shell.tsx';
 import { Button } from '../../ui/button.tsx';
 import { errorText } from '../../ui/errorText.ts';
@@ -30,8 +30,14 @@ interface Credentials {
  * to `next` (a path on this site) or the overview.
  *
  * Passwords and codes go through plain requests, not useMutation, so they
- * never sit in the mutation cache. A 429 (too many codes, or a busy hub)
- * shows the server's reason and is not retried.
+ * never sit in the mutation cache. A 429 is not retried: on the code step it
+ * is the TOTP lock, shown with the minutes left (Retry-After); on the
+ * password step a busy hub, shown with the server's reason.
+ *
+ * Before leaving, it checks that the browser kept the session cookie (GET
+ * /session): a hub whose public URL is https sets a Secure cookie, which a
+ * browser on plain http drops. Without the check the route guard would send
+ * the user back here without a word.
  */
 export function LoginPage() {
   const t = useT();
@@ -52,13 +58,26 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function signedIn() {
+  /** signedIn leaves for `next` once the session cookie works; it returns
+   *  false, with the reason shown, when the browser did not keep it. */
+  async function signedIn(): Promise<boolean> {
     // A new session starts from an empty cache: nothing of a previous one
-    // on this tab may be shown to this user. The route guard then fetches
-    // GET /session itself (the login responses lack parts of it, e.g. the
-    // config path), while this page stays until the navigation lands.
+    // on this tab may be shown to this user. GET /session (not the login
+    // response, which lacks e.g. the config path) then seeds the session
+    // the route guard reads, while this page stays until the navigation
+    // lands.
     queryClient.clear();
+    try {
+      await queryClient.fetchQuery(sessionQuery);
+    } catch (err) {
+      if (isApiError(err, 401)) {
+        setError(t('auth.login.cookieDropped'));
+        return false;
+      }
+      // Anything else: the route guard asks again and shows its own error.
+    }
     await navigate({ href: safeNext(next), replace: true });
+    return true;
   }
 
   async function submitPassword({ username, password }: Credentials) {
@@ -86,14 +105,18 @@ export function LoginPage() {
     setError(null);
     try {
       await unwrap(api.POST('/api/v1/session/totp', { body: { challenge, code } }));
-      await signedIn();
-      return true;
+      if (await signedIn()) return true;
+      // The challenge is spent; signing in again starts at the password.
+      setChallenge(null);
+      return false;
     } catch (err) {
       if (isApiError(err, 401) && err.detail === INVALID_CODE) {
         setError(t('auth.totp.wrongCode'));
       } else if (isApiError(err, 401)) {
         setChallenge(null);
         setError(t('auth.totp.expired'));
+      } else if (isApiError(err, 429)) {
+        setError(lockedText(err.retryAfter));
       } else {
         setError(errorText(err, t));
       }
@@ -101,6 +124,11 @@ export function LoginPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** The TOTP lock with the minutes left, rounded up, when the hub said. */
+  function lockedText(retryAfter: number | undefined): string {
+    return retryAfter ? t('auth.totp.locked', { count: Math.ceil(retryAfter / 60) }) : t('auth.totp.lockedLater');
   }
 
   if (challenge) {

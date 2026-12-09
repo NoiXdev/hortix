@@ -117,19 +117,63 @@ describe('LoginPage', () => {
     expect(requestsTo(fetchMock, 'POST /api/v1/session/totp')).toHaveLength(0);
   });
 
-  it('shows the lock message of a 429 and does not retry', async () => {
+  it.each([
+    { retryAfter: '300', lang: 'en' as const, text: 'Too many wrong codes. Try again in 5 minutes.' },
+    { retryAfter: '61', lang: 'en' as const, text: 'Too many wrong codes. Try again in 2 minutes.' },
+    { retryAfter: '30', lang: 'en' as const, text: 'Too many wrong codes. Try again in 1 minute.' },
+    { retryAfter: undefined, lang: 'en' as const, text: 'Too many wrong codes. Try again later.' },
+    { retryAfter: '300', lang: 'de' as const, text: 'Zu viele falsche Codes. Versuchen Sie es in 5 Minuten erneut.' },
+  ])('shows the lock of a 429 with the wait (Retry-After $retryAfter, $lang) and does not retry', async ({ retryAfter, lang, text }) => {
     const fetchMock = mockApi({
       'GET /api/v1/setup/status': () => json({ needed: false }),
       'POST /api/v1/session': () => json({ username: 'alice', role: 'admin', totp_required: true, challenge: 'ch-1' }),
       'POST /api/v1/session/totp': () =>
-        problem(429, 'too many wrong codes; try again later', {}, { 'Retry-After': '300' }),
+        problem(429, 'too many wrong codes; try again later', {}, retryAfter ? { 'Retry-After': retryAfter } : {}),
     });
-    renderApp('/login');
-    await signIn();
-    await userEvent.type(await screen.findByLabelText('Authenticator code'), '123456');
-    await userEvent.click(screen.getByRole('button', { name: 'Verify' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('too many wrong codes; try again later');
+    renderApp('/login', { lang });
+    const de = lang === 'de';
+    await userEvent.type(await screen.findByLabelText(de ? 'Benutzername' : 'Username'), 'alice');
+    await userEvent.type(screen.getByLabelText(de ? 'Passwort' : 'Password'), 'correct horse');
+    await userEvent.click(screen.getByRole('button', { name: de ? 'Anmelden' : 'Sign in' }));
+    await userEvent.type(await screen.findByLabelText(de ? 'Authenticator-Code' : 'Authenticator code'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: de ? 'Prüfen' : 'Verify' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
     expect(requestsTo(fetchMock, 'POST /api/v1/session/totp')).toHaveLength(1);
+  });
+
+  it('says so when the browser drops the session cookie after the password', async () => {
+    const fetchMock = mockApi({
+      'GET /api/v1/setup/status': () => json({ needed: false }),
+      'POST /api/v1/session': () => json({ username: 'alice', role: 'admin' }),
+      // The cookie was not kept (a Secure cookie on plain http).
+      'GET /api/v1/session': () => problem(401, 'authentication required'),
+    });
+    const { router } = renderApp('/login?next=%2Fagents');
+    await signIn();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Signed in, but the browser did not keep the session cookie.');
+    expect(router.state.location.pathname).toBe('/login');
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
+    // One probe, no loop through the route guard.
+    await waitFor(() => expect(requestsTo(fetchMock, 'GET /api/v1/session')).toHaveLength(1));
+  });
+
+  it('says so when the browser drops the session cookie after the TOTP code', async () => {
+    mockApi({
+      'GET /api/v1/setup/status': () => json({ needed: false }),
+      'POST /api/v1/session': () => json({ username: 'alice', role: 'admin', totp_required: true, challenge: 'ch-1' }),
+      'POST /api/v1/session/totp': () => json({ username: 'alice', role: 'admin' }),
+      'GET /api/v1/session': () => problem(401, 'authentication required'),
+    });
+    const { router } = renderApp('/login', { lang: 'de' });
+    await userEvent.type(await screen.findByLabelText('Benutzername'), 'alice');
+    await userEvent.type(screen.getByLabelText('Passwort'), 'correct horse');
+    await userEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
+    await userEvent.type(await screen.findByLabelText('Authenticator-Code'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Prüfen' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Angemeldet, aber der Browser hat das Sitzungs-Cookie nicht behalten.');
+    expect(router.state.location.pathname).toBe('/login');
+    // Back on the password form: the challenge is spent.
+    expect(screen.getByLabelText('Passwort')).toBeInTheDocument();
   });
 
   it('shows the busy message of a 429 on the password step', async () => {

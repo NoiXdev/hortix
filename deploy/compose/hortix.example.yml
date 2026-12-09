@@ -16,7 +16,11 @@ hub:
   listen: ":8080"                      # web UI and API
   grpc_listen: ":8443"                 # gRPC gateway for agents (internal CA, mTLS)
   grpc_public_addr: hortix.example.com:8443  # what remote agents dial; the server cert names this host
-  public_url: https://hortix.example.com     # behind your reverse proxy; https makes the session cookie Secure
+  # The address browsers use, when the web UI is served over https behind
+  # your reverse proxy. An https URL makes the session cookie Secure: open
+  # the UI only at this address then, since a browser on plain http drops
+  # the cookie. Leave it unset to use the UI over plain http.
+  # public_url: https://hortix.example.com
   data_dir: /var/lib/hortix
   secret_key: ${HORTIX_SECRET_KEY}     # 64 hex characters: openssl rand -hex 32
 

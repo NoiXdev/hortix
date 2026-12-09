@@ -122,9 +122,17 @@ func (h *hubProc) logSetupToken(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("setup token: %w", err)
 	}
-	url := strings.TrimRight(h.cfg.Load().Hub.PublicURL, "/") + "/setup"
-	h.log.WarnContext(ctx, "no users yet: open "+url+" and create the first admin with the setup token", "setup_token", tok)
+	h.log.WarnContext(ctx, "no users yet: open "+setupHint(h.cfg.Load().Hub.PublicURL)+" and create the first admin with the setup token", "setup_token", tok)
 	return nil
+}
+
+// setupHint is where the setup log line sends the first admin:
+// <public_url>/setup, or the web UI's /setup page when no public URL is set.
+func setupHint(publicURL string) string {
+	if u := strings.TrimRight(publicURL, "/"); u != "" {
+		return u + "/setup"
+	}
+	return "/setup on the web UI"
 }
 
 // signLocal enrolls the embedded agent in-process (Local.Sign).

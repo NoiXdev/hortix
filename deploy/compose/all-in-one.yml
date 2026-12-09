@@ -1,5 +1,7 @@
 # Hortix on a single server: the hub plus an embedded agent for this host.
-# Web UI: http://<host>:8080, or HORTIX_PUBLIC_URL behind your reverse proxy.
+# Web UI: http://<host>:8080. Once HORTIX_PUBLIC_URL is set (the https
+# address of your reverse proxy), open the UI only at that address: the
+# session cookie is then Secure, and a browser on plain http drops it.
 #
 # Setup, in this directory:
 #
@@ -13,7 +15,7 @@
 #   3. Edit hortix.example.yml: hub addresses, targets (endpoint, bucket),
 #      policies, users and credentials.
 #   4. Put the remaining variables into .env:
-#        HORTIX_PUBLIC_URL=https://hortix.example.com
+#        HORTIX_PUBLIC_URL=https://hortix.example.com  # only behind https; unset for plain http
 #        S3_ACCESS_KEY=...       # target "offsite"
 #        SHOP_DB_PASSWORD=...    # credential "shop-db"
 #      and check the file:
@@ -42,7 +44,8 @@ services:
       - "8080:8080"
     environment:
       HORTIX_SECRET_KEY: ${HORTIX_SECRET_KEY}
-      HORTIX_HUB_PUBLIC_URL: ${HORTIX_PUBLIC_URL:-https://hortix.example.com}
+      # Empty means unset: the hub then serves the UI over plain http.
+      HORTIX_HUB_PUBLIC_URL: ${HORTIX_PUBLIC_URL:-}
       # Secrets referenced from the config file.
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       SHOP_DB_PASSWORD: ${SHOP_DB_PASSWORD}
