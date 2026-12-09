@@ -46,7 +46,8 @@ type User struct {
 	// Managed users come from the config file.
 	Managed   bool
 	CreatedAt time.Time
-	// DisabledAt is set while a managed user is missing from the config file.
+	// DisabledAt is set while a managed user is missing from the config file
+	// and while an admin has disabled an unmanaged user.
 	DisabledAt *time.Time
 }
 

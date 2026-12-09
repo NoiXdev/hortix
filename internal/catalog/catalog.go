@@ -66,12 +66,19 @@ func New(db *sql.DB, box *secretbox.Box, now func() time.Time) *Catalog {
 }
 
 func (c *Catalog) managed() error {
+	return ErrManaged{Path: c.ConfigPath()}
+}
+
+// ConfigPath names the config file of the most recent Reconcile, which also
+// owns the managed users; before a Reconcile with a path it is a generic
+// name.
+func (c *Catalog) ConfigPath() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.path == "" {
-		return ErrManaged{Path: fallbackPath}
+		return fallbackPath
 	}
-	return ErrManaged{Path: c.path}
+	return c.path
 }
 
 func (c *Catalog) setPath(p string) {

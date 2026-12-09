@@ -41,15 +41,23 @@ func adminMutations(s seeded) []routeCase {
 		{http.MethodPost, "/api/v1/credentials", "/api/v1/credentials", map[string]any{"id": "c1", "user": "u", "password": "p"}},
 		{http.MethodPut, "/api/v1/credentials/{id}", "/api/v1/credentials/dbcred", map[string]any{"user": "u"}},
 		{http.MethodDelete, "/api/v1/credentials/{id}", "/api/v1/credentials/dbcred", nil},
+		{http.MethodPost, "/api/v1/users", "/api/v1/users", map[string]any{"username": "u1", "password": "u1-password-1", "role": "viewer"}},
+		{http.MethodPut, "/api/v1/users/{id}", "/api/v1/users/" + anyUserID, map[string]any{"role": "viewer"}},
+		{http.MethodDelete, "/api/v1/users/{id}", "/api/v1/users/" + anyUserID, nil},
 	}
 }
 
+// anyUserID is a user id for routes the role check refuses before the
+// handler looks the user up.
+const anyUserID = "00000000-0000-4000-8000-000000000001"
+
 // nonAdminMutations are the state-changing operations open to everyone
-// (setup, login) or to every signed-in user (logout).
+// (setup, login) or to every signed-in user (logout, own password change).
 var nonAdminMutations = []string{
 	"POST /api/v1/setup",
 	"POST /api/v1/session",
 	"DELETE /api/v1/session",
+	"PUT /api/v1/session/password",
 }
 
 // readRoutes lists every GET operation. TestNoSecretsInResponses walks it
@@ -73,6 +81,7 @@ func readRoutes(s seeded) []routeCase {
 		{http.MethodGet, "/api/v1/policies", "/api/v1/policies", nil},
 		{http.MethodGet, "/api/v1/policies/{id}", "/api/v1/policies/" + s.policy.ID, nil},
 		{http.MethodGet, "/api/v1/credentials", "/api/v1/credentials", nil},
+		{http.MethodGet, "/api/v1/users", "/api/v1/users", nil},
 	}
 }
 
@@ -179,6 +188,9 @@ func TestAuditWritten(t *testing.T) {
 	adminC := f.adminCookie()
 	jobObj := s.agent.String() + "/" + s.present
 	job := "/api/v1/jobs/" + jobObj
+	const newUserPW, newAdminPW = "new-user-password-1", "admin-password-2"
+	f.addUser("frank", "frank-password-1", "viewer")
+	frank := "/api/v1/users/" + f.userID("frank")
 
 	tests := []struct {
 		action string
@@ -192,6 +204,10 @@ func TestAuditWritten(t *testing.T) {
 		{"config.reload", request{method: http.MethodPost, path: "/api/v1/config/reload"}, "admin config.reload config "},
 		{"agent.rename", request{method: http.MethodPut, path: "/api/v1/agents/" + s.agent.String(), body: map[string]any{"name": "web2"}}, "admin agent.rename " + s.agent.String() + " "},
 		{"agent.revoke", request{method: http.MethodDelete, path: "/api/v1/agents/" + s.agent.String()}, "admin agent.revoke " + s.agent.String() + " "},
+		{"user.create", request{method: http.MethodPost, path: "/api/v1/users", body: map[string]any{"username": "erin", "password": newUserPW, "role": "viewer"}}, "admin user.create erin "},
+		{"user.update", request{method: http.MethodPut, path: frank, body: map[string]any{"role": "admin", "password": newUserPW}}, "admin user.update frank "},
+		{"user.delete", request{method: http.MethodDelete, path: frank}, "admin user.delete frank "},
+		{"session.password_change", request{method: http.MethodPut, path: "/api/v1/session/password", body: map[string]any{"current": adminPW, "new": newAdminPW}}, "admin session.password_change admin "},
 		{"session.logout", request{method: http.MethodDelete, path: "/api/v1/session"}, "admin session.logout admin "},
 	}
 	var token string
@@ -214,7 +230,7 @@ func TestAuditWritten(t *testing.T) {
 			if !strings.HasPrefix(rows[0], tt.want) {
 				t.Errorf("audit row = %q, want it to start with %q", rows[0], tt.want)
 			}
-			for _, secret := range []string{targetSecret, targetAccess, credPassword, hubIdentity, adminPW, token} {
+			for _, secret := range []string{targetSecret, targetAccess, credPassword, hubIdentity, adminPW, token, newUserPW, newAdminPW, "argon2"} {
 				if secret != "" && strings.Contains(rows[0], secret) {
 					t.Errorf("audit row %q holds a secret", rows[0])
 				}
@@ -243,7 +259,8 @@ func TestNoSecretsInResponses(t *testing.T) {
 	if !strings.Contains(w.Body.String(), hubIdentity) {
 		t.Fatalf("reveal: %d %s", w.Code, w.Body)
 	}
-	secrets := []string{targetSecret, targetAccess, credPassword, hubIdentity, token, adminPW}
+	// No response may carry a password hash either.
+	secrets := []string{targetSecret, targetAccess, credPassword, hubIdentity, token, adminPW, "argon2", "password_hash"}
 
 	routes := readRoutes(s)
 	t.Run("every read is listed", func(t *testing.T) {

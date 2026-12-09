@@ -21,7 +21,7 @@ func (s *server) internal(ctx context.Context, op string, err error) error {
 // tooBusy answers a request that found no free password-hash slot.
 func tooBusy() error {
 	return huma.ErrorWithHeaders(
-		huma.Error429TooManyRequests("too many logins in progress; retry later"),
+		huma.Error429TooManyRequests("too many password operations in progress; retry later"),
 		http.Header{"Retry-After": {"5"}})
 }
 

@@ -70,6 +70,16 @@ func (in *logoutInput) Resolve(ctx huma.Context) []error {
 	return nil
 }
 
+// changePasswordInput is the signed-in user's password change; the session
+// cookie names the session that stays.
+type changePasswordInput struct {
+	Session string `cookie:"hortix_session"`
+	Body    struct {
+		Current string `json:"current" maxLength:"1024"`
+		New     string `json:"new" maxLength:"1024"`
+	}
+}
+
 type logoutOutput struct {
 	SetCookie http.Cookie `header:"Set-Cookie"`
 }
@@ -96,6 +106,10 @@ func (s *server) sessionRoutes() {
 		Summary:  "Sign out; expires the session cookie",
 		Metadata: map[string]any{keepCookie: true},
 	}, s.logoutOp)
+	route(s, viewer, huma.Operation{
+		OperationID: "change-own-password", Method: http.MethodPut, Path: "/session/password", DefaultStatus: http.StatusNoContent,
+		Summary: "Change the signed-in user's password; ends every other session of the user",
+	}, s.changeOwnPassword)
 }
 
 func (s *server) setupStatus(ctx context.Context, _ *struct{}) (*setupStatusOutput, error) {
@@ -163,6 +177,21 @@ func (s *server) logoutOp(ctx context.Context, in *logoutInput) (*logoutOutput, 
 	who := actor(ctx)
 	s.audit(ctx, who, "session.logout", who, nil)
 	return &logoutOutput{SetCookie: s.sessionCookie("", -1, in.secure)}, nil
+}
+
+func (s *server) changeOwnPassword(ctx context.Context, in *changePasswordInput) (*struct{}, error) {
+	u, _ := auth.UserFrom(ctx)
+	release, err := s.acquireHashSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	err = s.d.Auth.ChangePassword(ctx, u.ID, in.Session, in.Body.Current, in.Body.New)
+	release()
+	if err != nil {
+		return nil, s.userErr(err)
+	}
+	s.audit(ctx, u.Username, "session.password_change", u.Username, nil)
+	return nil, nil
 }
 
 // sessionCookie returns the session cookie; maxAge < 0 expires it. It is

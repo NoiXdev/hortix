@@ -91,7 +91,7 @@ const (
 const (
 	// hashSlots is how many password hash or verify operations run at once.
 	hashSlots = 4
-	// hashSlotWait is how long a login or setup waits for a slot.
+	// hashSlotWait is how long a password operation waits for a slot.
 	hashSlotWait = 5 * time.Second
 	// pushTimeout bounds a policy push started after a mutation.
 	pushTimeout = 2 * time.Minute
@@ -154,6 +154,7 @@ func (s *server) registerRoutes() {
 	s.targetRoutes()
 	s.policyRoutes()
 	s.credentialRoutes()
+	s.userRoutes()
 }
 
 // route registers one operation under prefix. Every operation states who may

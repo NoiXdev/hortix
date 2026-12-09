@@ -165,6 +165,10 @@ func TestSessionCookieSecure(t *testing.T) {
 func TestPasswordHashConcurrencyCap(t *testing.T) {
 	f := newFixture(t)
 	f.srv.slotWait = 50 * time.Millisecond
+	// Sign in before the fake login below takes over.
+	adminC := f.adminCookie()
+	f.addUser("bob", "bob-password-1", auth.RoleViewer)
+	bob := "/api/v1/users/" + f.userID("bob")
 	entered := make(chan struct{}, hashSlots)
 	release := make(chan struct{})
 	f.srv.login = func(context.Context, string, string) (string, auth.User, error) {
@@ -194,6 +198,11 @@ func TestPasswordHashConcurrencyCap(t *testing.T) {
 	}{
 		{"login", loginReq},
 		{"setup", request{method: http.MethodPost, path: "/api/v1/setup", body: map[string]string{"token": "t", "username": "root", "password": "root-password-1"}}},
+		{"create user", request{method: http.MethodPost, path: "/api/v1/users", cookie: adminC,
+			body: map[string]string{"username": "carol", "password": "carol-password-1", "role": "viewer"}}},
+		{"set password", request{method: http.MethodPut, path: bob, cookie: adminC, body: map[string]string{"password": "bob-password-2"}}},
+		{"change own password", request{method: http.MethodPut, path: "/api/v1/session/password", cookie: adminC,
+			body: map[string]string{"current": adminPW, "new": "admin-password-2"}}},
 	}
 	for _, b := range blocked {
 		t.Run(b.name, func(t *testing.T) {
