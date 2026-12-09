@@ -10,12 +10,19 @@ describe('formatBytes', () => {
     [5 * 1024 ** 2, '5.0 MiB'],
     [3.25 * 1024 ** 3, '3.3 GiB'],
     [2 * 1024 ** 4, '2.0 TiB'],
+    // Rounding up to 1024 moves to the next unit.
+    [1023.95 * 1024, '1.0 MiB'],
+    [1024 ** 2 - 1, '1.0 MiB'],
+    [1023.94 * 1024, '1023.9 KiB'],
+    // Beyond the largest unit: no thousands separator.
+    [2048 * 1024 ** 5, '2048.0 PiB'],
   ])('%d bytes is %s', (n, want) => {
     expect(formatBytes(n)).toBe(want);
   });
 
   it('uses the German decimal comma', () => {
     expect(formatBytes(1536, 'de')).toBe('1,5 KiB');
+    expect(formatBytes(2048 * 1024 ** 5, 'de')).toBe('2048,0 PiB');
   });
 });
 

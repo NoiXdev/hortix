@@ -76,6 +76,27 @@ describe('LoginPage', () => {
     expect(await sent[1].clone().json()).toEqual({ challenge: 'ch-1', code: '123456' });
   });
 
+  it('asks for the username and password before sending anything', async () => {
+    const fetchMock = mockApi({ 'GET /api/v1/setup/status': () => json({ needed: false }) });
+    renderApp('/login');
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+    expect(await screen.findAllByText('Required.')).toHaveLength(2);
+    expect(requestsTo(fetchMock, 'POST /api/v1/session')).toHaveLength(0);
+  });
+
+  it('asks for six digits before sending a code', async () => {
+    const fetchMock = mockApi({
+      'GET /api/v1/setup/status': () => json({ needed: false }),
+      'POST /api/v1/session': () => json({ username: 'alice', role: 'admin', totp_required: true, challenge: 'ch-1' }),
+    });
+    renderApp('/login');
+    await signIn();
+    await userEvent.type(await screen.findByLabelText('Authenticator code'), '123');
+    await userEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(await screen.findByText('Enter the 6-digit code.')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, 'POST /api/v1/session/totp')).toHaveLength(0);
+  });
+
   it('shows the lock message of a 429 and does not retry', async () => {
     const fetchMock = mockApi({
       'GET /api/v1/setup/status': () => json({ needed: false }),

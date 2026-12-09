@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, signedIn } from './test/api.ts';
-import { renderApp } from './test/render.tsx';
+import { renderApp, renderAppWith } from './test/render.tsx';
+import { api } from './api/client.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -37,7 +38,10 @@ describe('the app shell', () => {
     mockApi(signedIn('viewer', 'victor'));
     renderApp('/');
     expect(await screen.findByText('v1.2.3')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /victor/ }));
+    const toggle = screen.getByRole('button', { name: /victor/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Viewer')).toBeInTheDocument();
   });
 
@@ -45,7 +49,8 @@ describe('the app shell', () => {
     const fetchMock = mockApi({ ...signedIn('admin'), 'DELETE /api/v1/session': () => new Response(null, { status: 204 }) });
     const { router } = renderApp('/targets');
     await userEvent.click(await screen.findByRole('button', { name: /alice/ }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Log out' }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
     expect(fetchMock.mock.calls.some(([r]) => r instanceof Request && r.method === 'DELETE')).toBe(true);
   });
@@ -57,6 +62,26 @@ describe('the app shell', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'de');
     expect(await screen.findByRole('heading', { name: 'Übersicht' })).toBeInTheDocument();
     expect(localStorage.getItem('hortix.lang')).toBe('de');
+  });
+});
+
+describe('a failing page', () => {
+  it('shows its error inside the shell and keeps the session listener', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockApi({ ...signedIn('admin'), 'GET /api/v1/agents': () => problem(401, 'unauthorized') });
+    const { router } = renderAppWith('/targets', (r) => {
+      r.routesByPath['/targets'].update({
+        component: () => {
+          throw new Error('boom');
+        },
+      });
+    });
+    expect(await screen.findByText('This page could not be loaded.')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+
+    await api.GET('/api/v1/agents').catch(() => undefined);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    expect(router.state.location.search).toEqual({ next: '/targets' });
   });
 });
 

@@ -7,8 +7,11 @@ export interface DialogProps {
   title: string;
   children: ReactNode;
   size?: 'default' | 'wide';
-  /** false keeps Escape from closing the dialog, e.g. while a request it
-   *  started runs, or while it shows a one-time secret not yet copied. */
+  /** false asks the browser not to close the dialog on Escape, e.g. while a
+   *  request it started runs. A request, not a guarantee: some browsers
+   *  still close on a repeated Escape, so nothing that must survive (a
+   *  one-time secret) may depend on it; keep such values copyable until the
+   *  owner closes the dialog. */
   dismissible?: boolean;
 }
 

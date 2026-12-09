@@ -30,16 +30,21 @@ export function formatAge(date: DateInput, now: Date, lang: Lang = 'en'): string
 
 const BYTE_UNITS = ['KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
 
-/** formatBytes writes a size in binary units: "512 B", "1.5 KiB", "3.2 GiB". */
+// The rounding formatBytes shows, so the unit is chosen on the shown value.
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+/** formatBytes writes a size in binary units with one decimal: "512 B",
+ *  "1.5 KiB", "3.2 GiB". A value that rounds to 1024 moves to the next unit
+ *  ("1.0 MiB", not "1024.0 KiB"); no thousands separator. */
 export function formatBytes(n: number, lang: Lang = 'en'): string {
   if (Math.abs(n) < 1024) return `${n} B`;
   let value = n / 1024;
   let unit = 0;
-  while (Math.abs(value) >= 1024 && unit < BYTE_UNITS.length - 1) {
+  while (Math.abs(round1(value)) >= 1024 && unit < BYTE_UNITS.length - 1) {
     value /= 1024;
     unit++;
   }
-  const number = value.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const number = value.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
   return `${number} ${BYTE_UNITS[unit]}`;
 }
 

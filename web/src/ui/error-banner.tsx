@@ -1,5 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
 import { isApiError } from '../api/problem.ts';
+import { refLinks, type RefAgent, type RefKind } from '../api/refs.ts';
 import { useT } from '../i18n/useT.ts';
 import { errorText } from './errorText.ts';
 
@@ -8,11 +10,15 @@ import { errorText } from './errorText.ts';
  * hub cannot be reached"), and the refs of an in-use 409. Render it above
  * the data a failed refetch left in place: `<ErrorBanner error={query.error} />`.
  * Renders nothing without an error.
+ *
+ * In-use 409s belong here, not in a toast (see api/refs.ts): pass
+ * `refs={{ kind: 'target' | 'policy' | 'credential', agents }}` and the
+ * refs that name a page become links. Without it they are plain text.
  */
-export function ErrorBanner({ error }: { error: unknown }) {
+export function ErrorBanner({ error, refs: context }: { error: unknown; refs?: { kind: RefKind; agents?: RefAgent[] } }) {
   const t = useT();
   if (!error) return null;
-  const refs = isApiError(error) ? error.refs : [];
+  const refs = isApiError(error) ? refLinks(context?.kind, error.refs, context?.agents) : [];
   return (
     <div role="alert" className="flex gap-3 rounded-md border border-fail/40 bg-fail/10 px-4 py-3 text-sm text-text">
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-fail" aria-hidden="true" />
@@ -23,12 +29,31 @@ export function ErrorBanner({ error }: { error: unknown }) {
             <p className="text-muted">{t('common.errors.usedBy')}</p>
             <ul className="list-disc pl-5 font-mono text-xs">
               {refs.map((ref) => (
-                <li key={ref}>{ref}</li>
+                <li key={ref.label}>{ref.href ? <RefAnchor href={ref.href} label={ref.label} /> : ref.label}</li>
               ))}
             </ul>
           </>
         )}
       </div>
     </div>
+  );
+}
+
+// A plain anchor (the target may be a route a later page adds), navigated
+// inside the SPA.
+function RefAnchor({ href, label }: { href: string; label: string }) {
+  const navigate = useNavigate();
+  return (
+    <a
+      href={href}
+      className="text-text underline underline-offset-2 hover:text-accent"
+      onClick={(e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        void navigate({ href });
+      }}
+    >
+      {label}
+    </a>
   );
 }

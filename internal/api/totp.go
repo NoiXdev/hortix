@@ -81,6 +81,9 @@ func (s *server) loginTOTPOp(ctx context.Context, in *totpLoginInput) (*sessionO
 	switch {
 	case errors.Is(err, auth.ErrInvalidCode):
 		s.audit(ctx, "anonymous", "session.login_failed", res.User.Username, loginFailure{Reason: "invalid code"})
+		// The web UI matches this detail (INVALID_CODE in
+		// web/src/features/auth/LoginPage.tsx) to tell a wrong code from an
+		// expired challenge; change both together.
 		return nil, huma.Error401Unauthorized("invalid code")
 	case errors.Is(err, auth.ErrTOTPLocked):
 		s.audit(ctx, "anonymous", "session.login_failed", res.User.Username, loginFailure{Reason: "locked"})

@@ -67,6 +67,7 @@ const appRoute = createRoute({
     }
   },
   component: Shell,
+  errorComponent: RouteError,
 });
 
 /** adminRoute holds the admin-only pages; a viewer is sent to the overview. */
@@ -106,8 +107,12 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 /** createAppRouter builds the router; tests pass a memory history. */
+// Every route gets RouteError as its error boundary (defaultErrorComponent):
+// a page that fails renders it inside the shell, with the root (and its
+// session-expiry listener) still mounted. appRoute's own guard failing (hub
+// unreachable) renders it in place of the shell.
 export function createAppRouter({ queryClient, history }: { queryClient: QueryClient; history?: RouterHistory }) {
-  return createRouter({ routeTree, context: { queryClient }, history });
+  return createRouter({ routeTree, context: { queryClient }, history, defaultErrorComponent: RouteError });
 }
 
 export type AppRouter = ReturnType<typeof createAppRouter>;

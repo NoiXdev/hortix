@@ -1,4 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
@@ -11,9 +14,15 @@ import { errorText } from '../../ui/errorText.ts';
 import { Field, Input } from '../../ui/field.tsx';
 import { TotpStep } from './TotpStep.tsx';
 
-/** The detail of the 401 for a wrong code (internal/api/totp.go); any
- *  other 401 of the code step means the challenge is gone. */
+/** The detail of the 401 for a wrong code: a contract with
+ * internal/api/totp.go (loginTOTPOp). Any other 401 of the code step means
+ * the challenge is gone. */
 const INVALID_CODE = 'invalid code';
+
+interface Credentials {
+  username: string;
+  password: string;
+}
 
 /**
  * LoginPage signs in with username and password, then, for a user with
@@ -29,8 +38,16 @@ export function LoginPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { next } = useSearch({ from: '/login' });
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+  const schema = useMemo(
+    () => z.object({ username: z.string().trim().min(1, t('common.required')), password: z.string().min(1, t('common.required')) }),
+    [t],
+  );
+  const {
+    register,
+    handleSubmit,
+    resetField,
+    formState: { errors },
+  } = useForm<Credentials>({ resolver: zodResolver(schema), defaultValues: { username: '', password: '' } });
   const [challenge, setChallenge] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,20 +60,19 @@ export function LoginPage() {
     await navigate({ href: safeNext(next), replace: true });
   }
 
-  async function submitPassword(e: FormEvent) {
-    e.preventDefault();
+  async function submitPassword({ username, password }: Credentials) {
     setBusy(true);
     setError(null);
     try {
-      const res = await unwrap(api.POST('/api/v1/session', { body: { username, password } }));
-      setPassword('');
+      const res = await unwrap(api.POST('/api/v1/session', { body: { username: username.trim(), password } }));
+      resetField('password');
       if (res.totp_required && res.challenge) {
         setChallenge(res.challenge);
       } else {
         await signedIn(res);
       }
     } catch (err) {
-      setPassword('');
+      resetField('password');
       setError(isApiError(err, 401) ? t('auth.login.invalid') : errorText(err, t));
     } finally {
       setBusy(false);
@@ -103,12 +119,12 @@ export function LoginPage() {
 
   return (
     <AuthShell title={t('auth.login.title')}>
-      <form onSubmit={submitPassword} className="flex flex-col gap-4">
-        <Field id="login-username" label={t('auth.username')}>
-          <Input id="login-username" autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} />
+      <form noValidate onSubmit={handleSubmit(submitPassword)} className="flex flex-col gap-4">
+        <Field id="login-username" label={t('auth.username')} error={errors.username?.message}>
+          <Input id="login-username" autoComplete="username" {...register('username')} />
         </Field>
-        <Field id="login-password" label={t('auth.password')}>
-          <Input id="login-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Field id="login-password" label={t('auth.password')} error={errors.password?.message}>
+          <Input id="login-password" type="password" autoComplete="current-password" {...register('password')} />
         </Field>
         {error && (
           <p role="alert" className="text-sm text-fail">

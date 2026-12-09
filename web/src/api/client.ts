@@ -2,9 +2,17 @@ import createClient, { type Client, type Middleware } from 'openapi-fetch';
 import type { paths } from './schema';
 import { apiErrorFrom } from './problem.ts';
 
-/** The answers that are no ended session: a refused sign-in, and the
- * session probe of the route guard, which handles its own 401. */
-const AUTH_REQUESTS = new Set(['GET /api/v1/session', 'POST /api/v1/session', 'POST /api/v1/session/totp', 'POST /api/v1/setup']);
+/** The 401s that are no ended session to report: a refused sign-in, the
+ * session probe of the route guard (which redirects itself), and a logout
+ * (useLogout goes to the login page itself, so a session that had already
+ * expired does not navigate twice). */
+const AUTH_REQUESTS = new Set([
+  'GET /api/v1/session',
+  'POST /api/v1/session',
+  'DELETE /api/v1/session',
+  'POST /api/v1/session/totp',
+  'POST /api/v1/setup',
+]);
 
 export interface ApiOptions {
   /** Called for every 401 outside the sign-in requests: the session has
@@ -42,6 +50,8 @@ export function createApi({ onUnauthorized }: ApiOptions): Api {
   return client;
 }
 
+// The one piece of module state on the web side, on purpose: `api` is a
+// module singleton every page imports, and the app root subscribes to it.
 const unauthorizedListeners = new Set<() => void>();
 
 /**

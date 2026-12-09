@@ -1,34 +1,43 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { useT } from '../../i18n/useT.ts';
 import { Button } from '../../ui/button.tsx';
 import { Field, Input } from '../../ui/field.tsx';
 
+/** The code as typed, without the spaces some apps show ("123 456"). */
+const digits = (code: string) => code.replace(/\s/g, '');
+
 /** TotpStep asks for the authenticator code of the login's second step.
- *  A refused code is cleared for the next try. */
+ *  The form checks for six digits; a code the server refuses is cleared for
+ *  the next try. */
 export function TotpStep({ busy, error, onSubmit, onBack }: { busy: boolean; error: string | null; onSubmit: (code: string) => Promise<boolean>; onBack: () => void }) {
   const t = useT();
-  const [code, setCode] = useState('');
+  const schema = useMemo(() => z.object({ code: z.string().refine((c) => /^\d{6}$/.test(digits(c)), t('auth.totp.codeFormat')) }), [t]);
+  const {
+    register,
+    handleSubmit,
+    resetField,
+    formState: { errors },
+  } = useForm<{ code: string }>({ resolver: zodResolver(schema), defaultValues: { code: '' } });
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!(await onSubmit(code.trim()))) setCode('');
+  async function submit({ code }: { code: string }) {
+    if (!(await onSubmit(digits(code)))) resetField('code');
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form noValidate onSubmit={handleSubmit(submit)} className="flex flex-col gap-4">
       <p className="text-sm text-muted">{t('auth.totp.hint')}</p>
-      <Field id="login-code" label={t('auth.totp.code')}>
+      <Field id="login-code" label={t('auth.totp.code')} error={errors.code?.message}>
         <Input
           id="login-code"
           mono
           inputMode="numeric"
           autoComplete="one-time-code"
-          maxLength={6}
-          required
           // The step replaces the password form; the code field takes the focus.
           autoFocus
-          value={code}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+          {...register('code')}
         />
       </Field>
       {error && (

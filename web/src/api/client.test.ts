@@ -24,7 +24,7 @@ describe('the API client', () => {
 
   it.each([
     ['GET', '/api/v1/agents', true],
-    ['DELETE', '/api/v1/session', true],
+    ['DELETE', '/api/v1/session', false],
     ['GET', '/api/v1/session', false],
     ['POST', '/api/v1/session', false],
     ['POST', '/api/v1/session/totp', false],

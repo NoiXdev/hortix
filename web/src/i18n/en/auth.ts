@@ -12,6 +12,7 @@ export const enAuth = {
     hint: 'Enter the 6-digit code from your authenticator app.',
     code: 'Authenticator code',
     submit: 'Verify',
+    codeFormat: 'Enter the 6-digit code.',
     wrongCode: 'Wrong code.',
     expired: 'The sign-in has expired. Enter your password again.',
     back: 'Back to sign in',
