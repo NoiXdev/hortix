@@ -9,7 +9,7 @@ export const deNotifications: Catalogue['notifications'] = {
   events: { all: 'Alle Ereignisse', count: { one: '{count} Ereignis', other: '{count} Ereignisse' } },
   eventKind: {
     run_failed: 'Lauf fehlgeschlagen',
-    run_missed: 'Lauf verpasst',
+    run_missed: 'Lauf ausgeblieben',
     run_recovered: 'Lauf wieder erfolgreich',
     agent_offline: 'Agent offline',
     agent_online: 'Agent online',

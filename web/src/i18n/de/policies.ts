@@ -18,7 +18,7 @@ export const dePolicies: Catalogue['policies'] = {
     noTargets: 'Es gibt noch kein Ziel. Legen Sie zuerst eines an.',
     targetRequired: 'Wählen Sie mindestens ein Ziel.',
     channels: 'Benachrichtigungen',
-    channelsHint: 'Wohin die Ereignisse der Jobs dieser Richtlinie (Fehler, verpasste Läufe, Hosts offline) gesendet werden. Optional.',
+    channelsHint: 'Wohin die Ereignisse der Jobs dieser Richtlinie (Fehler, ausgebliebene Läufe, wieder erfolgreiche Läufe) gesendet werden. Optional.',
     noChannels: 'Es gibt noch keinen Benachrichtigungskanal. Legen Sie einen auf der Seite Benachrichtigungen an.',
     retention: 'Aufbewahrung',
     retentionHint: 'Wie viele Archive jede Regel behält. 0 schaltet eine Regel aus.',

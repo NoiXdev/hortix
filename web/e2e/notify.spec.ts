@@ -67,11 +67,16 @@ test('a webhook channel delivers a signed test and is assigned to a policy', asy
     // The channel lists the policy that routes to it.
     await page.getByRole('navigation').getByRole('link', { name: 'Notifications' }).click();
     await expect(page.getByRole('row', { name: /ops-hook/ }).getByRole('link', { name: 'nightly' })).toBeVisible();
-    // And the policy keeps it when edited without touching the picker.
+    // The edit dialog shows the channel checked, and the policy keeps it
+    // when saved with another change and the picker untouched.
     await page.getByRole('navigation').getByRole('link', { name: 'Policies' }).click();
     await page.getByRole('row', { name: /nightly/ }).getByRole('button', { name: 'Edit' }).click();
     const edit = page.getByRole('dialog', { name: /Edit policy/ });
     await expect(edit.getByRole('group', { name: 'Notifications' }).getByRole('checkbox', { name: 'ops-hook' })).toBeChecked();
-    await edit.getByRole('button', { name: 'Cancel' }).click();
+    await edit.getByLabel('Schedule').fill('0 4 * * *');
+    await edit.getByRole('button', { name: 'Save' }).click();
+    await expect(edit).toBeHidden();
+    await page.getByRole('navigation').getByRole('link', { name: 'Notifications' }).click();
+    await expect(page.getByRole('row', { name: /ops-hook/ }).getByRole('link', { name: 'nightly' })).toBeVisible();
   });
 });

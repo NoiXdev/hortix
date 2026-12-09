@@ -16,7 +16,7 @@ export const enPolicies = {
     noTargets: 'There is no target yet. Create one first.',
     targetRequired: 'Select at least one target.',
     channels: 'Notifications',
-    channelsHint: "Where the events of this policy's jobs (failures, missed runs, offline hosts) are sent. Optional.",
+    channelsHint: "Where the events of this policy's jobs (failures, missed runs, recoveries) are sent. Optional.",
     noChannels: 'There is no notification channel yet. Create one on the Notifications page.',
     retention: 'Retention',
     retentionHint: 'How many archives each rule keeps. 0 turns a rule off.',

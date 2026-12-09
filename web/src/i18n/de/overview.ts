@@ -13,7 +13,7 @@ export const deOverview: Catalogue['overview'] = {
   jobsTitle: 'Jobs',
   empty: {
     title: 'Noch keine Hosts',
-    body: 'Registriere einen Host, dann erscheinen seine beschrifteten Container hier als Backup-Jobs.',
+    body: 'Registrieren Sie einen Host, dann erscheinen seine beschrifteten Container hier als Backup-Jobs.',
     cta: 'Ersten Host hinzufügen',
   },
 };
