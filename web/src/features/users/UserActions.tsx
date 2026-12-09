@@ -15,8 +15,9 @@ type User = components['schemas']['UserView'];
  * UserActions are the row buttons of a user (the page is admin-only). A
  * config-managed user gets none but the two-factor reset, the way back in
  * for someone who lost their authenticator. The signed-in admin (`self`)
- * gets no reset either: the hub refuses it, and the account page disables
- * the own TOTP with the password. Changes to the own account warn first,
+ * gets no reset either: the own TOTP goes off on the account page, through
+ * DELETE /session/totp with the password, and the hub refuses it here.
+ * Changes to the own account warn first,
  * since the hub ends its sessions; the next request then goes to login.
  * Refusals (the last admin) show the hub's reason: in the dialog for edit
  * and delete, in a toast that stays for the one-click actions.

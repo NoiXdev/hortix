@@ -162,7 +162,10 @@ func (s *server) resetUserTOTP(ctx context.Context, in *userIDInput) (*struct{},
 	if err != nil {
 		return nil, huma.Error404NotFound("user not found")
 	}
-	// The own TOTP goes off only with the password (DELETE /session/totp).
+	// The own TOTP goes off through DELETE /session/totp, which requires
+	// the password. Refusing it here keeps one way to do it; it is no
+	// security boundary, since an admin can create another admin who
+	// resets it.
 	if me, _ := auth.UserFrom(ctx); me.ID == id {
 		return nil, huma.Error409Conflict("use DELETE /api/v1/session/totp to disable your own TOTP")
 	}

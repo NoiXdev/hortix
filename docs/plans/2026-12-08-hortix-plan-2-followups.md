@@ -252,3 +252,48 @@ fixed during Plan 2, including its final fix wave, are not listed here.
 - e2e HTTP calls use `http.DefaultClient` without a timeout.
 - Implementation was written before tests in Tasks 2, 5 and 6 (process note;
   from Task 7 on, RED output was captured).
+
+## From Plan 3
+
+### API contract
+
+- The SPA tells some errors apart by matching English problem `detail`
+  strings: `invalid code` (login TOTP step), `agent offline` and `no policy
+  applies to the job` (run now), and the two 410s of the one-time reveals
+  (enrollment token, hub private key). Give these problems a `type` URI or a
+  code field and match that instead.
+- In-use refs of jobs carry the agent name, not its id, so the SPA links a
+  job ref only when exactly one agent has that name.
+
+### User documentation (Plan 6)
+
+- `hortix user reset-totp <username>` needs `HORTIX_SECRET_KEY` in its
+  environment: run it in the hub container (`docker exec <hub> hortix user
+  reset-totp ...`), which inherits it.
+- Config adoption re-enables a user that was disabled through the API: the
+  config file is authoritative for the users it declares.
+- Someone who knows a user's password can keep that user's TOTP locked
+  (repeated wrong codes, up to 1 h per lock); an admin reset or the CLI
+  reset clears it.
+- Web UI over plain http: leave `hub.public_url` unset. With an https public
+  URL the session cookie is Secure and the UI must be opened at that address.
+
+### Remaining minors
+
+- `getJob` runs `LastPerJob` and `LastSuccessPerJob` over the whole runs
+  table to answer for one job (`internal/api/jobstate.go`), and the job page
+  polls it.
+- `AgentBySerial` uses a hand-written scan that returns a partial `Agent`
+  (`internal/enroll/service.go`).
+- `RunDetail` does not check that the run belongs to the agent and job in the
+  URL.
+- A no-op user edit still toasts "updated"; a no-op TOTP reset still audits
+  `user.totp_reset`.
+- `useBlocker` re-registers on every render (inline arrow functions), and
+  `tryLeave` waits a fixed 50 ms.
+- `?agent=<nil uuid>` on `GET /jobs` returns every job (`uuid.Nil` doubles
+  as "no filter").
+- `LatestUploadSizes` reads at most the newest 50 ok or partial runs per job;
+  a target a job last uploaded to before that window counts 0 for it. An
+  ingestion-time "latest upload per job and target" table would make it exact
+  and cheaper if that ever matters.
