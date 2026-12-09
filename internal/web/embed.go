@@ -47,7 +47,8 @@ func Handler() http.Handler {
 //     being listed.
 //  5. A missing path under "/assets/" or with a file extension 404s, so a
 //     stale hashed chunk is a real 404, not HTML parsed as JavaScript.
-//  6. Any other path is a client-side route and serves index.html.
+//  6. Any other path is a client-side route and serves index.html, except
+//     that a path with a ".." segment gets 400 from http.ServeFileFS.
 func HandlerFS(fsys fs.FS) http.Handler {
 	files := http.FS(fsys)
 	fileServer := http.FileServer(files)

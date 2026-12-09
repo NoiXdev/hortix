@@ -16,18 +16,11 @@ test-e2e:
 lint:
 	golangci-lint run ./...
 
-# internal/web/dist/index.html is a committed placeholder, so `go build ./...`
-# works without Node. build copies the real SPA (web/dist) over it and compiles,
-# so go:embed takes the real files into the binary. Then it removes the copy
-# and restores the committed placeholder, whether or not the copy or the
-# compile succeeded: the tree is left as committed, only bin/hortix changes.
+# build embeds the real web UI; scripts/build-with-web.sh swaps it in for the
+# committed placeholder internal/web/dist/index.html around go build and always
+# puts the placeholder back (also on failure or Ctrl-C).
 build: web-build
-	rm -rf internal/web/dist && cp -R web/dist internal/web/dist && \
-	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/hortix ./cmd/hortix; \
-	status=$$?; \
-	rm -rf internal/web/dist; \
-	git checkout -- internal/web/dist; \
-	exit $$status
+	scripts/build-with-web.sh "$(LDFLAGS)"
 
 # The web UI in web/. npm ci runs only when node_modules is missing; run it
 # yourself after changing package-lock.json.

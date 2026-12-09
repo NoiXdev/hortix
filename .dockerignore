@@ -9,7 +9,6 @@ web/node_modules
 web/dist
 web/.tmp
 web/coverage
-web/tsconfig.tsbuildinfo
-web/public
+web/public/brand
 web/src/brand
 web/src/styles/tokens.css
