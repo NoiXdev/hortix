@@ -9,7 +9,7 @@
 Hortix backs up Docker workloads. Containers declare *what* to back up through
 Docker labels (database dumps, named volumes, paths). Hortix gathers everything that
 belongs to one backup job — across several containers — into **one archive per run**,
-encrypts it, and ships it to S3 and/or an rsync target. A small web UI with login
+encrypts it, and ships it to S3 and/or an SFTP target. A small web UI with login
 shows the status of all hosts and backups and restores a backup at the push of a button.
 
 **Why:** the owner runs several Portainer-managed Docker hosts and needs a backup tool
@@ -24,7 +24,7 @@ to be easy for strangers to adopt: one container on one server must be enough to
 - Label-driven discovery of what to back up; adding a container to a backup is one or two labels.
 - One backup job = containers sharing `hortix.job=<name>` on a host → one archive per run.
 - Database dumps for MySQL/MariaDB and PostgreSQL; named volumes; paths inside containers.
-- Targets: S3 (any S3-compatible endpoint) and rsync over SSH. A job may write to several targets.
+- Targets: S3 (any S3-compatible endpoint) and SFTP over SSH. A job may write to several targets.
 - Central hub with web UI + auth, agents on each Docker host; also an all-in-one mode for single servers.
 - Schedules, retention, notifications and missed-backup detection.
 - Restore at the push of a button: whole archive or selected parts, to the same or another host.
@@ -79,7 +79,7 @@ over "one standalone instance per host" or "standalone now, hub later".
             └──────────────┬──────────────┘   └──────────────────────────────┘
                            │ archive data (direct)
                            ▼
-                 S3 bucket  /  rsync-over-SSH host
+                 S3 bucket  /  SFTP-over-SSH host
 ```
 
 - **One binary, one image** (`docker.io/noixdev/hortix`, multi-arch amd64/arm64), mode by
@@ -153,7 +153,7 @@ read via `docker exec cat`). Plain-text passwords in labels are **not supported*
 ### 5.2 Hub-side configuration
 
 - **Targets:** S3 (endpoint, region, bucket, prefix, access key, secret, path-style flag) and
-  rsync (host, port, user, SSH private key, known-host fingerprint, remote path).
+  SFTP over SSH (host, port, user, SSH private key, known-host fingerprint, remote path).
 - **Policies:** schedule (cron expression), one or more targets, retention, notification
   routing. A **default policy** applies automatically to newly discovered jobs, so adding
   labels is enough to get backups; per-job overrides in the UI.
@@ -192,7 +192,7 @@ Hub and agent must be fully configurable without the UI, so tools like Ansible c
 targets and policies that apply by default — a new host needs no clicking.
 
 - **Config file** (YAML, path from `HORTIX_CONFIG`, default `/etc/hortix/hortix.yml`) declares:
-  `targets` (S3/rsync), `policies` (schedule, targets, retention, notifications; exactly one may
+  `targets` (S3/SFTP), `policies` (schedule, targets, retention, notifications; exactly one may
   be `default: true`), `notifications`, `encryption.recipients`, `users` (bootstrap admin), and
   hub/agent settings (listen addresses, data dir, hub URL, enrollment token).
 - **Env vars:** every scalar setting is also settable as `HORTIX_<PATH>` (e.g.
@@ -368,7 +368,7 @@ UI type: JetBrains Mono for IDs/values, Inter for copy.
   following Pulsix (`cmd/`, `internal/<domain>`, `proto/`, `web/`, `brand/`, `deploy/`,
   `docs/specs`, `docs/plans`), Conventional Commits with CI gate.
 - Testing: TDD; unit tests with fakes; integration tests with containers (MariaDB, Postgres,
-  MinIO, an sshd+rsync container, a real Docker daemon); SPA with Vitest; a few Playwright E2E flows.
+  MinIO, an SFTP server container, a real Docker daemon); SPA with Vitest; a few Playwright E2E flows.
 - User docs in `noix-docs` under `src/content/docs/hortix/` (getting started, label reference,
   targets, restore, manual restore without Hortix, security notes).
 - Website entry on noix.dev (`src/content/projects/{de,en}/hortix.md`). Public copy contains
@@ -381,7 +381,7 @@ UI type: JetBrains Mono for IDs/values, Inter for copy.
    archive + age, S3 target, `hortix backup`/`restore`/`archive inspect` CLI.
 3. **Hub:** auth + setup, SQLite store, CA + enrollment + stream, inventory and run reporting,
    overview/host/job pages, policies + default policy, agent-side scheduler with cached policy, all-in-one mode.
-4. **Operations:** rsync target, retention, notifications, missed-run detection, metrics.
+4. **Operations:** SFTP target, retention, notifications, missed-run detection, metrics.
 5. **Restore in UI:** wizard, partial restore, cross-host mapping, pre-restore safety backup.
 6. **Release:** docs, website entry, v1.0 image.
 
@@ -430,3 +430,4 @@ UI type: JetBrains Mono for IDs/values, Inter for copy.
 | Local users + TOTP, roles admin/viewer; UI in de + en | Claude |
 | Notifications SMTP + webhook; SQLite default | Claude |
 | Repo rename to `hortix`, image `noixdev/hortix`, MIT | Claude |
+| Second target type: SFTP instead of rsync. Archives are whole encrypted files, so rsync's delta transfer brings nothing; SFTP keeps the single static binary (no `rsync`/`ssh` in the image); the remote host needs only SSH with the SFTP subsystem | Claude |
