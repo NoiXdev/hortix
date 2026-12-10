@@ -7,7 +7,7 @@ import { isApiError } from '../../api/problem.ts';
 import { useT } from '../../i18n/useT.ts';
 import { Button } from '../../ui/button.tsx';
 import { Dialog } from '../../ui/dialog.tsx';
-import { useToast } from '../../ui/toastContext.ts';
+import { useToast } from '../../lib/toast.ts';
 
 type Outcome = { kind: 'warnings'; lines: string[] } | { kind: 'failed'; lines: string[] };
 

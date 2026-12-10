@@ -10,11 +10,11 @@ import { useSession } from '../../lib/session.ts';
 import { Age } from '../../ui/age.tsx';
 import { Badge } from '../../ui/badge.tsx';
 import { Button } from '../../ui/button.tsx';
-import { useConfirm } from '../../ui/confirmContext.ts';
+import { useConfirm } from '../../lib/confirm.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { PageHeader } from '../../ui/page-header.tsx';
 import { Table, Td, Th } from '../../ui/table.tsx';
-import { useToast } from '../../ui/toastContext.ts';
+import { useToast } from '../../lib/toast.ts';
 import { JobsTable } from '../jobs/JobsTable.tsx';
 import { RenameForm } from './RenameForm.tsx';
 

@@ -4,9 +4,9 @@ import { api, unwrap } from '../../api/client.ts';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
 import { Button } from '../../ui/button.tsx';
-import { useConfirm } from '../../ui/confirmContext.ts';
+import { useConfirm } from '../../lib/confirm.tsx';
 import { DeleteDialog } from '../../ui/delete-dialog.tsx';
-import { useToast } from '../../ui/toastContext.ts';
+import { useToast } from '../../lib/toast.ts';
 import { UserFormDialog } from './UserForm.tsx';
 
 type User = components['schemas']['UserView'];

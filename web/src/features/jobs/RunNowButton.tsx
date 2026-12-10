@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { useT } from '../../i18n/useT.ts';
 import { Button } from '../../ui/button.tsx';
-import { useToast } from '../../ui/toastContext.ts';
+import { useToast } from '../../lib/toast.ts';
 import { runNowMessage } from './runNowMessage.ts';
 
 /**

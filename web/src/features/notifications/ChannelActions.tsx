@@ -5,7 +5,7 @@ import { useT } from '../../i18n/useT.ts';
 import { Button } from '../../ui/button.tsx';
 import { DeleteDialog } from '../../ui/delete-dialog.tsx';
 import { DuplicateDialog } from '../../ui/duplicate-dialog.tsx';
-import { useToast } from '../../ui/toastContext.ts';
+import { useToast } from '../../lib/toast.ts';
 import { ChannelFormDialog } from './ChannelForm.tsx';
 import type { Channel } from './channelModel.ts';
 

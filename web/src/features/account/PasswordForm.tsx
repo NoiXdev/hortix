@@ -10,7 +10,7 @@ import type { TFunction } from '../../i18n/types.ts';
 import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field, Input } from '../../ui/field.tsx';
-import { useToast } from '../../ui/toastContext.ts';
+import { useToast } from '../../lib/toast.ts';
 import { MIN_PASSWORD_LENGTH } from '../auth/SetupPage.tsx';
 
 function schema(t: TFunction) {

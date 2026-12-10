@@ -13,7 +13,7 @@ import { AuthShell } from '../../ui/auth-shell.tsx';
 import { Button } from '../../ui/button.tsx';
 import { errorText } from '../../ui/errorText.ts';
 import { Field, Input } from '../../ui/field.tsx';
-import { useToast } from '../../ui/toastContext.ts';
+import { useToast } from '../../lib/toast.ts';
 
 /** The hub's minimum password length (config.MinPasswordLength). The
  *  client checks it for a quick answer; the server stays the authority. */

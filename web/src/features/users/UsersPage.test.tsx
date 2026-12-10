@@ -55,7 +55,7 @@ describe('UsersPage', () => {
 
     // A lost authenticator is reset by another admin, managed or not.
     await userEvent.click(within(row).getByRole('button', { name: 'Reset two-factor' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Reset two-factor for carol?' });
+    const confirm = await screen.findByRole('alertdialog', { name: 'Reset two-factor for carol?' });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Reset two-factor' }));
     await waitFor(() => expect(requestsTo(fetchMock, 'DELETE /api/v1/users/cccccccc-cccc-4ccc-8ccc-cccccccccccc/totp')).toHaveLength(1));
   });
@@ -140,7 +140,7 @@ describe('UsersPage', () => {
     mockApi(routes([ALICE, BOB], { [`PUT /api/v1/users/${BOB.id}`]: () => problem(409, LAST_ADMIN) }));
     renderApp('/users');
     await userEvent.click(within(await rowOf('bob')).getByRole('button', { name: 'Disable' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Disable user bob?' });
+    const confirm = await screen.findByRole('alertdialog', { name: 'Disable user bob?' });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Disable' }));
     expect(await screen.findByText(LAST_ADMIN)).toBeInTheDocument();
   });
@@ -165,7 +165,7 @@ describe('UsersPage', () => {
     }));
     renderApp('/users');
     await userEvent.click(within(await rowOf('bob')).getByRole('button', { name: 'Disable' }));
-    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Disable user bob?' })).getByRole('button', { name: 'Disable' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Disable user bob?' })).getByRole('button', { name: 'Disable' }));
     await waitFor(() => expect(requestsTo(fetchMock, `PUT /api/v1/users/${BOB.id}`)).toHaveLength(1));
     expect(await requestsTo(fetchMock, `PUT /api/v1/users/${BOB.id}`)[0].clone().json()).toEqual({ disabled: true });
 

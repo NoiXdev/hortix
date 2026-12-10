@@ -10,7 +10,7 @@ import { Button } from '../../ui/button.tsx';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field, Input, Select } from '../../ui/field.tsx';
-import { useToast } from '../../ui/toastContext.ts';
+import { useToast } from '../../lib/toast.ts';
 import { EmailFields, WebhookFields } from './ChannelFields.tsx';
 import { EVENT_KINDS, FIELDS, defaults, kindOf, schema, toBody, type Channel, type EventKind, type Kind, type Values } from './channelModel.ts';
 

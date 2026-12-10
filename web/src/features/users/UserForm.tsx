@@ -12,7 +12,7 @@ import { Button } from '../../ui/button.tsx';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field, Input, Select } from '../../ui/field.tsx';
-import { useToast } from '../../ui/toastContext.ts';
+import { useToast } from '../../lib/toast.ts';
 import { MIN_PASSWORD_LENGTH } from '../auth/SetupPage.tsx';
 import { userIssues } from './userIssues.ts';
 

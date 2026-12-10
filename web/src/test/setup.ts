@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest';
+import { toast } from '@noix-dev/brix-core';
 import { afterEach } from 'vitest';
 
 // Node's Request (what jsdom test runs use; jsdom ships no fetch) cannot
@@ -48,4 +49,6 @@ window.addEventListener(
 afterEach(() => {
   modal.length = 0;
   localStorage.clear();
+  // Brix's toast queue is module-level state; do not leak it between tests.
+  toast.clear();
 });

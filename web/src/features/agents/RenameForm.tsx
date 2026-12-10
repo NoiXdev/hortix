@@ -5,7 +5,7 @@ import { useT } from '../../i18n/useT.ts';
 import { Button } from '../../ui/button.tsx';
 import { errorText } from '../../ui/errorText.ts';
 import { Field, Input } from '../../ui/field.tsx';
-import { useToast } from '../../ui/toastContext.ts';
+import { useToast } from '../../lib/toast.ts';
 
 /** RenameForm is the inline rename of a host (admins only; the caller
  *  decides). It keeps its input and shows the refusal when the hub says no. */

@@ -10,7 +10,7 @@ import { Button } from '../../ui/button.tsx';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field, Input, Select } from '../../ui/field.tsx';
-import { useToast } from '../../ui/toastContext.ts';
+import { useToast } from '../../lib/toast.ts';
 import { S3Fields } from './S3Fields.tsx';
 import { SFTPFields } from './SFTPFields.tsx';
 import { FIELDS, defaults, kindOf, schema, toBody, type Kind, type Target, type Values } from './targetModel.ts';

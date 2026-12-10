@@ -82,7 +82,7 @@ describe('AgentPage', () => {
     );
     const { router } = renderApp('/agents/a-web');
     await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText('Revoke host web-1?')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
     await waitFor(() => expect(requestsTo(fetchMock, 'DELETE /api/v1/agents/a-web')).toHaveLength(1));
@@ -93,7 +93,7 @@ describe('AgentPage', () => {
     const fetchMock = mockApi(routes('admin'));
     renderApp('/agents/a-web');
     await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
     expect(requestsTo(fetchMock, 'DELETE /api/v1/agents/a-web')).toHaveLength(0);
   });
 
