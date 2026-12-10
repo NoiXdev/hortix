@@ -405,14 +405,30 @@ in `docs/development.md`.
 - An agent shutdown during a restore can outlast the 2 min
   `stop_grace_period` in the worst case (the 90 s drain expires while the
   containers are being started, then the start is cancelled).
+- Old agents without restore support ignore `RestorePlan`; gate on the
+  agent's version or a capability, and have an agent with a nil
+  `RestoreHandler` answer `RestorePlanned{error}`.
+- Bound the concurrent `RestorePlan` downloads per agent.
 
 ### Hub
 
 - A restore marked `running` whose host reconnects before `RestoreRun` is
   pushed is marked `interrupted` by the host's in-flight report from the new
-  connection, although the host then runs it; its result is only logged as
-  a warning. Mark interrupted only restores whose `RestoreRun` went out
-  before the connection, not those started before it.
+  connection, although the host then runs it. Its result now ends it
+  (`finished` or `failed`), but meanwhile it shows a wrong `interrupted`
+  state and raises an extra `restore_failed` notification. Mark interrupted
+  only restores whose `RestoreRun` went out before the connection, not
+  those started before it.
+- The registry should return a distinct "not sent" error when a push is
+  abandoned before it acquired the stream, so Start can revert to planned.
+- A dead but not revoked host keeps a running restore until it reconnects
+  or is revoked.
+- Reconcile stale running run rows on reconnect (an agent crash mid-backup
+  leaves the run running and blocks restores with "the job is running").
+- Expose a safety backup's manifest entries in the archive listing, so a
+  partial restore from it does not need a plan first.
+- The restore notification labels the restore id as the run and links the
+  job page instead of `/restores/<id>`.
 - A planning or running restore whose message was lost on a connection that
   opened before the restore was created waits for the next reconnect (or,
   when planning, the 15 min expiry).
@@ -436,3 +452,4 @@ in `docs/development.md`.
 
 - "Plan again" does not check whether planning is possible and relies on the
   hub's 409 banner.
+- Show "host offline" next to a running restore.

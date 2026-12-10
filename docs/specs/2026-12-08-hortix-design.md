@@ -452,3 +452,6 @@ UI type: JetBrains Mono for IDs/values, Inter for copy.
 | A safety backup's link opens the wizard on the target host and finds its storage target from the archive listing (it lands on the target host's policy targets, not the source's) | Claude |
 | "Include database roles" with chosen entries replays only the roles of services whose database is chosen, so roles never land in an unrelated database server (where they could overwrite role passwords) | Claude |
 | A refused restore start (409) shows as a banner next to the start button, keeping the hub's reason visible | Claude |
+| A started restore runs only the plan the admin confirmed: `RestoreRun` carries the plan lines, and the agent fails with "the host changed since the plan; plan again; nothing was changed" before any change when its plan at start reads differently (an older hub sends none: no check). Plans do not expire; this check covers an old plan | Claude |
+| Revoking an agent ends its active restores at once (running → `interrupted`, notified; planning → `plan_failed`), as the agent will never report on them | Claude |
+| The agent's result is the truth: a restore marked `interrupted` that later gets its result moves to `finished` or `failed`, notified under its own dedupe key `restore:<id>:result` | Claude |

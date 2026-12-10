@@ -193,6 +193,13 @@ orchestrates; the target host's agent does the work with the same engine as
   entry by entry and starts the containers again, reporting each stage. It
   ends `finished` or `failed`; a failure after containers were stopped says
   so (`left_stopped`).
+- **Only the confirmed plan runs:** the start carries the plan lines the
+  admin confirmed. The host builds the plan again from its containers at
+  that moment and, if it reads differently (a skipped service now has a
+  container, a container joined or left the job), fails the restore with
+  "the host changed since the plan; plan again; nothing was changed"
+  before it takes the lock or touches anything. A plan does not expire;
+  this check is what keeps an old plan from doing something else.
 - **One operation per job:** the host holds the job's lock for the whole
   restore. A backup running at the start fails the restore with "job <job>
   is busy; nothing was changed"; a backup scheduled during the restore is
@@ -216,6 +223,13 @@ orchestrates; the target host's agent does the work with the same engine as
   container was stopped yet, and otherwise lets the restore finish for up
   to 90 s before it cancels it (the error then starts with "the agent shut
   down during the restore").
+  The host's result is the truth: a restore the hub marked `interrupted`
+  that the host still finishes (it reconnected before the hub saw its
+  result, a race around the reconnect) moves on to `finished` or `failed`
+  when the result arrives, and that result is notified as well.
+- **Revoked host:** revoking a host ends its active restores at once: a
+  `running` one becomes `interrupted` (notified), a `planning` one
+  `plan_failed`, so none stays active and polled forever.
 - **Audit and notifications:** a start writes `restore.start` (object
   `<target-agent-id>/<job>`) to the audit log; the end raises
   `restore_finished` or `restore_failed`.
@@ -229,7 +243,15 @@ Known limitations:
   up; delete it from the target by hand.
 - An archive the hub has no manifest for (made without the hub, or before
   its run history) needs the key to plan, and the host downloads the whole
-  archive to read the manifest.
+  archive to read the manifest; that download must finish within the
+  15 min planning window, or the restore reads as `plan_failed`.
+- The safety backup covers the whole job, so a restore from the UI fails
+  with "nothing was changed" when any part of the job cannot be backed up
+  (a database that does not dump, a target that refuses the upload). Fall
+  back to the CLI's `hortix restore --no-safety-backup` on the host.
+- After an agent crash during a backup, the hub may keep that run as
+  running and refuse a restore with "the job is running" until a newer run
+  lands; use "Run now" on the job to get one.
 
 ## Missed runs and offline hosts
 
