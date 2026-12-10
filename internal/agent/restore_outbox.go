@@ -72,17 +72,21 @@ func (o *RestoreOutbox) Pending() ([]*agentpb.RestoreResult, error) {
 	return out, nil
 }
 
-// Get returns the stored result of id; ok is false when there is none.
+// Get returns the stored result of id; ok is false when there is none. A
+// file that cannot be read is renamed to <name>.corrupt, as Pending does,
+// and reported as an error.
 func (o *RestoreOutbox) Get(id string) (*agentpb.RestoreResult, bool, error) {
 	if err := checkRestoreID(id); err != nil {
 		return nil, false, fmt.Errorf("get restore result: %w", err)
 	}
+	name := id + outboxExt
 	r := &agentpb.RestoreResult{}
-	err := readMessage(filepath.Join(o.dir(), id+outboxExt), r)
+	err := readMessage(filepath.Join(o.dir(), name), r)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
 	}
 	if err != nil {
+		quarantine(o.log(), o.dir(), name, err)
 		return nil, false, fmt.Errorf("get restore result: %w", err)
 	}
 	return r, true, nil

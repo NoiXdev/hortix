@@ -109,3 +109,24 @@ func TestRestoreOutboxQuarantinesCorruptFile(t *testing.T) {
 		t.Fatalf("corrupt file not quarantined: %v", err)
 	}
 }
+
+func TestRestoreOutboxGetQuarantinesCorruptFile(t *testing.T) {
+	o := &RestoreOutbox{Dir: t.TempDir()}
+	dir := filepath.Join(o.Dir, "agent", "restore-outbox")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(dir, runB+".pb")
+	if err := os.WriteFile(bad, []byte{0xff, 0xff, 0xff}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := o.Get(runB); err == nil || ok {
+		t.Fatalf("Get = %v, %v; want an error", ok, err)
+	}
+	if _, err := os.Stat(bad + ".corrupt"); err != nil {
+		t.Fatalf("corrupt file not quarantined: %v", err)
+	}
+	if _, ok, err := o.Get(runB); ok || err != nil {
+		t.Errorf("second Get = %v, %v; want none", ok, err)
+	}
+}

@@ -29,11 +29,14 @@ var restoreStages = []string{"download", "verify", "safety_backup", "stop", "res
 // until the gate is closed or the restore's context ends. Sent messages are
 // recorded in sent, in the order the session sent them.
 type restoreSessionEnv struct {
-	fx      *restoreFixture
-	sess    *Session
-	outbox  *RestoreOutbox
-	log     *syncBuf
-	sent    chan *agentpb.AgentMessage
+	fx     *restoreFixture
+	sess   *Session
+	outbox *RestoreOutbox
+	log    *syncBuf
+	clock  *fakeClock
+	sent   chan *agentpb.AgentMessage
+	// stall, while open, holds every progress send: a stalled stream.
+	stall   chan struct{}
 	gate    chan struct{}
 	entered chan struct{}
 	// release opens the gate; calling it again does nothing.
@@ -46,7 +49,7 @@ func newRestoreSessionEnv(t *testing.T) *restoreSessionEnv {
 	fx := newRestoreFixture(t, restoreJob)
 	dir := t.TempDir()
 	e := &restoreSessionEnv{
-		fx: fx, outbox: &RestoreOutbox{Dir: dir}, log: &syncBuf{},
+		fx: fx, outbox: &RestoreOutbox{Dir: dir}, log: &syncBuf{}, clock: newFakeClock(execNow),
 		sent: make(chan *agentpb.AgentMessage, 256), gate: make(chan struct{}), entered: make(chan struct{}, 16),
 	}
 	inner := fx.h.Discover
@@ -63,7 +66,7 @@ func newRestoreSessionEnv(t *testing.T) *restoreSessionEnv {
 	e.sess = &Session{
 		Scheduler: &fakeScheduler{runNow: make(chan string, 8)}, Outbox: &Outbox{Dir: dir},
 		Current: &atomic.Pointer[agentpb.EffectivePolicy]{}, Restores: fx.h, RestoreOutbox: e.outbox,
-		Log: slog.New(slog.NewTextHandler(e.log, nil)),
+		Clock: e.clock, Log: slog.New(slog.NewTextHandler(e.log, nil)),
 	}
 	released := false
 	e.release = func() {
@@ -83,6 +86,9 @@ func newRestoreSessionEnv(t *testing.T) *restoreSessionEnv {
 }
 
 func (e *restoreSessionEnv) send(m *agentpb.AgentMessage) error {
+	if m.GetRestoreProgress() != nil && e.stall != nil {
+		<-e.stall
+	}
 	e.sent <- m
 	return nil
 }
@@ -151,7 +157,8 @@ func (e *restoreSessionEnv) expectInFlight(t *testing.T, ids ...string) {
 }
 
 // expectRun asserts the progress of a successful restore of id and returns
-// its result.
+// its result. Progress is coalesced: the stages sent are some of
+// restoreStages, in order, and always the last one.
 func (e *restoreSessionEnv) expectRun(t *testing.T, id string) *agentpb.RestoreResult {
 	t.Helper()
 	var stages []string
@@ -168,11 +175,26 @@ func (e *restoreSessionEnv) expectRun(t *testing.T, id string) *agentpb.RestoreR
 		if r == nil || r.GetRestoreId() != id || !r.GetOk() {
 			t.Fatalf("got %v, want the ok result of restore %s", m, id)
 		}
-		if !slices.Equal(stages, restoreStages) {
-			t.Errorf("progress stages = %v, want %v", stages, restoreStages)
+		if !inOrderSubset(stages, restoreStages) || len(stages) == 0 || stages[len(stages)-1] != "start" {
+			t.Errorf("progress stages = %v, want some of %v in order, ending with start", stages, restoreStages)
 		}
 		return r
 	}
+}
+
+// inOrderSubset reports whether got is all is a subsequence of all.
+func inOrderSubset(got, all []string) bool {
+	i := 0
+	for _, g := range got {
+		for i < len(all) && all[i] != g {
+			i++
+		}
+		if i == len(all) {
+			return false
+		}
+		i++
+	}
+	return true
 }
 
 func (e *restoreSessionEnv) runMsg(id string) *agentpb.HubMessage {
@@ -331,7 +353,10 @@ func TestSessionRestoreEndsWithRootContext(t *testing.T) {
 	cancel()
 	e.sess.Wait()
 	r, ok, err := e.outbox.Get(restoreA)
-	if err != nil || !ok || r.GetOk() || !strings.Contains(r.GetError(), "context canceled") {
+	if err != nil || !ok || r.GetOk() || !strings.HasPrefix(r.GetError(), shutdownPrefix) || !strings.Contains(r.GetError(), "context canceled") {
 		t.Errorf("buffered %v, %v, %v; want the cancelled result", r, ok, err)
+	}
+	if ids := e.sess.restoresInFlight(); len(ids) != 0 {
+		t.Errorf("restores in flight after the cancelled run = %v, want none", ids)
 	}
 }

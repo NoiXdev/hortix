@@ -39,6 +39,12 @@ type jobRunner interface {
 	Run(ctx context.Context, job discovery.Job, pol *agentpb.PolicySpec, p *agentpb.EffectivePolicy, trigger agentpb.Trigger) *agentpb.RunResult
 }
 
+// restorer plans and runs restores; the RestoreHandler is one.
+type restorer interface {
+	Plan(ctx context.Context, m *agentpb.RestorePlan) *agentpb.RestorePlanned
+	Run(ctx context.Context, m *agentpb.RestoreRun, progress func(stage, detail string)) *agentpb.RestoreResult
+}
+
 // resultOutbox buffers results until the hub acknowledges them; the Outbox
 // is one.
 type resultOutbox interface {
@@ -75,12 +81,15 @@ type policyStore interface {
 // evaluated in (the Scheduler's rule: the policy's zone, else Timezone); a
 // pushed policy that changes it is reported with the next discovery.
 //
-// Restores (nil ignores restore requests with a warning) plans and runs the
-// restores the hub asks for, each on its own goroutine, never on the
-// receive goroutine; RestoreOutbox buffers their results like Outbox does
-// for runs (see session_restore.go). Context bounds them: when it ends (agent
-// shutdown) a running restore is cancelled, and its result is still
-// buffered. nil means context.Background(). Wait waits for them to end.
+// Restores (nil ignores restore requests with a warning; the
+// RestoreHandler is one) plans and runs the restores the hub asks for, each
+// on its own goroutine, never on the receive goroutine; RestoreOutbox
+// buffers their results like Outbox does for runs (see session_restore.go).
+// Context is the agent's lifetime (nil means context.Background()): when it
+// ends, a restore that has not stopped a container yet is cancelled at once
+// and one in its write phase gets restoreDrain to finish; either way its
+// result is buffered. Clock (nil is the system clock) stamps progress and
+// times the drain. Wait waits for the restores to end.
 type Session struct {
 	Scheduler     sessionScheduler
 	Executor      jobRunner
@@ -88,9 +97,10 @@ type Session struct {
 	Cache         policyStore
 	Current       *atomic.Pointer[agentpb.EffectivePolicy]
 	Timezone      string
-	Restores      *RestoreHandler
+	Restores      restorer
 	RestoreOutbox *RestoreOutbox
 	Context       context.Context // the agent's lifetime; restores outlive a hub session
+	Clock         Clock
 	Log           *slog.Logger
 
 	mu sync.Mutex
@@ -104,6 +114,10 @@ type Session struct {
 	// restoring holds the id of every restore in flight: from its
 	// RestoreRun until its result is buffered.
 	restoring map[string]bool
+	// finished holds the id of every restore that ended or was acknowledged
+	// in this process: a RestoreRun for one whose result is gone is never
+	// run again.
+	finished map[string]bool
 	// restores counts the restore goroutines, for Wait.
 	restores sync.WaitGroup
 
@@ -347,6 +361,13 @@ func (s *Session) disconnected(gen uint64) {
 	if s.gen == gen {
 		s.send = nil
 	}
+}
+
+func (s *Session) clock() Clock {
+	if s.Clock == nil {
+		return systemClock{}
+	}
+	return s.Clock
 }
 
 func (s *Session) log() *slog.Logger {

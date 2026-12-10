@@ -66,8 +66,9 @@ func runConnected(ctx context.Context, d Deps, f config.File, c connection, log 
 		Cache: cache, Current: current, Timezone: f.Agent.Timezone,
 		Restores:      newRestoreHandler(exec, sched, current.Load, log),
 		RestoreOutbox: &agent.RestoreOutbox{Dir: c.dataDir, Log: log},
-		// Agent shutdown cancels a running restore; Wait below lets it
-		// buffer its result first.
+		// On shutdown a restore is cancelled before its write phase and
+		// otherwise given a 90 s drain (within the deploy files' 2 min
+		// stop grace period); Wait below lets it buffer its result.
 		Context: gctx, Log: log,
 	}
 	sched.Exec, sched.OnDiscover, sched.Policy = sess.Exec, sess.OnDiscover, current.Load
