@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { mockApi, problem, requestsTo } from '../../test/api.ts';
+import { archive, RESTORE_ID } from '../../test/fixtures.ts';
+import { renderApp } from '../../test/render.tsx';
+import { secretPlaces } from '../../test/secrets.ts';
+import { ARCHIVE, KEY, PLAN, SOURCE, walkToConfirm, wizardPath, wizardRoutes } from './wizardTestkit.ts';
+
+const stepNames = () =>
+  within(screen.getByRole('list', { name: 'Restore steps' }))
+    .getAllByRole('listitem')
+    .map((li) => [li.textContent, li.getAttribute('aria-current')]);
+
+describe('RestoreWizard', () => {
+  it('walks archive, selection, target host and confirm, then starts and opens the restore', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(wizardRoutes());
+    const { history } = renderApp(wizardPath());
+
+    // Archive: the chosen archive with its contents from the run's manifest.
+    expect(await screen.findByRole('heading', { name: 'Restore db' })).toBeInTheDocument();
+    const contents = await screen.findByRole('table', { name: 'Contents' });
+    expect(within(contents).getAllByRole('row').slice(1)).toHaveLength(4);
+    expect(screen.getByText(ARCHIVE.name)).toBeInTheDocument();
+    expect(screen.getByText('offsite')).toBeInTheDocument();
+    expect(screen.getByText('3.0 MiB')).toBeInTheDocument();
+    expect(stepNames()).toEqual([
+      ['1. Archive', 'step'],
+      ['2. Selection', null],
+      ['3. Target host', null],
+      ['4. Confirm', null],
+    ]);
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('radio', { name: 'Everything' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('radio', { name: /web-1/ })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Plan the restore' }));
+
+    // Confirm: the plan, then the typed job name starts it.
+    for (const line of PLAN.lines) expect(await screen.findByText(line)).toBeInTheDocument();
+    const plan = await requestsTo(fetchMock, 'POST /api/v1/restores')[0].clone().json();
+    expect(plan).toEqual({
+      source_agent: SOURCE,
+      job: 'db',
+      archive_key: ARCHIVE.key,
+      target_id: 't1',
+      target_agent: SOURCE,
+      selection: { all: true, include_globals: false },
+    });
+    await user.type(screen.getByLabelText('Type the job name to confirm'), 'db');
+    await user.click(screen.getByRole('button', { name: 'Start restore' }));
+
+    await waitFor(() => expect(history.location.pathname).toBe(`/restores/${RESTORE_ID}`));
+    const start = await requestsTo(fetchMock, `POST /api/v1/restores/${RESTORE_ID}/start`)[0].clone().json();
+    expect(start).toEqual({ confirm: 'db' });
+  });
+
+  it.each([
+    ['the archive on the given target', `archive=db%2Fx&target=t2`, 'cold'],
+    ['the first match without a target', `archive=db%2Fx`, 'offsite'],
+    ['the first match when the target has none', `archive=db%2Fx&target=t9`, 'offsite'],
+  ])('preselects %s', async (_, search, target) => {
+    const archives = [archive({ key: 'db/y' }), archive({ key: 'db/x', name: 'x' }), archive({ key: 'db/x', name: 'x', target_id: 't2', target_name: 'cold' })];
+    mockApi(wizardRoutes({ archives }));
+    renderApp(wizardPath(search));
+    const details = await screen.findByRole('group', { name: 'Chosen archive' });
+    expect(within(details).getByText('x')).toBeInTheDocument();
+    expect(within(details).getByText(target)).toBeInTheDocument();
+  });
+
+  it('says when the archive is not found and lets the admin pick one', async () => {
+    const user = userEvent.setup();
+    mockApi(wizardRoutes({ archives: [archive({ key: 'db/y', name: 'y' })] }));
+    renderApp(wizardPath('archive=db%2Fgone&target=t1'));
+    expect(await screen.findByText('The archive db/gone was not found on any target. Please choose an archive.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('Archive'), screen.getByRole('option', { name: /y on offsite/ }));
+    expect(within(screen.getByRole('group', { name: 'Chosen archive' })).getByText('y')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+  });
+
+  it.each([
+    // hub key kept, manifest known: key field on the archive step, on the confirm step
+    [true, true, false, false],
+    [true, false, false, false],
+    [false, true, false, true],
+    [false, false, true, true],
+  ])('hub key kept %s, manifest known %s: key field on the archive step %s, on confirm %s', async (kept, known, onArchive, onConfirm) => {
+    const user = userEvent.setup();
+    mockApi(wizardRoutes({ hubKeyKept: kept, archives: [archive({ has_manifest: known, run_id: null })] }));
+    renderApp(wizardPath());
+    await screen.findByRole('group', { name: 'Chosen archive' });
+    if (!known) expect(screen.getByText(/the target host will read the contents/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Key file') !== null).toBe(onArchive);
+    if (onArchive) {
+      expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+      await user.click(screen.getByLabelText('Key file'));
+      await user.paste(KEY);
+    }
+    await walkToConfirm(user);
+    await screen.findByText(PLAN.lines[0]);
+    expect(screen.queryByLabelText('Key file') !== null).toBe(onConfirm);
+  });
+
+  it('sends an uploaded key with the plan and the start and keeps it out of every cache, the URL and the page', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(wizardRoutes({ hubKeyKept: false, archives: [archive({ has_manifest: false, run_id: null })] }));
+    const ctx = renderApp(wizardPath());
+    await screen.findByLabelText('Key file');
+    await user.upload(screen.getByLabelText('Upload the key file'), new File([`# created: 2026-12-01\n${KEY}\n`], 'hub.key', { type: 'text/plain' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+    await walkToConfirm(user);
+    await screen.findByText(PLAN.lines[0]);
+    expect(secretPlaces(KEY, ctx)).toEqual([]);
+
+    await user.type(screen.getByLabelText('Type the job name to confirm'), 'db');
+    await user.click(screen.getByRole('button', { name: 'Start restore' }));
+    await waitFor(() => expect(ctx.history.location.pathname).toBe(`/restores/${RESTORE_ID}`));
+
+    const plan = await requestsTo(fetchMock, 'POST /api/v1/restores')[0].clone().json();
+    const start = await requestsTo(fetchMock, `POST /api/v1/restores/${RESTORE_ID}/start`)[0].clone().json();
+    expect(plan.key).toContain(KEY);
+    expect(start.key).toContain(KEY);
+    await waitFor(() => expect(secretPlaces(KEY, ctx)).toEqual([]));
+    expect(document.body.innerHTML).not.toContain(KEY);
+  });
+
+  it('asks for the key on a 422 at the key, even when the hub keeps its key', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      wizardRoutes({
+        start: () => problem(422, 'the key could not be read', { errors: [{ location: 'body.key', message: 'the key could not be read' }] }),
+      }),
+    );
+    renderApp(wizardPath());
+    await walkToConfirm(user);
+    await screen.findByText(PLAN.lines[0]);
+    expect(screen.queryByLabelText('Key file')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Type the job name to confirm'), 'db');
+    await user.click(screen.getByRole('button', { name: 'Start restore' }));
+
+    const field = await screen.findByLabelText('Key file');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('the key could not be read')).toBeInTheDocument();
+    await user.click(field);
+    await user.paste(KEY);
+    await user.click(screen.getByRole('button', { name: 'Start restore' }));
+    await waitFor(() => expect(requestsTo(fetchMock, `POST /api/v1/restores/${RESTORE_ID}/start`)).toHaveLength(2));
+    expect((await requestsTo(fetchMock, `POST /api/v1/restores/${RESTORE_ID}/start`)[1].clone().json()).key).toBe(KEY);
+  });
+});

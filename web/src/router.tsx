@@ -15,7 +15,7 @@ import { NotificationsPage } from './features/notifications/NotificationsPage.ts
 import { OverviewPage } from './features/overview/OverviewPage.tsx';
 import { sessionQuery, setupStatusQuery } from './lib/session.ts';
 import { RestorePage } from './features/restores/RestorePage.tsx';
-import { RestoreWizardPlaceholder } from './features/restores/RestoreWizardPlaceholder.tsx';
+import { RestoreWizard } from './features/restores/RestoreWizard.tsx';
 import { PoliciesPage } from './features/policies/PoliciesPage.tsx';
 import { TargetsPage } from './features/targets/TargetsPage.tsx';
 import { UsersPage } from './features/users/UsersPage.tsx';
@@ -27,7 +27,9 @@ export interface RouterContext {
   queryClient: QueryClient;
 }
 
-/** The search of the restore wizard: the archive to restore from. */
+/** The search of the restore wizard: the archive to restore from (by key,
+ *  on `target` when given) and whether it is a pre-restore safety backup.
+ *  Never a key. */
 export interface RestoreSearch {
   archive?: string;
   target?: string;
@@ -123,7 +125,7 @@ const restoreWizardRoute = createRoute({
     ...(typeof search.target === 'string' ? { target: search.target } : {}),
     ...(search.kind === 'pre-restore' ? { kind: 'pre-restore' as const } : {}),
   }),
-  component: RestoreWizardPlaceholder,
+  component: RestoreWizard,
 });
 const encryptionRoute = createRoute({ getParentRoute: () => adminRoute, path: '/encryption', component: EncryptionPage });
 
