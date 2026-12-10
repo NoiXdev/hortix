@@ -13,7 +13,9 @@ import (
 
 const maxManifestSize = 64 << 20
 
-func decodeManifest(r io.Reader) (Manifest, error) {
+// DecodeManifest decodes a manifest.json document and checks its format
+// version.
+func DecodeManifest(r io.Reader) (Manifest, error) {
 	var m Manifest
 	if err := json.NewDecoder(io.LimitReader(r, maxManifestSize)).Decode(&m); err != nil {
 		return Manifest{}, fmt.Errorf("decode manifest: %w", err)
@@ -47,7 +49,7 @@ func ReadManifest(r io.Reader, ids []age.Identity) (Manifest, error) {
 		if hdr.Name != manifestName {
 			continue
 		}
-		if m, err = decodeManifest(tr); err != nil {
+		if m, err = DecodeManifest(tr); err != nil {
 			return Manifest{}, err
 		}
 		found = true
@@ -76,7 +78,7 @@ func (v *verifier) member(key string, _ *group, hdr *tar.Header, content io.Read
 	if key != "" || hdr.Name != manifestName {
 		return nil
 	}
-	m, err := decodeManifest(content)
+	m, err := DecodeManifest(content)
 	if err != nil {
 		return err
 	}

@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"filippo.io/age"
-	"golang.org/x/sys/unix"
 
 	"github.com/noixdev/hortix/internal/backup"
 	"github.com/noixdev/hortix/internal/buildinfo"
@@ -166,7 +165,7 @@ func resolveArchive(ctx context.Context, spec string, targets []target.Target, s
 			}
 			continue
 		}
-		path, release, derr := download(rc, scratch)
+		path, release, derr := backup.Download(rc, scratch)
 		if derr != nil {
 			return "", noop, derr
 		}
@@ -176,34 +175,6 @@ func resolveArchive(ctx context.Context, spec string, targets []target.Target, s
 		return "", noop, fmt.Errorf("fetch archive %q: %w", spec, errors.Join(errs...))
 	}
 	return "", noop, fmt.Errorf("archive %q not found on any target", spec)
-}
-
-// download stores rc in scratch. The file is held with a shared flock until
-// release, which also removes it, so stale cleanup of a concurrent backup
-// (backup.DownloadPrefix) leaves it alone.
-func download(rc io.ReadCloser, scratch string) (path string, release func(), err error) {
-	defer func() { _ = rc.Close() }()
-	f, err := os.CreateTemp(scratch, backup.DownloadPrefix+"*.age")
-	if err != nil {
-		return "", nil, fmt.Errorf("create download file: %w", err)
-	}
-	drop := func() {
-		_ = os.Remove(f.Name())
-		_ = f.Close() // also releases the lock
-	}
-	if err := unix.Flock(int(f.Fd()), unix.LOCK_SH); err != nil { //nolint:gosec // file descriptors fit in an int
-		drop()
-		return "", nil, fmt.Errorf("lock download file: %w", err)
-	}
-	if _, err := io.Copy(f, rc); err != nil {
-		drop()
-		return "", nil, fmt.Errorf("download archive: %w", err)
-	}
-	if err := f.Sync(); err != nil {
-		drop()
-		return "", nil, fmt.Errorf("download archive: %w", err)
-	}
-	return f.Name(), drop, nil
 }
 
 func formatSize(n int64) string {

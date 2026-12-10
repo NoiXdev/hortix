@@ -593,3 +593,42 @@ func TestRestorerReportsProgressForDatabaseEntries(t *testing.T) {
 		t.Errorf("progress = %v\nwant       %v", got, want)
 	}
 }
+
+func TestExecuteErrLeftStopped(t *testing.T) {
+	writeFails := func(fx *fixture) {
+		fx.f.RunHelperFunc = func(h dockerx.HelperSpec) (dockerx.ExecResult, error) {
+			_, _ = io.Copy(io.Discard, h.Stdin)
+			return dockerx.ExecResult{ExitCode: 1, Stderr: "no space left"}, nil
+		}
+	}
+	tests := []struct {
+		name  string
+		items []item
+		setup func(fx *fixture)
+		want  bool
+	}{
+		{name: "write fails with containers stopped", items: filesItems(), setup: writeFails, want: true},
+		{name: "start fails after success", items: filesItems(), setup: func(fx *fixture) { fx.f.Err["start"] = errors.New("port in use") }, want: true},
+		{name: "write fails with nothing stopped", items: filesItems(), setup: func(fx *fixture) {
+			writeFails(fx)
+			fx.f.SetRunning("shop-app", false)
+			fx.f.SetRunning("shop-worker", false)
+		}},
+		{name: "safety backup fails", items: filesItems(), setup: func(fx *fixture) {
+			fx.safety = func(context.Context, discovery.Job) error { return errors.New("bucket full") }
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fx := newFixture(t, tt.items, appContainer(), workerContainer())
+			tt.setup(fx)
+			err := fx.execute(context.Background(), fx.plan(restore.Selection{All: true}))
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			if got := errors.Is(err, restore.ErrLeftStopped); got != tt.want {
+				t.Errorf("errors.Is(ErrLeftStopped) = %v, want %v: %v", got, tt.want, err)
+			}
+		})
+	}
+}

@@ -92,7 +92,7 @@ func (e *Executor) Run(ctx context.Context, job discovery.Job, pol *agentpb.Poli
 		r.Status = agentpb.Status_STATUS_FAILED
 		return e.finish(r, err)
 	}
-	specs, targets, err := e.targets(pol, p)
+	specs, targets, err := policyTargets(e.Targets, pol, p)
 	if err != nil {
 		r.Status = agentpb.Status_STATUS_FAILED
 		return e.finish(r, err)
@@ -160,8 +160,8 @@ func parseRecipients(lines []string) ([]age.Recipient, error) {
 	return rs, nil
 }
 
-// targets builds pol's targets, in order, from p's target specs.
-func (e *Executor) targets(pol *agentpb.PolicySpec, p *agentpb.EffectivePolicy) ([]*agentpb.TargetSpec, []target.Target, error) {
+// policyTargets builds pol's targets, in order, from p's target specs.
+func policyTargets(build func(*agentpb.TargetSpec) (target.Target, error), pol *agentpb.PolicySpec, p *agentpb.EffectivePolicy) ([]*agentpb.TargetSpec, []target.Target, error) {
 	ids := pol.GetTargetIds()
 	if len(ids) == 0 {
 		return nil, nil, fmt.Errorf("policy %s has no targets", pol.GetId())
@@ -177,7 +177,7 @@ func (e *Executor) targets(pol *agentpb.PolicySpec, p *agentpb.EffectivePolicy) 
 		if !ok {
 			return nil, nil, fmt.Errorf("target %s is not in the effective policy", id)
 		}
-		t, err := e.Targets(spec)
+		t, err := build(spec)
 		if err != nil {
 			return nil, nil, fmt.Errorf("create target %s: %w", id, err)
 		}

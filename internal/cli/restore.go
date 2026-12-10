@@ -6,13 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
 
 	"filippo.io/age"
 
-	archivepkg "github.com/noixdev/hortix/internal/archive"
 	"github.com/noixdev/hortix/internal/backup"
 	"github.com/noixdev/hortix/internal/discovery"
 	"github.com/noixdev/hortix/internal/jobrun"
@@ -75,7 +73,7 @@ func restoreCommand(d Deps) Command {
 			if err != nil {
 				return err
 			}
-			m, err := readManifestFile(local, ids)
+			m, err := restore.ReadManifestFile(local, ids)
 			if err != nil {
 				return err
 			}
@@ -141,19 +139,6 @@ func restoreCommand(d Deps) Command {
 			return err
 		},
 	}
-}
-
-func readManifestFile(path string, ids []age.Identity) (archivepkg.Manifest, error) {
-	f, err := os.Open(path) //nolint:gosec // resolved archive path
-	if err != nil {
-		return archivepkg.Manifest{}, fmt.Errorf("open archive: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	m, err := archivepkg.ReadManifest(f, ids)
-	if err != nil {
-		return archivepkg.Manifest{}, fmt.Errorf("read manifest: %w", err)
-	}
-	return m, nil
 }
 
 // confirm asks for the job name. The read runs in a goroutine so that a

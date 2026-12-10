@@ -25,6 +25,18 @@ const (
 	restartTimeout = 30 * time.Second
 )
 
+// ErrLeftStopped is wrapped by an Execute error after which containers the
+// restore stopped are still stopped: a failure from the first write on, or a
+// container that could not be started again.
+var ErrLeftStopped = errors.New("containers left stopped")
+
+// leftStoppedError marks err as ErrLeftStopped without changing its text.
+type leftStoppedError struct{ error }
+
+func (e leftStoppedError) Unwrap() error { return e.error }
+
+func (e leftStoppedError) Is(target error) bool { return target == ErrLeftStopped }
+
 // SafetyBackup creates the pre-restore backup of the current state.
 type SafetyBackup func(ctx context.Context, job discovery.Job) error
 
@@ -128,7 +140,7 @@ func (x *execution) startStopped(ctx context.Context) error {
 	for _, mem := range x.stopped {
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), restartTimeout)
 		if err := x.eng.Start(sctx, mem.Container.ID); err != nil {
-			errs = append(errs, fmt.Errorf("starting %s failed: %w", containerName(mem), err))
+			errs = append(errs, leftStoppedError{fmt.Errorf("starting %s failed: %w", containerName(mem), err)})
 		}
 		cancel()
 	}
@@ -154,8 +166,12 @@ func (x *execution) leftStopped(cause error) error {
 		left = "; containers left stopped: " + strings.Join(names, ", ")
 		tail = "; restore the pre-restore archive or fix and start them manually"
 	}
-	return fmt.Errorf("restore failed%s: %w; restored: %s%s%s",
+	err := fmt.Errorf("restore failed%s: %w; restored: %s%s%s",
 		at, cause, restored, left, tail)
+	if len(x.stopped) > 0 {
+		return leftStoppedError{err}
+	}
+	return err
 }
 
 // apply writes the entries in three passes over the archive (spec §7):
