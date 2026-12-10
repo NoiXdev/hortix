@@ -96,13 +96,19 @@ func requireHelperImage(t *testing.T) {
 }
 
 // startMinio starts MinIO with the bucket created; opts customize the
-// container (for example its network).
+// container (for example its network). The Bitnami image first runs MinIO
+// for its setup, which already answers the health check, then stops and
+// restarts it: the wait is for the final start, or a fast test meets
+// "connection refused" in between.
 func startMinio(t *testing.T, ctx context.Context, opts ...testcontainers.ContainerCustomizer) (endpoint string, client *minio.Client) {
 	t.Helper()
 	ctr, err := testcontainers.Run(ctx, minioImage, append([]testcontainers.ContainerCustomizer{
 		testcontainers.WithExposedPorts("9000/tcp"),
 		testcontainers.WithEnv(map[string]string{"MINIO_ROOT_USER": minioUser, "MINIO_ROOT_PASSWORD": minioPass}),
-		testcontainers.WithWaitStrategy(wait.ForHTTP("/minio/health/ready").WithPort("9000/tcp").WithStartupTimeout(2 * time.Minute)),
+		testcontainers.WithWaitStrategy(wait.ForAll(
+			wait.ForLog("** Starting MinIO **"),
+			wait.ForHTTP("/minio/health/ready").WithPort("9000/tcp"),
+		).WithDeadline(2*time.Minute)),
 	}, opts...)...)
 	testcontainers.CleanupContainer(t, ctr)
 	if err != nil {
