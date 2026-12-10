@@ -423,6 +423,11 @@ in `docs/development.md`.
   abandoned before it acquired the stream, so Start can revert to planned.
 - A dead but not revoked host keeps a running restore until it reconnects
   or is revoked.
+- A revoke landing between Start's `MarkRunning` and its push marks the
+  restore `interrupted` (with a `restore_failed` notification) although
+  nothing ran, and Start answers 500 because its revert finds the row no
+  longer running. Treat that revert `ErrState` as "already ended" and return
+  `ErrAgentOffline`, or take the orchestrator mutex in `AgentRevoked`.
 - Reconcile stale running run rows on reconnect (an agent crash mid-backup
   leaves the run running and blocks restores with "the job is running").
 - Expose a safety backup's manifest entries in the archive listing, so a
