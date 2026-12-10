@@ -184,6 +184,32 @@ func startHubWith(t *testing.T, ctx context.Context, nw *testcontainers.DockerNe
 	return ctr
 }
 
+// startAgent starts an agent that enrolls with token at hub:8443 and logs
+// the hub's and its own output when the test fails.
+func startAgent(t *testing.T, ctx context.Context, nw *testcontainers.DockerNetwork, hub testcontainers.Container, token string) testcontainers.Container {
+	t.Helper()
+	ctr, err := testcontainers.Run(ctx, helperImage,
+		testcontainers.WithCmd("agent"),
+		network.WithNetwork([]string{"agent"}, nw),
+		testcontainers.WithEnv(map[string]string{
+			"HORTIX_HUB_URL": "hub:8443", "HORTIX_ENROLL_TOKEN": token, "HORTIX_AGENT_NAME": e2eAgentName,
+			"HORTIX_AGENT_DISCOVERY_INTERVAL": "10s",
+		}),
+		dockerSocket(),
+	)
+	testcontainers.CleanupContainer(t, ctr)
+	if err != nil {
+		t.Fatalf("start agent: %v", err)
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("hub logs:\n%s", containerLogs(t, context.Background(), hub))
+			t.Logf("agent logs:\n%s", containerLogs(t, context.Background(), ctr))
+		}
+	})
+	return ctr
+}
+
 func startMariaDB(t *testing.T, ctx context.Context) {
 	t.Helper()
 	maria, err := testcontainers.Run(ctx, "mariadb:11",

@@ -31,25 +31,7 @@ func TestHubAgentRoundTrip(t *testing.T) {
 	token := enrollToken(t, ctx, hub)
 
 	// 3. The agent enrolls with the token and dials hub:8443.
-	agentCtr, err := testcontainers.Run(ctx, helperImage,
-		testcontainers.WithCmd("agent"),
-		network.WithNetwork([]string{"agent"}, nw),
-		testcontainers.WithEnv(map[string]string{
-			"HORTIX_HUB_URL": "hub:8443", "HORTIX_ENROLL_TOKEN": token, "HORTIX_AGENT_NAME": e2eAgentName,
-			"HORTIX_AGENT_DISCOVERY_INTERVAL": "10s",
-		}),
-		dockerSocket(),
-	)
-	testcontainers.CleanupContainer(t, agentCtr)
-	if err != nil {
-		t.Fatalf("start agent: %v", err)
-	}
-	t.Cleanup(func() {
-		if t.Failed() {
-			t.Logf("hub logs:\n%s", containerLogs(t, context.Background(), hub))
-			t.Logf("agent logs:\n%s", containerLogs(t, context.Background(), agentCtr))
-		}
-	})
+	agentCtr := startAgent(t, ctx, nw, hub, token)
 
 	// 4. The agent shows up online.
 	api := newHubAPI(t, ctx, hub)
