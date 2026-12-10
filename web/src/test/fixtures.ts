@@ -193,3 +193,45 @@ export function webhookChannel(over: Partial<ChannelFixture> = {}): ChannelFixtu
     ...over,
   });
 }
+
+export const RESTORE_ID = '33333333-3333-4333-8333-333333333333';
+
+export function archive(over: Partial<Schemas['ArchiveView']> = {}): Schemas['ArchiveView'] {
+  return {
+    created_at: '2026-12-09T03:00:00Z',
+    has_manifest: true,
+    key: 'db/2026-12-09T03-00-00.tar.zst.age',
+    kind: 'backup',
+    name: '2026-12-09T03-00-00.tar.zst.age',
+    run_id: null,
+    size_bytes: 3 * 1024 * 1024,
+    target_id: 't1',
+    target_name: 'offsite',
+    ...over,
+  };
+}
+
+export function restoreView(over: Partial<Schemas['RestoreView']> = {}): Schemas['RestoreView'] {
+  return {
+    archive_key: 'db/2026-12-09T03-00-00.tar.zst.age',
+    created_at: '2026-12-10T10:00:00Z',
+    created_by: 'alice',
+    entries: [],
+    error: '',
+    finished_at: null,
+    hub_key_kept: true,
+    id: RESTORE_ID,
+    job: 'db',
+    left_stopped: false,
+    plan: null,
+    safety_archive_key: '',
+    selection: { all: true, paths: [], include_globals: false },
+    source_agent_id: '11111111-1111-4111-8111-111111111111',
+    started_at: '2026-12-10T10:01:00Z',
+    state: 'running',
+    steps: [],
+    target_agent_id: '11111111-1111-4111-8111-111111111111',
+    target_id: 't1',
+    ...over,
+  };
+}

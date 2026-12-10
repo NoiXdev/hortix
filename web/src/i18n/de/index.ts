@@ -12,6 +12,7 @@ import { deJobs } from './jobs.ts';
 import { deNotifications } from './notifications.ts';
 import { deOverview } from './overview.ts';
 import { dePolicies } from './policies.ts';
+import { deRestores } from './restores.ts';
 import { deShell } from './shell.ts';
 import { deStatus } from './status.ts';
 import { deSystem } from './system.ts';
@@ -33,6 +34,7 @@ export const de: Catalogue = {
   notifications: deNotifications,
   overview: deOverview,
   policies: dePolicies,
+  restores: deRestores,
   shell: deShell,
   status: deStatus,
   system: deSystem,

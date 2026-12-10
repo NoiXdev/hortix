@@ -1,5 +1,6 @@
 import type { components } from '../api/schema';
 import { useT } from '../i18n/useT.ts';
+import { restoreHealth, type RestoreState } from '../features/restores/restoreState.ts';
 
 export type Health = 'ok' | 'warning' | 'failed' | 'unknown';
 
@@ -53,4 +54,10 @@ const RUN_HEALTH: Record<RunStatusValue, Health> = {
 export function RunStatusBadge({ status, label }: { status: RunStatusValue; label?: string }) {
   const t = useT();
   return <StatusBadge health={RUN_HEALTH[status]} label={label ?? t(`jobs.runStatus.${status}`)} />;
+}
+
+/** RestoreStateBadge shows a restore's state in its status colour. */
+export function RestoreStateBadge({ state }: { state: RestoreState }) {
+  const t = useT();
+  return <StatusBadge health={restoreHealth(state)} label={t(`restores.state.${state}`)} />;
 }

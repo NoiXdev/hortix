@@ -14,6 +14,8 @@ import { SetupPage } from './features/auth/SetupPage.tsx';
 import { NotificationsPage } from './features/notifications/NotificationsPage.tsx';
 import { OverviewPage } from './features/overview/OverviewPage.tsx';
 import { sessionQuery, setupStatusQuery } from './lib/session.ts';
+import { RestorePage } from './features/restores/RestorePage.tsx';
+import { RestoreWizardPlaceholder } from './features/restores/RestoreWizardPlaceholder.tsx';
 import { PoliciesPage } from './features/policies/PoliciesPage.tsx';
 import { TargetsPage } from './features/targets/TargetsPage.tsx';
 import { UsersPage } from './features/users/UsersPage.tsx';
@@ -23,6 +25,13 @@ import { Shell } from './ui/shell.tsx';
 
 export interface RouterContext {
   queryClient: QueryClient;
+}
+
+/** The search of the restore wizard: the archive to restore from. */
+export interface RestoreSearch {
+  archive?: string;
+  target?: string;
+  kind?: 'pre-restore';
 }
 
 /** The search of /login: where to go after signing in. */
@@ -98,6 +107,7 @@ const agentsRoute = createRoute({ getParentRoute: () => appRoute, path: '/agents
 const agentRoute = createRoute({ getParentRoute: () => appRoute, path: '/agents/$id', component: AgentPage });
 const jobRoute = createRoute({ getParentRoute: () => appRoute, path: '/jobs/$agent/$job', component: JobPage });
 const runRoute = createRoute({ getParentRoute: () => appRoute, path: '/jobs/$agent/$job/runs/$id', component: RunDetail });
+const restoreRoute = createRoute({ getParentRoute: () => appRoute, path: '/restores/$id', component: RestorePage });
 const targetsRoute = createRoute({ getParentRoute: () => appRoute, path: '/targets', component: TargetsPage });
 const policiesRoute = createRoute({ getParentRoute: () => appRoute, path: '/policies', component: PoliciesPage });
 const credentialsRoute = createRoute({ getParentRoute: () => appRoute, path: '/credentials', component: CredentialsPage });
@@ -105,6 +115,16 @@ const notificationsRoute = createRoute({ getParentRoute: () => appRoute, path: '
 const accountRoute = createRoute({ getParentRoute: () => appRoute, path: '/account', component: AccountPage });
 const usersRoute = createRoute({ getParentRoute: () => adminRoute, path: '/users', component: UsersPage });
 const auditRoute = createRoute({ getParentRoute: () => adminRoute, path: '/audit', component: AuditPage });
+const restoreWizardRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: '/jobs/$agent/$job/restore',
+  validateSearch: (search: Record<string, unknown>): RestoreSearch => ({
+    ...(typeof search.archive === 'string' ? { archive: search.archive } : {}),
+    ...(typeof search.target === 'string' ? { target: search.target } : {}),
+    ...(search.kind === 'pre-restore' ? { kind: 'pre-restore' as const } : {}),
+  }),
+  component: RestoreWizardPlaceholder,
+});
 const encryptionRoute = createRoute({ getParentRoute: () => adminRoute, path: '/encryption', component: EncryptionPage });
 
 const routeTree = rootRoute.addChildren([
@@ -116,12 +136,13 @@ const routeTree = rootRoute.addChildren([
     agentRoute,
     jobRoute,
     runRoute,
+    restoreRoute,
     targetsRoute,
     policiesRoute,
     credentialsRoute,
     notificationsRoute,
     accountRoute,
-    adminRoute.addChildren([usersRoute, auditRoute, encryptionRoute]),
+    adminRoute.addChildren([usersRoute, auditRoute, encryptionRoute, restoreWizardRoute]),
   ]),
 ]);
 

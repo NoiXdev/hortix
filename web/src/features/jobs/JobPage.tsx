@@ -9,6 +9,8 @@ import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { PageHeader } from '../../ui/page-header.tsx';
 import { StatusBadge } from '../../ui/status.tsx';
 import { Table, Td, Th } from '../../ui/table.tsx';
+import { ArchivesCard } from '../restores/ArchivesCard.tsx';
+import { RestoresCard } from '../restores/RestoresCard.tsx';
 import { PolicyCard } from './PolicyCard.tsx';
 import { RunList } from './RunList.tsx';
 import { RunNowButton } from './RunNowButton.tsx';
@@ -105,6 +107,8 @@ export function JobPage() {
       )}
 
       <RunList agent={agent} job={j.name} />
+      <ArchivesCard agent={agent} job={j.name} />
+      <RestoresCard agent={agent} job={j.name} />
     </div>
   );
 }

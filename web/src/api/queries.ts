@@ -103,3 +103,25 @@ export const channelsQuery = queryOptions({
   queryKey: ['notifications'],
   queryFn: async () => (await unwrap(api.GET('/api/v1/notifications'))).channels ?? [],
 });
+
+/** GET /jobs/{agent}/{job}/archives: the archives of a job on every target
+ *  (up to 30 s per target), plus the targets that could not be listed. */
+export const archivesQuery = (agent: string, job: string) =>
+  queryOptions({
+    queryKey: ['archives', agent, job],
+    queryFn: () => unwrap(api.GET('/api/v1/jobs/{agent}/{job}/archives', { params: { path: { agent, job } } })),
+  });
+
+/** GET /restores/{id}: one restore with its steps. */
+export const restoreQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['restore', id],
+    queryFn: () => unwrap(api.GET('/api/v1/restores/{id}', { params: { path: { id } } })),
+  });
+
+/** GET /restores?agent&job: the restores of a job onto one host, newest first. */
+export const restoresQuery = (agent: string, job: string) =>
+  queryOptions({
+    queryKey: ['restores', agent, job],
+    queryFn: async () => (await unwrap(api.GET('/api/v1/restores', { params: { query: { agent, job } } }))).restores ?? [],
+  });

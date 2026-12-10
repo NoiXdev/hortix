@@ -11,6 +11,7 @@ import { enJobs } from './jobs.ts';
 import { enNotifications } from './notifications.ts';
 import { enOverview } from './overview.ts';
 import { enPolicies } from './policies.ts';
+import { enRestores } from './restores.ts';
 import { enShell } from './shell.ts';
 import { enStatus } from './status.ts';
 import { enSystem } from './system.ts';
@@ -37,6 +38,7 @@ export const en = {
   notifications: enNotifications,
   overview: enOverview,
   policies: enPolicies,
+  restores: enRestores,
   shell: enShell,
   status: enStatus,
   system: enSystem,
