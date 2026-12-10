@@ -160,7 +160,7 @@ func newExecutor(ctx context.Context, d Deps, f config.File, dataDir, agentID, n
 	}
 	return &agent.Executor{
 		Engine: eng, ScratchDir: scratch, AgentID: agentID, AgentName: name, HelperImage: helper,
-		Version: buildinfo.Version, Targets: targetFromSpec, Now: d.Now, Log: log,
+		Version: buildinfo.Version, Targets: target.FromSpec, Now: d.Now, Log: log,
 	}, eng, nil
 }
 
@@ -173,25 +173,6 @@ func newScheduler(f config.File, eng dockerx.Engine, log *slog.Logger) *agent.Sc
 		Timezone: f.Agent.Timezone,
 		Log:      log,
 	}
-}
-
-// targetFromSpec builds a storage target from the policy's spec. The spec
-// holds secrets, so they never go into an error.
-func targetFromSpec(spec *agentpb.TargetSpec) (target.Target, error) {
-	switch s3, sftp := spec.GetS3(), spec.GetSftp(); {
-	case spec.GetType() == config.TypeS3 && s3 != nil:
-		return target.NewS3(target.S3Config{
-			Name: spec.GetId(), Endpoint: s3.GetEndpoint(), Region: s3.GetRegion(), Bucket: s3.GetBucket(),
-			Prefix: s3.GetPrefix(), AccessKey: s3.GetAccessKey(), SecretKey: s3.GetSecretKey(),
-			PathStyle: s3.GetPathStyle(), Insecure: s3.GetInsecure(),
-		})
-	case spec.GetType() == config.TypeSFTP && sftp != nil:
-		return target.NewSFTP(target.SFTPConfig{
-			Name: spec.GetId(), Host: sftp.GetHost(), Port: int(sftp.GetPort()), User: sftp.GetUser(),
-			Path: sftp.GetPath(), PrivateKey: sftp.GetPrivateKey(), HostKey: sftp.GetHostKey(),
-		})
-	}
-	return nil, fmt.Errorf("target %s: type %q is not supported", spec.GetId(), spec.GetType())
 }
 
 // renewable is the part of *agent.Identity the renewal loop uses.

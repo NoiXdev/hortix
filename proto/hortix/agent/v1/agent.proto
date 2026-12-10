@@ -43,6 +43,10 @@ message AgentMessage {
     RunStarted run_started = 3;
     RunResult run_result = 4;
     PolicyAck policy_ack = 5;
+    RestorePlanned restore_planned = 6;
+    RestoreProgress restore_progress = 7;
+    RestoreResult restore_result = 8;
+    RestoresInFlight restores_in_flight = 9;
   }
 }
 
@@ -51,6 +55,9 @@ message HubMessage {
     Policy policy = 1;
     RunJob run_job = 2;
     ResultAck result_ack = 3;
+    RestorePlan restore_plan = 4;
+    RestoreRun restore_run = 5;
+    RestoreAck restore_ack = 6;
   }
 }
 
@@ -214,4 +221,82 @@ message CredentialSpec {
   string id = 1;
   string user = 2;
   string password = 3;
+}
+
+// RestoreSelection picks what a restore writes: everything, or the listed
+// manifest entry paths; include_globals adds the database globals.
+message RestoreSelection {
+  bool all = 1;
+  repeated string paths = 2;
+  bool include_globals = 3;
+}
+
+// RestoreSource names the archive to restore. An empty manifest_json means
+// the agent reads the manifest from the archive itself.
+message RestoreSource {
+  TargetSpec target = 1;
+  string archive_key = 2;
+  bytes manifest_json = 3;
+}
+
+// RestorePlan asks the agent to plan a restore without changing anything.
+// identity is the age identity, held in memory for this request only.
+message RestorePlan {
+  string restore_id = 1;
+  string job = 2;
+  RestoreSource source = 3;
+  RestoreSelection selection = 4;
+  bytes identity = 5;
+}
+
+// RestoreRun asks the agent to execute a restore. identity is the age
+// identity, held in memory for this request only.
+message RestoreRun {
+  string restore_id = 1;
+  string job = 2;
+  RestoreSource source = 3;
+  RestoreSelection selection = 4;
+  bytes identity = 5;
+}
+
+// RestorePlanned is the agent's answer to a RestorePlan. error is set when
+// planning failed.
+message RestorePlanned {
+  string restore_id = 1;
+  bytes manifest_json = 2;
+  repeated string lines = 3;
+  repeated string stop = 4;
+  repeated string unmapped = 5;
+  string error = 6;
+}
+
+// RestoreProgress reports one stage of a running restore.
+message RestoreProgress {
+  string restore_id = 1;
+  string stage = 2;
+  string detail = 3;
+  google.protobuf.Timestamp at = 4;
+}
+
+// RestoreResult is the final outcome of a restore.
+message RestoreResult {
+  string restore_id = 1;
+  bool ok = 2;
+  string error = 3;
+  string safety_archive_key = 4;
+  bytes safety_manifest_json = 5;
+  bool containers_left_stopped = 6;
+  google.protobuf.Timestamp started_at = 7;
+  google.protobuf.Timestamp finished_at = 8;
+}
+
+// RestoreAck confirms the hub stored a RestoreResult.
+message RestoreAck {
+  string restore_id = 1;
+}
+
+// RestoresInFlight lists the restores the agent is running; it is sent when
+// the stream connects.
+message RestoresInFlight {
+  repeated string restore_ids = 1;
 }

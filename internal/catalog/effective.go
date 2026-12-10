@@ -106,6 +106,20 @@ func assignments(ctx context.Context, tx *sql.Tx, agentID string, ep *agentpb.Ef
 	return nil
 }
 
+// TargetSpec returns the stored target id as a spec with its secrets, read in
+// its own transaction; ErrNotFound if it does not exist.
+func (c *Catalog) TargetSpec(ctx context.Context, id string) (*agentpb.TargetSpec, error) {
+	var spec *agentpb.TargetSpec
+	err := c.tx(ctx, func(tx *sql.Tx) (err error) {
+		spec, err = c.targetSpec(ctx, tx, id)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return spec, nil
+}
+
 func (c *Catalog) targetSpec(ctx context.Context, tx *sql.Tx, id string) (*agentpb.TargetSpec, error) {
 	t, err := getTarget(ctx, tx, id)
 	if err != nil {

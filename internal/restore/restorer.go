@@ -34,6 +34,11 @@ type Restorer struct {
 	helperImage string
 	lookup      dbcreds.Lookup
 	safety      SafetyBackup
+
+	// Progress, if set, is told about each stage of Execute: verify,
+	// safety_backup, stop, restore_entry (detail: the entry path, before the
+	// entry is written) and start.
+	Progress func(stage, detail string)
 }
 
 // NewRestorer returns a Restorer that writes volumes and paths through helper
@@ -51,15 +56,18 @@ func NewRestorer(eng dockerx.Engine, helperImage string, lookup dbcreds.Lookup, 
 // application must not run. Only containers that were running are stopped,
 // and only those are ever started.
 func (r *Restorer) Execute(ctx context.Context, p Plan, job discovery.Job, archivePath string, ids []age.Identity, m archive.Manifest) error {
+	r.progress("verify", "")
 	pre, err := r.preflight(ctx, p, job, archivePath, ids, m)
 	if err != nil {
 		return err
 	}
+	r.progress("safety_backup", "")
 	if err := r.safety(ctx, job); err != nil {
 		return fmt.Errorf("safety backup failed; nothing was changed: %w", err)
 	}
 
 	run := &execution{Restorer: r, plan: p, pre: pre, path: archivePath, ids: ids, manifest: m}
+	r.progress("stop", "")
 	if err := run.stopContainers(ctx); err != nil {
 		return errors.Join(err, run.startStopped(ctx))
 	}
@@ -69,10 +77,17 @@ func (r *Restorer) Execute(ctx context.Context, p Plan, job discovery.Job, archi
 		}
 		return run.leftStopped(err)
 	}
+	r.progress("start", "")
 	if err := run.startStopped(ctx); err != nil {
 		return fmt.Errorf("restore completed but %w", err)
 	}
 	return nil
+}
+
+func (r *Restorer) progress(stage, detail string) {
+	if r.Progress != nil {
+		r.Progress(stage, detail)
+	}
 }
 
 // execution is the state of one Execute call.
@@ -184,6 +199,7 @@ func (x *execution) extract(ctx context.Context, steps map[string]Step, want fun
 			return err
 		}
 		x.wrote = true
+		x.progress("restore_entry", e.Path)
 		if err := x.write(ctx, steps[e.Path], content); err != nil {
 			x.failed = e.Path
 			return err

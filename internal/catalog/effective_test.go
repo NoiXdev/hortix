@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -182,5 +183,24 @@ func TestEffectiveCredentialsScoped(t *testing.T) {
 				t.Fatalf("credentials = %v, want %v", got.GetCredentials(), tt.want)
 			}
 		}
+	}
+}
+
+func TestCatalogTargetSpec(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	tg := f.createTarget(t, "main")
+	got, err := f.cat.TargetSpec(ctx, tg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &agentpb.TargetSpec{Id: tg.ID, Name: "main", Type: "s3", S3: &agentpb.S3Spec{
+		Endpoint: "s3.example.test", Region: "eu-1", Bucket: "bkt", Prefix: "pre",
+		PathStyle: true, AccessKey: "AK-main", SecretKey: "SK-main"}}
+	if !proto.Equal(got, want) {
+		t.Fatalf("spec = %v, want %v", got, want)
+	}
+	if _, err := f.cat.TargetSpec(ctx, "nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown id: err = %v, want ErrNotFound", err)
 	}
 }

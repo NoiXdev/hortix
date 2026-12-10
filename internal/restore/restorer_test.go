@@ -549,3 +549,17 @@ func TestExecuteNothingStoppedWording(t *testing.T) {
 		t.Errorf("error = %s", msg)
 	}
 }
+
+func TestRestorerReportsProgress(t *testing.T) {
+	fx := newFixture(t, filesItems()[:1], appContainer(), workerContainer(), dbContainer("mysql"))
+	p := fx.plan(restore.Selection{All: true})
+	type ev struct{ stage, detail string }
+	var got []ev
+	r := restore.NewRestorer(fx.f, "noixdev/hortix:test", nil, fx.safety)
+	r.Progress = func(stage, detail string) { got = append(got, ev{stage, detail}) }
+	must(t, r.Execute(context.Background(), p, fx.job, fx.path, fx.ids(), fx.m))
+	want := []ev{{"verify", ""}, {"safety_backup", ""}, {"stop", ""}, {"restore_entry", "volumes/app/uploads"}, {"start", ""}}
+	if !slices.Equal(got, want) {
+		t.Errorf("progress = %v\nwant       %v", got, want)
+	}
+}

@@ -1,4 +1,4 @@
-package cli
+package target_test
 
 import (
 	"crypto/ed25519"
@@ -10,9 +10,10 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/target"
 )
 
-func TestTargetFromSpecSFTP(t *testing.T) {
+func TestFromSpec(t *testing.T) {
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -33,6 +34,10 @@ func TestTargetFromSpecSFTP(t *testing.T) {
 		spec    *agentpb.TargetSpec
 		wantErr string
 	}{
+		{name: "s3", spec: &agentpb.TargetSpec{Id: "box", Type: "s3", S3: &agentpb.S3Spec{
+			Endpoint: "s3.example.test", Region: "eu-1", Bucket: "bkt", AccessKey: "AK", SecretKey: "SK"}}},
+		{name: "s3", spec: &agentpb.TargetSpec{Id: "box", Type: "s3", S3: &agentpb.S3Spec{
+			Endpoint: "s3.example.test", Region: "eu-1", Bucket: "bkt", AccessKey: "AK", SecretKey: "SK"}}},
 		{name: "sftp", spec: sftp(func(*agentpb.SFTPSpec) {})},
 		{name: "sftp default port", spec: sftp(func(s *agentpb.SFTPSpec) { s.Port = 0 })},
 		{name: "sftp bad key", spec: sftp(func(s *agentpb.SFTPSpec) { s.PrivateKey = "PK-not-a-key" }),
@@ -41,12 +46,12 @@ func TestTargetFromSpecSFTP(t *testing.T) {
 			wantErr: `target box: type "sftp" is not supported`},
 		{name: "s3 without its block", spec: &agentpb.TargetSpec{Id: "box", Type: "s3", Sftp: &agentpb.SFTPSpec{}},
 			wantErr: `target box: type "s3" is not supported`},
-		{name: "rsync", spec: &agentpb.TargetSpec{Id: "box", Type: "rsync"},
-			wantErr: `target box: type "rsync" is not supported`},
+		{name: "ftp", spec: &agentpb.TargetSpec{Id: "box", Type: "ftp"},
+			wantErr: `target box: type "ftp" is not supported`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tg, err := targetFromSpec(tt.spec)
+			tg, err := target.FromSpec(tt.spec)
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
 					t.Fatalf("err = %v, want %q", err, tt.wantErr)
@@ -57,7 +62,7 @@ func TestTargetFromSpecSFTP(t *testing.T) {
 				return
 			}
 			if err != nil {
-				t.Fatalf("targetFromSpec: %v", err)
+				t.Fatalf("FromSpec: %v", err)
 			}
 			if tg.Name() != "box" {
 				t.Fatalf("name = %q, want box", tg.Name())

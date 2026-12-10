@@ -307,6 +307,10 @@ type AgentMessage struct {
 	//	*AgentMessage_RunStarted
 	//	*AgentMessage_RunResult
 	//	*AgentMessage_PolicyAck
+	//	*AgentMessage_RestorePlanned
+	//	*AgentMessage_RestoreProgress
+	//	*AgentMessage_RestoreResult
+	//	*AgentMessage_RestoresInFlight
 	Body          isAgentMessage_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -394,6 +398,42 @@ func (x *AgentMessage) GetPolicyAck() *PolicyAck {
 	return nil
 }
 
+func (x *AgentMessage) GetRestorePlanned() *RestorePlanned {
+	if x != nil {
+		if x, ok := x.Body.(*AgentMessage_RestorePlanned); ok {
+			return x.RestorePlanned
+		}
+	}
+	return nil
+}
+
+func (x *AgentMessage) GetRestoreProgress() *RestoreProgress {
+	if x != nil {
+		if x, ok := x.Body.(*AgentMessage_RestoreProgress); ok {
+			return x.RestoreProgress
+		}
+	}
+	return nil
+}
+
+func (x *AgentMessage) GetRestoreResult() *RestoreResult {
+	if x != nil {
+		if x, ok := x.Body.(*AgentMessage_RestoreResult); ok {
+			return x.RestoreResult
+		}
+	}
+	return nil
+}
+
+func (x *AgentMessage) GetRestoresInFlight() *RestoresInFlight {
+	if x != nil {
+		if x, ok := x.Body.(*AgentMessage_RestoresInFlight); ok {
+			return x.RestoresInFlight
+		}
+	}
+	return nil
+}
+
 type isAgentMessage_Body interface {
 	isAgentMessage_Body()
 }
@@ -418,6 +458,22 @@ type AgentMessage_PolicyAck struct {
 	PolicyAck *PolicyAck `protobuf:"bytes,5,opt,name=policy_ack,json=policyAck,proto3,oneof"`
 }
 
+type AgentMessage_RestorePlanned struct {
+	RestorePlanned *RestorePlanned `protobuf:"bytes,6,opt,name=restore_planned,json=restorePlanned,proto3,oneof"`
+}
+
+type AgentMessage_RestoreProgress struct {
+	RestoreProgress *RestoreProgress `protobuf:"bytes,7,opt,name=restore_progress,json=restoreProgress,proto3,oneof"`
+}
+
+type AgentMessage_RestoreResult struct {
+	RestoreResult *RestoreResult `protobuf:"bytes,8,opt,name=restore_result,json=restoreResult,proto3,oneof"`
+}
+
+type AgentMessage_RestoresInFlight struct {
+	RestoresInFlight *RestoresInFlight `protobuf:"bytes,9,opt,name=restores_in_flight,json=restoresInFlight,proto3,oneof"`
+}
+
 func (*AgentMessage_Heartbeat) isAgentMessage_Body() {}
 
 func (*AgentMessage_Inventory) isAgentMessage_Body() {}
@@ -428,6 +484,14 @@ func (*AgentMessage_RunResult) isAgentMessage_Body() {}
 
 func (*AgentMessage_PolicyAck) isAgentMessage_Body() {}
 
+func (*AgentMessage_RestorePlanned) isAgentMessage_Body() {}
+
+func (*AgentMessage_RestoreProgress) isAgentMessage_Body() {}
+
+func (*AgentMessage_RestoreResult) isAgentMessage_Body() {}
+
+func (*AgentMessage_RestoresInFlight) isAgentMessage_Body() {}
+
 type HubMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Body:
@@ -435,6 +499,9 @@ type HubMessage struct {
 	//	*HubMessage_Policy
 	//	*HubMessage_RunJob
 	//	*HubMessage_ResultAck
+	//	*HubMessage_RestorePlan
+	//	*HubMessage_RestoreRun
+	//	*HubMessage_RestoreAck
 	Body          isHubMessage_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -504,6 +571,33 @@ func (x *HubMessage) GetResultAck() *ResultAck {
 	return nil
 }
 
+func (x *HubMessage) GetRestorePlan() *RestorePlan {
+	if x != nil {
+		if x, ok := x.Body.(*HubMessage_RestorePlan); ok {
+			return x.RestorePlan
+		}
+	}
+	return nil
+}
+
+func (x *HubMessage) GetRestoreRun() *RestoreRun {
+	if x != nil {
+		if x, ok := x.Body.(*HubMessage_RestoreRun); ok {
+			return x.RestoreRun
+		}
+	}
+	return nil
+}
+
+func (x *HubMessage) GetRestoreAck() *RestoreAck {
+	if x != nil {
+		if x, ok := x.Body.(*HubMessage_RestoreAck); ok {
+			return x.RestoreAck
+		}
+	}
+	return nil
+}
+
 type isHubMessage_Body interface {
 	isHubMessage_Body()
 }
@@ -520,11 +614,29 @@ type HubMessage_ResultAck struct {
 	ResultAck *ResultAck `protobuf:"bytes,3,opt,name=result_ack,json=resultAck,proto3,oneof"`
 }
 
+type HubMessage_RestorePlan struct {
+	RestorePlan *RestorePlan `protobuf:"bytes,4,opt,name=restore_plan,json=restorePlan,proto3,oneof"`
+}
+
+type HubMessage_RestoreRun struct {
+	RestoreRun *RestoreRun `protobuf:"bytes,5,opt,name=restore_run,json=restoreRun,proto3,oneof"`
+}
+
+type HubMessage_RestoreAck struct {
+	RestoreAck *RestoreAck `protobuf:"bytes,6,opt,name=restore_ack,json=restoreAck,proto3,oneof"`
+}
+
 func (*HubMessage_Policy) isHubMessage_Body() {}
 
 func (*HubMessage_RunJob) isHubMessage_Body() {}
 
 func (*HubMessage_ResultAck) isHubMessage_Body() {}
+
+func (*HubMessage_RestorePlan) isHubMessage_Body() {}
+
+func (*HubMessage_RestoreRun) isHubMessage_Body() {}
+
+func (*HubMessage_RestoreAck) isHubMessage_Body() {}
 
 type Heartbeat struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1896,6 +2008,633 @@ func (x *CredentialSpec) GetPassword() string {
 	return ""
 }
 
+// RestoreSelection picks what a restore writes: everything, or the listed
+// manifest entry paths; include_globals adds the database globals.
+type RestoreSelection struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	All            bool                   `protobuf:"varint,1,opt,name=all,proto3" json:"all,omitempty"`
+	Paths          []string               `protobuf:"bytes,2,rep,name=paths,proto3" json:"paths,omitempty"`
+	IncludeGlobals bool                   `protobuf:"varint,3,opt,name=include_globals,json=includeGlobals,proto3" json:"include_globals,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RestoreSelection) Reset() {
+	*x = RestoreSelection{}
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreSelection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreSelection) ProtoMessage() {}
+
+func (x *RestoreSelection) ProtoReflect() protoreflect.Message {
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreSelection.ProtoReflect.Descriptor instead.
+func (*RestoreSelection) Descriptor() ([]byte, []int) {
+	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *RestoreSelection) GetAll() bool {
+	if x != nil {
+		return x.All
+	}
+	return false
+}
+
+func (x *RestoreSelection) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
+func (x *RestoreSelection) GetIncludeGlobals() bool {
+	if x != nil {
+		return x.IncludeGlobals
+	}
+	return false
+}
+
+// RestoreSource names the archive to restore. An empty manifest_json means
+// the agent reads the manifest from the archive itself.
+type RestoreSource struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Target        *TargetSpec            `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	ArchiveKey    string                 `protobuf:"bytes,2,opt,name=archive_key,json=archiveKey,proto3" json:"archive_key,omitempty"`
+	ManifestJson  []byte                 `protobuf:"bytes,3,opt,name=manifest_json,json=manifestJson,proto3" json:"manifest_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreSource) Reset() {
+	*x = RestoreSource{}
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreSource) ProtoMessage() {}
+
+func (x *RestoreSource) ProtoReflect() protoreflect.Message {
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreSource.ProtoReflect.Descriptor instead.
+func (*RestoreSource) Descriptor() ([]byte, []int) {
+	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *RestoreSource) GetTarget() *TargetSpec {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *RestoreSource) GetArchiveKey() string {
+	if x != nil {
+		return x.ArchiveKey
+	}
+	return ""
+}
+
+func (x *RestoreSource) GetManifestJson() []byte {
+	if x != nil {
+		return x.ManifestJson
+	}
+	return nil
+}
+
+// RestorePlan asks the agent to plan a restore without changing anything.
+// identity is the age identity, held in memory for this request only.
+type RestorePlan struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RestoreId     string                 `protobuf:"bytes,1,opt,name=restore_id,json=restoreId,proto3" json:"restore_id,omitempty"`
+	Job           string                 `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
+	Source        *RestoreSource         `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	Selection     *RestoreSelection      `protobuf:"bytes,4,opt,name=selection,proto3" json:"selection,omitempty"`
+	Identity      []byte                 `protobuf:"bytes,5,opt,name=identity,proto3" json:"identity,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestorePlan) Reset() {
+	*x = RestorePlan{}
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestorePlan) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestorePlan) ProtoMessage() {}
+
+func (x *RestorePlan) ProtoReflect() protoreflect.Message {
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestorePlan.ProtoReflect.Descriptor instead.
+func (*RestorePlan) Descriptor() ([]byte, []int) {
+	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *RestorePlan) GetRestoreId() string {
+	if x != nil {
+		return x.RestoreId
+	}
+	return ""
+}
+
+func (x *RestorePlan) GetJob() string {
+	if x != nil {
+		return x.Job
+	}
+	return ""
+}
+
+func (x *RestorePlan) GetSource() *RestoreSource {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *RestorePlan) GetSelection() *RestoreSelection {
+	if x != nil {
+		return x.Selection
+	}
+	return nil
+}
+
+func (x *RestorePlan) GetIdentity() []byte {
+	if x != nil {
+		return x.Identity
+	}
+	return nil
+}
+
+// RestoreRun asks the agent to execute a restore. identity is the age
+// identity, held in memory for this request only.
+type RestoreRun struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RestoreId     string                 `protobuf:"bytes,1,opt,name=restore_id,json=restoreId,proto3" json:"restore_id,omitempty"`
+	Job           string                 `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
+	Source        *RestoreSource         `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	Selection     *RestoreSelection      `protobuf:"bytes,4,opt,name=selection,proto3" json:"selection,omitempty"`
+	Identity      []byte                 `protobuf:"bytes,5,opt,name=identity,proto3" json:"identity,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreRun) Reset() {
+	*x = RestoreRun{}
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreRun) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreRun) ProtoMessage() {}
+
+func (x *RestoreRun) ProtoReflect() protoreflect.Message {
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreRun.ProtoReflect.Descriptor instead.
+func (*RestoreRun) Descriptor() ([]byte, []int) {
+	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *RestoreRun) GetRestoreId() string {
+	if x != nil {
+		return x.RestoreId
+	}
+	return ""
+}
+
+func (x *RestoreRun) GetJob() string {
+	if x != nil {
+		return x.Job
+	}
+	return ""
+}
+
+func (x *RestoreRun) GetSource() *RestoreSource {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *RestoreRun) GetSelection() *RestoreSelection {
+	if x != nil {
+		return x.Selection
+	}
+	return nil
+}
+
+func (x *RestoreRun) GetIdentity() []byte {
+	if x != nil {
+		return x.Identity
+	}
+	return nil
+}
+
+// RestorePlanned is the agent's answer to a RestorePlan. error is set when
+// planning failed.
+type RestorePlanned struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RestoreId     string                 `protobuf:"bytes,1,opt,name=restore_id,json=restoreId,proto3" json:"restore_id,omitempty"`
+	ManifestJson  []byte                 `protobuf:"bytes,2,opt,name=manifest_json,json=manifestJson,proto3" json:"manifest_json,omitempty"`
+	Lines         []string               `protobuf:"bytes,3,rep,name=lines,proto3" json:"lines,omitempty"`
+	Stop          []string               `protobuf:"bytes,4,rep,name=stop,proto3" json:"stop,omitempty"`
+	Unmapped      []string               `protobuf:"bytes,5,rep,name=unmapped,proto3" json:"unmapped,omitempty"`
+	Error         string                 `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestorePlanned) Reset() {
+	*x = RestorePlanned{}
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestorePlanned) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestorePlanned) ProtoMessage() {}
+
+func (x *RestorePlanned) ProtoReflect() protoreflect.Message {
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestorePlanned.ProtoReflect.Descriptor instead.
+func (*RestorePlanned) Descriptor() ([]byte, []int) {
+	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *RestorePlanned) GetRestoreId() string {
+	if x != nil {
+		return x.RestoreId
+	}
+	return ""
+}
+
+func (x *RestorePlanned) GetManifestJson() []byte {
+	if x != nil {
+		return x.ManifestJson
+	}
+	return nil
+}
+
+func (x *RestorePlanned) GetLines() []string {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
+func (x *RestorePlanned) GetStop() []string {
+	if x != nil {
+		return x.Stop
+	}
+	return nil
+}
+
+func (x *RestorePlanned) GetUnmapped() []string {
+	if x != nil {
+		return x.Unmapped
+	}
+	return nil
+}
+
+func (x *RestorePlanned) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// RestoreProgress reports one stage of a running restore.
+type RestoreProgress struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RestoreId     string                 `protobuf:"bytes,1,opt,name=restore_id,json=restoreId,proto3" json:"restore_id,omitempty"`
+	Stage         string                 `protobuf:"bytes,2,opt,name=stage,proto3" json:"stage,omitempty"`
+	Detail        string                 `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreProgress) Reset() {
+	*x = RestoreProgress{}
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreProgress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreProgress) ProtoMessage() {}
+
+func (x *RestoreProgress) ProtoReflect() protoreflect.Message {
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreProgress.ProtoReflect.Descriptor instead.
+func (*RestoreProgress) Descriptor() ([]byte, []int) {
+	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *RestoreProgress) GetRestoreId() string {
+	if x != nil {
+		return x.RestoreId
+	}
+	return ""
+}
+
+func (x *RestoreProgress) GetStage() string {
+	if x != nil {
+		return x.Stage
+	}
+	return ""
+}
+
+func (x *RestoreProgress) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *RestoreProgress) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+// RestoreResult is the final outcome of a restore.
+type RestoreResult struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	RestoreId             string                 `protobuf:"bytes,1,opt,name=restore_id,json=restoreId,proto3" json:"restore_id,omitempty"`
+	Ok                    bool                   `protobuf:"varint,2,opt,name=ok,proto3" json:"ok,omitempty"`
+	Error                 string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	SafetyArchiveKey      string                 `protobuf:"bytes,4,opt,name=safety_archive_key,json=safetyArchiveKey,proto3" json:"safety_archive_key,omitempty"`
+	SafetyManifestJson    []byte                 `protobuf:"bytes,5,opt,name=safety_manifest_json,json=safetyManifestJson,proto3" json:"safety_manifest_json,omitempty"`
+	ContainersLeftStopped bool                   `protobuf:"varint,6,opt,name=containers_left_stopped,json=containersLeftStopped,proto3" json:"containers_left_stopped,omitempty"`
+	StartedAt             *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	FinishedAt            *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *RestoreResult) Reset() {
+	*x = RestoreResult{}
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreResult) ProtoMessage() {}
+
+func (x *RestoreResult) ProtoReflect() protoreflect.Message {
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreResult.ProtoReflect.Descriptor instead.
+func (*RestoreResult) Descriptor() ([]byte, []int) {
+	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *RestoreResult) GetRestoreId() string {
+	if x != nil {
+		return x.RestoreId
+	}
+	return ""
+}
+
+func (x *RestoreResult) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *RestoreResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *RestoreResult) GetSafetyArchiveKey() string {
+	if x != nil {
+		return x.SafetyArchiveKey
+	}
+	return ""
+}
+
+func (x *RestoreResult) GetSafetyManifestJson() []byte {
+	if x != nil {
+		return x.SafetyManifestJson
+	}
+	return nil
+}
+
+func (x *RestoreResult) GetContainersLeftStopped() bool {
+	if x != nil {
+		return x.ContainersLeftStopped
+	}
+	return false
+}
+
+func (x *RestoreResult) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *RestoreResult) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
+	}
+	return nil
+}
+
+// RestoreAck confirms the hub stored a RestoreResult.
+type RestoreAck struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RestoreId     string                 `protobuf:"bytes,1,opt,name=restore_id,json=restoreId,proto3" json:"restore_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreAck) Reset() {
+	*x = RestoreAck{}
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreAck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreAck) ProtoMessage() {}
+
+func (x *RestoreAck) ProtoReflect() protoreflect.Message {
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreAck.ProtoReflect.Descriptor instead.
+func (*RestoreAck) Descriptor() ([]byte, []int) {
+	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *RestoreAck) GetRestoreId() string {
+	if x != nil {
+		return x.RestoreId
+	}
+	return ""
+}
+
+// RestoresInFlight lists the restores the agent is running; it is sent when
+// the stream connects.
+type RestoresInFlight struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RestoreIds    []string               `protobuf:"bytes,1,rep,name=restore_ids,json=restoreIds,proto3" json:"restore_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoresInFlight) Reset() {
+	*x = RestoresInFlight{}
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoresInFlight) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoresInFlight) ProtoMessage() {}
+
+func (x *RestoresInFlight) ProtoReflect() protoreflect.Message {
+	mi := &file_hortix_agent_v1_agent_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoresInFlight.ProtoReflect.Descriptor instead.
+func (*RestoresInFlight) Descriptor() ([]byte, []int) {
+	return file_hortix_agent_v1_agent_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *RestoresInFlight) GetRestoreIds() []string {
+	if x != nil {
+		return x.RestoreIds
+	}
+	return nil
+}
+
 var File_hortix_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_hortix_agent_v1_agent_proto_rawDesc = "" +
@@ -1911,7 +2650,7 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\x06ca_pem\x18\x02 \x01(\fR\x05caPem\x12\x19\n" +
 	"\bagent_id\x18\x03 \x01(\tR\aagentId\"'\n" +
 	"\fRenewRequest\x12\x17\n" +
-	"\acsr_pem\x18\x01 \x01(\fR\x06csrPem\"\xc8\x02\n" +
+	"\acsr_pem\x18\x01 \x01(\fR\x06csrPem\"\xff\x04\n" +
 	"\fAgentMessage\x12:\n" +
 	"\theartbeat\x18\x01 \x01(\v2\x1a.hortix.agent.v1.HeartbeatH\x00R\theartbeat\x12:\n" +
 	"\tinventory\x18\x02 \x01(\v2\x1a.hortix.agent.v1.InventoryH\x00R\tinventory\x12>\n" +
@@ -1920,14 +2659,23 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"run_result\x18\x04 \x01(\v2\x1a.hortix.agent.v1.RunResultH\x00R\trunResult\x12;\n" +
 	"\n" +
-	"policy_ack\x18\x05 \x01(\v2\x1a.hortix.agent.v1.PolicyAckH\x00R\tpolicyAckB\x06\n" +
-	"\x04body\"\xb8\x01\n" +
+	"policy_ack\x18\x05 \x01(\v2\x1a.hortix.agent.v1.PolicyAckH\x00R\tpolicyAck\x12J\n" +
+	"\x0frestore_planned\x18\x06 \x01(\v2\x1f.hortix.agent.v1.RestorePlannedH\x00R\x0erestorePlanned\x12M\n" +
+	"\x10restore_progress\x18\a \x01(\v2 .hortix.agent.v1.RestoreProgressH\x00R\x0frestoreProgress\x12G\n" +
+	"\x0erestore_result\x18\b \x01(\v2\x1e.hortix.agent.v1.RestoreResultH\x00R\rrestoreResult\x12Q\n" +
+	"\x12restores_in_flight\x18\t \x01(\v2!.hortix.agent.v1.RestoresInFlightH\x00R\x10restoresInFlightB\x06\n" +
+	"\x04body\"\xfb\x02\n" +
 	"\n" +
 	"HubMessage\x121\n" +
 	"\x06policy\x18\x01 \x01(\v2\x17.hortix.agent.v1.PolicyH\x00R\x06policy\x122\n" +
 	"\arun_job\x18\x02 \x01(\v2\x17.hortix.agent.v1.RunJobH\x00R\x06runJob\x12;\n" +
 	"\n" +
-	"result_ack\x18\x03 \x01(\v2\x1a.hortix.agent.v1.ResultAckH\x00R\tresultAckB\x06\n" +
+	"result_ack\x18\x03 \x01(\v2\x1a.hortix.agent.v1.ResultAckH\x00R\tresultAck\x12A\n" +
+	"\frestore_plan\x18\x04 \x01(\v2\x1c.hortix.agent.v1.RestorePlanH\x00R\vrestorePlan\x12>\n" +
+	"\vrestore_run\x18\x05 \x01(\v2\x1b.hortix.agent.v1.RestoreRunH\x00R\n" +
+	"restoreRun\x12>\n" +
+	"\vrestore_ack\x18\x06 \x01(\v2\x1b.hortix.agent.v1.RestoreAckH\x00R\n" +
+	"restoreAckB\x06\n" +
 	"\x04body\"Z\n" +
 	"\tHeartbeat\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x123\n" +
@@ -2056,7 +2804,64 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\x0eCredentialSpec\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04user\x18\x02 \x01(\tR\x04user\x12\x1a\n" +
-	"\bpassword\x18\x03 \x01(\tR\bpassword*L\n" +
+	"\bpassword\x18\x03 \x01(\tR\bpassword\"c\n" +
+	"\x10RestoreSelection\x12\x10\n" +
+	"\x03all\x18\x01 \x01(\bR\x03all\x12\x14\n" +
+	"\x05paths\x18\x02 \x03(\tR\x05paths\x12'\n" +
+	"\x0finclude_globals\x18\x03 \x01(\bR\x0eincludeGlobals\"\x8a\x01\n" +
+	"\rRestoreSource\x123\n" +
+	"\x06target\x18\x01 \x01(\v2\x1b.hortix.agent.v1.TargetSpecR\x06target\x12\x1f\n" +
+	"\varchive_key\x18\x02 \x01(\tR\n" +
+	"archiveKey\x12#\n" +
+	"\rmanifest_json\x18\x03 \x01(\fR\fmanifestJson\"\xd3\x01\n" +
+	"\vRestorePlan\x12\x1d\n" +
+	"\n" +
+	"restore_id\x18\x01 \x01(\tR\trestoreId\x12\x10\n" +
+	"\x03job\x18\x02 \x01(\tR\x03job\x126\n" +
+	"\x06source\x18\x03 \x01(\v2\x1e.hortix.agent.v1.RestoreSourceR\x06source\x12?\n" +
+	"\tselection\x18\x04 \x01(\v2!.hortix.agent.v1.RestoreSelectionR\tselection\x12\x1a\n" +
+	"\bidentity\x18\x05 \x01(\fR\bidentity\"\xd2\x01\n" +
+	"\n" +
+	"RestoreRun\x12\x1d\n" +
+	"\n" +
+	"restore_id\x18\x01 \x01(\tR\trestoreId\x12\x10\n" +
+	"\x03job\x18\x02 \x01(\tR\x03job\x126\n" +
+	"\x06source\x18\x03 \x01(\v2\x1e.hortix.agent.v1.RestoreSourceR\x06source\x12?\n" +
+	"\tselection\x18\x04 \x01(\v2!.hortix.agent.v1.RestoreSelectionR\tselection\x12\x1a\n" +
+	"\bidentity\x18\x05 \x01(\fR\bidentity\"\xb0\x01\n" +
+	"\x0eRestorePlanned\x12\x1d\n" +
+	"\n" +
+	"restore_id\x18\x01 \x01(\tR\trestoreId\x12#\n" +
+	"\rmanifest_json\x18\x02 \x01(\fR\fmanifestJson\x12\x14\n" +
+	"\x05lines\x18\x03 \x03(\tR\x05lines\x12\x12\n" +
+	"\x04stop\x18\x04 \x03(\tR\x04stop\x12\x1a\n" +
+	"\bunmapped\x18\x05 \x03(\tR\bunmapped\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\"\x8a\x01\n" +
+	"\x0fRestoreProgress\x12\x1d\n" +
+	"\n" +
+	"restore_id\x18\x01 \x01(\tR\trestoreId\x12\x14\n" +
+	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x16\n" +
+	"\x06detail\x18\x03 \x01(\tR\x06detail\x12*\n" +
+	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\xe4\x02\n" +
+	"\rRestoreResult\x12\x1d\n" +
+	"\n" +
+	"restore_id\x18\x01 \x01(\tR\trestoreId\x12\x0e\n" +
+	"\x02ok\x18\x02 \x01(\bR\x02ok\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12,\n" +
+	"\x12safety_archive_key\x18\x04 \x01(\tR\x10safetyArchiveKey\x120\n" +
+	"\x14safety_manifest_json\x18\x05 \x01(\fR\x12safetyManifestJson\x126\n" +
+	"\x17containers_left_stopped\x18\x06 \x01(\bR\x15containersLeftStopped\x129\n" +
+	"\n" +
+	"started_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
+	"\vfinished_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishedAt\"+\n" +
+	"\n" +
+	"RestoreAck\x12\x1d\n" +
+	"\n" +
+	"restore_id\x18\x01 \x01(\tR\trestoreId\"3\n" +
+	"\x10RestoresInFlight\x12\x1f\n" +
+	"\vrestore_ids\x18\x01 \x03(\tR\n" +
+	"restoreIds*L\n" +
 	"\aTrigger\x12\x17\n" +
 	"\x13TRIGGER_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10TRIGGER_SCHEDULE\x10\x01\x12\x12\n" +
@@ -2085,7 +2890,7 @@ func file_hortix_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_hortix_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_hortix_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_hortix_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_hortix_agent_v1_agent_proto_goTypes = []any{
 	(Trigger)(0),                  // 0: hortix.agent.v1.Trigger
 	(Status)(0),                   // 1: hortix.agent.v1.Status
@@ -2113,8 +2918,17 @@ var file_hortix_agent_v1_agent_proto_goTypes = []any{
 	(*SFTPSpec)(nil),              // 23: hortix.agent.v1.SFTPSpec
 	(*PolicySpec)(nil),            // 24: hortix.agent.v1.PolicySpec
 	(*CredentialSpec)(nil),        // 25: hortix.agent.v1.CredentialSpec
-	nil,                           // 26: hortix.agent.v1.EffectivePolicy.AssignmentsEntry
-	(*timestamppb.Timestamp)(nil), // 27: google.protobuf.Timestamp
+	(*RestoreSelection)(nil),      // 26: hortix.agent.v1.RestoreSelection
+	(*RestoreSource)(nil),         // 27: hortix.agent.v1.RestoreSource
+	(*RestorePlan)(nil),           // 28: hortix.agent.v1.RestorePlan
+	(*RestoreRun)(nil),            // 29: hortix.agent.v1.RestoreRun
+	(*RestorePlanned)(nil),        // 30: hortix.agent.v1.RestorePlanned
+	(*RestoreProgress)(nil),       // 31: hortix.agent.v1.RestoreProgress
+	(*RestoreResult)(nil),         // 32: hortix.agent.v1.RestoreResult
+	(*RestoreAck)(nil),            // 33: hortix.agent.v1.RestoreAck
+	(*RestoresInFlight)(nil),      // 34: hortix.agent.v1.RestoresInFlight
+	nil,                           // 35: hortix.agent.v1.EffectivePolicy.AssignmentsEntry
+	(*timestamppb.Timestamp)(nil), // 36: google.protobuf.Timestamp
 }
 var file_hortix_agent_v1_agent_proto_depIdxs = []int32{
 	7,  // 0: hortix.agent.v1.AgentMessage.heartbeat:type_name -> hortix.agent.v1.Heartbeat
@@ -2122,40 +2936,55 @@ var file_hortix_agent_v1_agent_proto_depIdxs = []int32{
 	12, // 2: hortix.agent.v1.AgentMessage.run_started:type_name -> hortix.agent.v1.RunStarted
 	15, // 3: hortix.agent.v1.AgentMessage.run_result:type_name -> hortix.agent.v1.RunResult
 	16, // 4: hortix.agent.v1.AgentMessage.policy_ack:type_name -> hortix.agent.v1.PolicyAck
-	17, // 5: hortix.agent.v1.HubMessage.policy:type_name -> hortix.agent.v1.Policy
-	18, // 6: hortix.agent.v1.HubMessage.run_job:type_name -> hortix.agent.v1.RunJob
-	19, // 7: hortix.agent.v1.HubMessage.result_ack:type_name -> hortix.agent.v1.ResultAck
-	27, // 8: hortix.agent.v1.Heartbeat.sent_at:type_name -> google.protobuf.Timestamp
-	9,  // 9: hortix.agent.v1.Inventory.jobs:type_name -> hortix.agent.v1.InventoryJob
-	11, // 10: hortix.agent.v1.Inventory.orphans:type_name -> hortix.agent.v1.Problem
-	10, // 11: hortix.agent.v1.InventoryJob.members:type_name -> hortix.agent.v1.InventoryMember
-	11, // 12: hortix.agent.v1.InventoryJob.problems:type_name -> hortix.agent.v1.Problem
-	0,  // 13: hortix.agent.v1.RunStarted.trigger:type_name -> hortix.agent.v1.Trigger
-	27, // 14: hortix.agent.v1.RunStarted.started_at:type_name -> google.protobuf.Timestamp
-	0,  // 15: hortix.agent.v1.RunResult.trigger:type_name -> hortix.agent.v1.Trigger
-	1,  // 16: hortix.agent.v1.RunResult.status:type_name -> hortix.agent.v1.Status
-	27, // 17: hortix.agent.v1.RunResult.started_at:type_name -> google.protobuf.Timestamp
-	27, // 18: hortix.agent.v1.RunResult.finished_at:type_name -> google.protobuf.Timestamp
-	13, // 19: hortix.agent.v1.RunResult.steps:type_name -> hortix.agent.v1.Step
-	14, // 20: hortix.agent.v1.RunResult.targets:type_name -> hortix.agent.v1.TargetOutcome
-	11, // 21: hortix.agent.v1.RunResult.problems:type_name -> hortix.agent.v1.Problem
-	21, // 22: hortix.agent.v1.EffectivePolicy.targets:type_name -> hortix.agent.v1.TargetSpec
-	24, // 23: hortix.agent.v1.EffectivePolicy.policies:type_name -> hortix.agent.v1.PolicySpec
-	26, // 24: hortix.agent.v1.EffectivePolicy.assignments:type_name -> hortix.agent.v1.EffectivePolicy.AssignmentsEntry
-	25, // 25: hortix.agent.v1.EffectivePolicy.credentials:type_name -> hortix.agent.v1.CredentialSpec
-	22, // 26: hortix.agent.v1.TargetSpec.s3:type_name -> hortix.agent.v1.S3Spec
-	23, // 27: hortix.agent.v1.TargetSpec.sftp:type_name -> hortix.agent.v1.SFTPSpec
-	2,  // 28: hortix.agent.v1.AgentService.Enroll:input_type -> hortix.agent.v1.EnrollRequest
-	4,  // 29: hortix.agent.v1.AgentService.Renew:input_type -> hortix.agent.v1.RenewRequest
-	5,  // 30: hortix.agent.v1.AgentService.AgentStream:input_type -> hortix.agent.v1.AgentMessage
-	3,  // 31: hortix.agent.v1.AgentService.Enroll:output_type -> hortix.agent.v1.EnrollResponse
-	3,  // 32: hortix.agent.v1.AgentService.Renew:output_type -> hortix.agent.v1.EnrollResponse
-	6,  // 33: hortix.agent.v1.AgentService.AgentStream:output_type -> hortix.agent.v1.HubMessage
-	31, // [31:34] is the sub-list for method output_type
-	28, // [28:31] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	30, // 5: hortix.agent.v1.AgentMessage.restore_planned:type_name -> hortix.agent.v1.RestorePlanned
+	31, // 6: hortix.agent.v1.AgentMessage.restore_progress:type_name -> hortix.agent.v1.RestoreProgress
+	32, // 7: hortix.agent.v1.AgentMessage.restore_result:type_name -> hortix.agent.v1.RestoreResult
+	34, // 8: hortix.agent.v1.AgentMessage.restores_in_flight:type_name -> hortix.agent.v1.RestoresInFlight
+	17, // 9: hortix.agent.v1.HubMessage.policy:type_name -> hortix.agent.v1.Policy
+	18, // 10: hortix.agent.v1.HubMessage.run_job:type_name -> hortix.agent.v1.RunJob
+	19, // 11: hortix.agent.v1.HubMessage.result_ack:type_name -> hortix.agent.v1.ResultAck
+	28, // 12: hortix.agent.v1.HubMessage.restore_plan:type_name -> hortix.agent.v1.RestorePlan
+	29, // 13: hortix.agent.v1.HubMessage.restore_run:type_name -> hortix.agent.v1.RestoreRun
+	33, // 14: hortix.agent.v1.HubMessage.restore_ack:type_name -> hortix.agent.v1.RestoreAck
+	36, // 15: hortix.agent.v1.Heartbeat.sent_at:type_name -> google.protobuf.Timestamp
+	9,  // 16: hortix.agent.v1.Inventory.jobs:type_name -> hortix.agent.v1.InventoryJob
+	11, // 17: hortix.agent.v1.Inventory.orphans:type_name -> hortix.agent.v1.Problem
+	10, // 18: hortix.agent.v1.InventoryJob.members:type_name -> hortix.agent.v1.InventoryMember
+	11, // 19: hortix.agent.v1.InventoryJob.problems:type_name -> hortix.agent.v1.Problem
+	0,  // 20: hortix.agent.v1.RunStarted.trigger:type_name -> hortix.agent.v1.Trigger
+	36, // 21: hortix.agent.v1.RunStarted.started_at:type_name -> google.protobuf.Timestamp
+	0,  // 22: hortix.agent.v1.RunResult.trigger:type_name -> hortix.agent.v1.Trigger
+	1,  // 23: hortix.agent.v1.RunResult.status:type_name -> hortix.agent.v1.Status
+	36, // 24: hortix.agent.v1.RunResult.started_at:type_name -> google.protobuf.Timestamp
+	36, // 25: hortix.agent.v1.RunResult.finished_at:type_name -> google.protobuf.Timestamp
+	13, // 26: hortix.agent.v1.RunResult.steps:type_name -> hortix.agent.v1.Step
+	14, // 27: hortix.agent.v1.RunResult.targets:type_name -> hortix.agent.v1.TargetOutcome
+	11, // 28: hortix.agent.v1.RunResult.problems:type_name -> hortix.agent.v1.Problem
+	21, // 29: hortix.agent.v1.EffectivePolicy.targets:type_name -> hortix.agent.v1.TargetSpec
+	24, // 30: hortix.agent.v1.EffectivePolicy.policies:type_name -> hortix.agent.v1.PolicySpec
+	35, // 31: hortix.agent.v1.EffectivePolicy.assignments:type_name -> hortix.agent.v1.EffectivePolicy.AssignmentsEntry
+	25, // 32: hortix.agent.v1.EffectivePolicy.credentials:type_name -> hortix.agent.v1.CredentialSpec
+	22, // 33: hortix.agent.v1.TargetSpec.s3:type_name -> hortix.agent.v1.S3Spec
+	23, // 34: hortix.agent.v1.TargetSpec.sftp:type_name -> hortix.agent.v1.SFTPSpec
+	21, // 35: hortix.agent.v1.RestoreSource.target:type_name -> hortix.agent.v1.TargetSpec
+	27, // 36: hortix.agent.v1.RestorePlan.source:type_name -> hortix.agent.v1.RestoreSource
+	26, // 37: hortix.agent.v1.RestorePlan.selection:type_name -> hortix.agent.v1.RestoreSelection
+	27, // 38: hortix.agent.v1.RestoreRun.source:type_name -> hortix.agent.v1.RestoreSource
+	26, // 39: hortix.agent.v1.RestoreRun.selection:type_name -> hortix.agent.v1.RestoreSelection
+	36, // 40: hortix.agent.v1.RestoreProgress.at:type_name -> google.protobuf.Timestamp
+	36, // 41: hortix.agent.v1.RestoreResult.started_at:type_name -> google.protobuf.Timestamp
+	36, // 42: hortix.agent.v1.RestoreResult.finished_at:type_name -> google.protobuf.Timestamp
+	2,  // 43: hortix.agent.v1.AgentService.Enroll:input_type -> hortix.agent.v1.EnrollRequest
+	4,  // 44: hortix.agent.v1.AgentService.Renew:input_type -> hortix.agent.v1.RenewRequest
+	5,  // 45: hortix.agent.v1.AgentService.AgentStream:input_type -> hortix.agent.v1.AgentMessage
+	3,  // 46: hortix.agent.v1.AgentService.Enroll:output_type -> hortix.agent.v1.EnrollResponse
+	3,  // 47: hortix.agent.v1.AgentService.Renew:output_type -> hortix.agent.v1.EnrollResponse
+	6,  // 48: hortix.agent.v1.AgentService.AgentStream:output_type -> hortix.agent.v1.HubMessage
+	46, // [46:49] is the sub-list for method output_type
+	43, // [43:46] is the sub-list for method input_type
+	43, // [43:43] is the sub-list for extension type_name
+	43, // [43:43] is the sub-list for extension extendee
+	0,  // [0:43] is the sub-list for field type_name
 }
 
 func init() { file_hortix_agent_v1_agent_proto_init() }
@@ -2169,11 +2998,18 @@ func file_hortix_agent_v1_agent_proto_init() {
 		(*AgentMessage_RunStarted)(nil),
 		(*AgentMessage_RunResult)(nil),
 		(*AgentMessage_PolicyAck)(nil),
+		(*AgentMessage_RestorePlanned)(nil),
+		(*AgentMessage_RestoreProgress)(nil),
+		(*AgentMessage_RestoreResult)(nil),
+		(*AgentMessage_RestoresInFlight)(nil),
 	}
 	file_hortix_agent_v1_agent_proto_msgTypes[4].OneofWrappers = []any{
 		(*HubMessage_Policy)(nil),
 		(*HubMessage_RunJob)(nil),
 		(*HubMessage_ResultAck)(nil),
+		(*HubMessage_RestorePlan)(nil),
+		(*HubMessage_RestoreRun)(nil),
+		(*HubMessage_RestoreAck)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -2181,7 +3017,7 @@ func file_hortix_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hortix_agent_v1_agent_proto_rawDesc), len(file_hortix_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   25,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
