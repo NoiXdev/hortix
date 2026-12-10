@@ -142,7 +142,7 @@ func newStreamEnv(t *testing.T, sink Sink) *streamEnv {
 	fs, _ := sink.(*fakeSink)
 	handler := NewStreamHandler(StreamDeps{Registry: reg, Sink: sink, Now: time.Now, Revoked: e.enr.Revoked, Log: slog.New(slog.NewTextHandler(e.log, nil))})
 	e.sw.set(handler)
-	e.enr.SetRevokeHook(reg.Cut)
+	e.enr.SetRevokeHook(func(_ context.Context, id uuid.UUID) { reg.Cut(id) })
 	_, resp, cert := e.enrolled(t, "web-1")
 	return &streamEnv{env: e, handler: handler, reg: reg, sink: fs, id: uuid.MustParse(resp.GetAgentId()), cert: cert}
 }

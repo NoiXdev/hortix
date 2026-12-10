@@ -299,8 +299,19 @@ func TestRevoke(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.advance(time.Minute)
-	if err := s.Revoke(ctx, id); err != nil {
+	type ctxKey struct{}
+	var hooked []uuid.UUID
+	s.SetRevokeHook(func(hctx context.Context, agentID uuid.UUID) {
+		if hctx.Value(ctxKey{}) != "revoke" {
+			t.Error("the revoke hook did not get the caller's context")
+		}
+		hooked = append(hooked, agentID)
+	})
+	if err := s.Revoke(context.WithValue(ctx, ctxKey{}, "revoke"), id); err != nil {
 		t.Fatal(err)
+	}
+	if len(hooked) != 1 || hooked[0] != id {
+		t.Errorf("revoke hook calls = %v, want [%s]", hooked, id)
 	}
 	for _, serial := range []string{"aa01", "aa02"} {
 		if _, err := s.AgentBySerial(ctx, serial); !errors.Is(err, ErrUnknownAgent) {

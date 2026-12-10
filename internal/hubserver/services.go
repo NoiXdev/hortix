@@ -81,7 +81,6 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 	}
 	h.alerts = h.notify
 	h.reg = hubrpc.NewRegistry(d.Now)
-	h.enroll.SetRevokeHook(h.reg.Cut)
 	h.keys = &hubKeys{st: st, box: box, cfg: h.cfg.Load, log: d.Log}
 	h.pusher = &hub.PolicyPusher{
 		DB: db, Catalog: h.catalog, Registry: h.reg,
@@ -96,7 +95,19 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 		}
 	}}
 	h.newRestores()
+	h.enroll.SetRevokeHook(h.revoked)
 	return h
+}
+
+// revoked runs after an agent was revoked: it cuts the agent's live
+// streams and ends its active restores, which it will never report on.
+// The restores end even if the revoking request goes away meanwhile; a
+// failure is logged (the revoke itself stands).
+func (h *hubProc) revoked(ctx context.Context, agentID uuid.UUID) {
+	h.reg.Cut(agentID)
+	if err := h.restores.AgentRevoked(context.WithoutCancel(ctx), agentID); err != nil {
+		h.log.ErrorContext(ctx, "end the restores of a revoked agent", "agent_id", agentID.String(), "error", err)
+	}
 }
 
 // monitor returns the missed-run and offline monitor of a hub that started

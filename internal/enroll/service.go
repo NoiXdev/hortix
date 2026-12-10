@@ -42,13 +42,14 @@ type Agent struct {
 type Service struct {
 	db         *sql.DB
 	now        func() time.Time
-	revokeHook func(uuid.UUID)
+	revokeHook func(context.Context, uuid.UUID)
 }
 
-// SetRevokeHook sets a function Revoke calls after a successful commit (the
-// hub wires it to cut the agent's live streams). Set it during wiring, before
-// serving; it is not safe to change concurrently with Revoke.
-func (s *Service) SetRevokeHook(fn func(uuid.UUID)) { s.revokeHook = fn }
+// SetRevokeHook sets a function Revoke calls with its context after a
+// successful commit (the hub wires it to cut the agent's live streams and
+// end its restores). Set it during wiring, before serving; it is not safe
+// to change concurrently with Revoke.
+func (s *Service) SetRevokeHook(fn func(context.Context, uuid.UUID)) { s.revokeHook = fn }
 
 // New returns a Service over the hub database.
 func New(db *sql.DB, now func() time.Time) *Service { return &Service{db: db, now: now} }
@@ -227,7 +228,7 @@ func (s *Service) Revoke(ctx context.Context, agentID uuid.UUID) error {
 		return fmt.Errorf("commit revoke: %w", err)
 	}
 	if s.revokeHook != nil {
-		s.revokeHook(agentID)
+		s.revokeHook(ctx, agentID)
 	}
 	return nil
 }

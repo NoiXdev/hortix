@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -149,7 +150,21 @@ func (s *Store) Interrupt(ctx context.Context, agentID uuid.UUID, inFlight []str
 			keep[id.String()] = true
 		}
 	}
-	conn := connectedAt.UnixMilli()
+	return s.interrupt(ctx, agentID, keep, connectedAt.UnixMilli())
+}
+
+// Abandon ends every active restore of agentID, which was revoked and will
+// never report again: a running one becomes interrupted with
+// errInterrupted, a planning one (within the expiry) plan_failed with
+// errPlanDisconnected. It returns the changed rows; a planned or final
+// restore is left as it is.
+func (s *Store) Abandon(ctx context.Context, agentID uuid.UUID) ([]Restore, error) {
+	return s.interrupt(ctx, agentID, nil, math.MaxInt64)
+}
+
+// interrupt ends the restores of agentID not in keep that are planning
+// since before conn or running since before it (unix ms).
+func (s *Store) interrupt(ctx context.Context, agentID uuid.UUID, keep map[string]bool, conn int64) ([]Restore, error) {
 	candidates, err := s.unfinishedBefore(ctx, agentID, conn)
 	if err != nil {
 		return nil, err

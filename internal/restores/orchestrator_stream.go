@@ -3,6 +3,7 @@ package restores
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -89,14 +90,33 @@ func (o *Orchestrator) InFlight(ctx context.Context, agentID uuid.UUID, m *agent
 	if err != nil {
 		return err
 	}
+	o.lost(ctx, agentID, ended, "restore lost by its agent")
+	return nil
+}
+
+// AgentRevoked ends the active restores of an agent that was just revoked
+// and will never report again: a running one becomes interrupted and is
+// notified, a planning one plan_failed. Planned restores stay; their
+// agent is offline, so they cannot start.
+func (o *Orchestrator) AgentRevoked(ctx context.Context, agentID uuid.UUID) error {
+	ended, err := o.Store.Abandon(ctx, agentID)
+	if err != nil {
+		return fmt.Errorf("end the restores of revoked agent %s: %w", agentID, err)
+	}
+	o.lost(ctx, agentID, ended, "restore ended: its agent was revoked")
+	return nil
+}
+
+// lost logs the restores of agentID that ended without the agent's result
+// and notifies the interrupted ones.
+func (o *Orchestrator) lost(ctx context.Context, agentID uuid.UUID, ended []Restore, msg string) {
 	for _, r := range ended {
-		o.log().WarnContext(ctx, "restore lost by its agent", "restore_id", r.ID.String(), "agent_id", agentID.String(),
+		o.log().WarnContext(ctx, msg, "restore_id", r.ID.String(), "agent_id", agentID.String(),
 			"job", r.Job, "state", string(r.State))
 		if r.State == StateInterrupted {
 			o.emit(ctx, r)
 		}
 	}
-	return nil
 }
 
 // ack acknowledges the result of restore id to the agent. A failed ack is
