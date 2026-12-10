@@ -91,16 +91,42 @@ func (s *Store) AddProgress(ctx context.Context, agentID uuid.UUID, m *agentpb.R
 }
 
 // Finish stores the agent's result of a running restore: finished when ok,
-// else failed. New is true only for the call that ended it. A result for a
-// restore that is final already (a duplicate, or a restore marked
-// interrupted) changes nothing and returns the stored row with a nil
-// error, so the hub still acknowledges it; one for a restore that is not
-// running yet is ErrState.
+// else failed. The agent's result is the truth, so a restore the hub
+// marked interrupted (it gave it up on a reconnect while the agent went
+// on) takes the result too; FromInterrupted then says so. New is true only
+// for the call that ended it. A result for a restore that is final already
+// otherwise (a duplicate) changes nothing and returns the stored row with
+// a nil error, so the hub still acknowledges it; one for a restore that is
+// not running yet is ErrState.
 func (s *Store) Finish(ctx context.Context, agentID uuid.UUID, m *agentpb.RestoreResult) (Finished, error) {
 	id, err := uuid.Parse(m.GetRestoreId())
 	if err != nil {
 		return Finished{}, ErrNotFound
 	}
+	from := StateRunning
+	n, err := s.finishFrom(ctx, id, agentID, from, m)
+	if err == nil && n == 0 {
+		from = StateInterrupted
+		n, err = s.finishFrom(ctx, id, agentID, from, m)
+	}
+	if err != nil {
+		return Finished{}, err
+	}
+	r, err := s.getOwned(ctx, id, agentID)
+	switch {
+	case err != nil:
+		return Finished{}, err
+	case n == 1:
+		return Finished{New: true, FromInterrupted: from == StateInterrupted, Restore: r}, nil
+	case r.State.Final():
+		return Finished{Restore: r}, nil
+	}
+	return Finished{Restore: r}, fmt.Errorf("result of restore %s while %s: %w", id, r.State, ErrState)
+}
+
+// finishFrom stores result m in restore id of agentID if it is in state
+// from: the compare-and-set of Finish. It returns the rows changed.
+func (s *Store) finishFrom(ctx context.Context, id, agentID uuid.UUID, from State, m *agentpb.RestoreResult) (int64, error) {
 	state := StateFailed
 	if m.GetOk() {
 		state = StateFinished
@@ -112,26 +138,17 @@ func (s *Store) Finish(ctx context.Context, agentID uuid.UUID, m *agentpb.Restor
 	}
 	res, err := s.DB.ExecContext(ctx, `UPDATE restores SET state = ?, error = ?, safety_archive_key = ?,
 		safety_manifest_json = ?, left_stopped = ?, started_at = COALESCE(?, started_at), finished_at = ?, updated_at = ?
-		WHERE id = ? AND target_agent_id = ? AND state = 'running'`,
+		WHERE id = ? AND target_agent_id = ? AND state = ?`,
 		string(state), m.GetError(), m.GetSafetyArchiveKey(), blob(m.GetSafetyManifestJson()), m.GetContainersLeftStopped(),
-		started, tsMillis(m.GetFinishedAt(), now), now.UnixMilli(), id.String(), agentID.String())
+		started, tsMillis(m.GetFinishedAt(), now), now.UnixMilli(), id.String(), agentID.String(), string(from))
 	if err != nil {
-		return Finished{}, fmt.Errorf("store result of restore %s: %w", id, err)
+		return 0, fmt.Errorf("store result of restore %s: %w", id, err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return Finished{}, fmt.Errorf("count stored result of restore %s: %w", id, err)
+		return 0, fmt.Errorf("count stored result of restore %s: %w", id, err)
 	}
-	r, err := s.getOwned(ctx, id, agentID)
-	switch {
-	case err != nil:
-		return Finished{}, err
-	case n == 1:
-		return Finished{New: true, Restore: r}, nil
-	case r.State.Final():
-		return Finished{Restore: r}, nil
-	}
-	return Finished{Restore: r}, fmt.Errorf("result of restore %s while %s: %w", id, r.State, ErrState)
+	return n, nil
 }
 
 // Interrupt ends the restores of agentID that are not listed in inFlight

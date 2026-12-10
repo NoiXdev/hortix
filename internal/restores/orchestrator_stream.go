@@ -44,7 +44,9 @@ func (o *Orchestrator) Progress(ctx context.Context, agentID uuid.UUID, m *agent
 // Result stores the agent's result of a running restore and acknowledges
 // it, also when the restore was final already (the agent's resend), so the
 // agent drops it; the call that ended the restore notifies. A result for a
-// restore marked interrupted is logged as a warning with its outcome. A result for a
+// restore the hub marked interrupted still ends it (the agent's result is
+// the truth) and is notified under its own dedupe key, so the
+// interruption's notification does not suppress it. A result for a
 // restore that is not running yet is left with the agent, which resends
 // it on its next connect; one for a restore the hub does not know is
 // acknowledged, as nothing could ever take it.
@@ -60,16 +62,16 @@ func (o *Orchestrator) Result(ctx context.Context, agentID uuid.UUID, m *agentpb
 			"restore_id", m.GetRestoreId(), "agent_id", agentID.String())
 	case err != nil:
 		return err
+	case fin.New && fin.FromInterrupted:
+		// The hub gave the restore up on a reconnect, but the host went on
+		// and ended it.
+		o.log().WarnContext(ctx, "restore marked interrupted ended after all", "restore_id", fin.Restore.ID.String(),
+			"agent_id", agentID.String(), "job", fin.Restore.Job, "state", string(fin.Restore.State))
+		o.emitKey(ctx, fin.Restore, resultKey(fin.Restore.ID.String()))
 	case fin.New:
 		o.log().InfoContext(ctx, "restore ended", "restore_id", fin.Restore.ID.String(), "agent_id", agentID.String(),
 			"job", fin.Restore.Job, "state", string(fin.Restore.State))
 		o.emit(ctx, fin.Restore)
-	case fin.Restore.State == StateInterrupted:
-		// The hub gave the restore up on a reconnect, but the host went on
-		// and ended it: the operator should know how.
-		o.log().WarnContext(ctx, "restore result for a restore marked interrupted; the host did end it",
-			"restore_id", fin.Restore.ID.String(), "agent_id", agentID.String(), "job", fin.Restore.Job,
-			"ok", m.GetOk(), "error", m.GetError(), "containers_left_stopped", m.GetContainersLeftStopped())
 	}
 	o.ack(ctx, agentID, m.GetRestoreId())
 	return nil
@@ -130,10 +132,21 @@ func (o *Orchestrator) ack(ctx context.Context, agentID uuid.UUID, id string) {
 }
 
 // emit notifies restore_finished or restore_failed for final restore r,
-// deduplicated per restore. It runs detached from the stream (the result
-// is stored, a resend is not new), bounded by emitTimeout and ended by
-// Drain. A failure is logged.
+// deduplicated per restore (see emitKey).
 func (o *Orchestrator) emit(ctx context.Context, r Restore) {
+	o.emitKey(ctx, r, "restore:"+r.ID.String())
+}
+
+// resultKey is the dedupe key of the result of restore id that arrived
+// after the hub marked it interrupted, which was notified under
+// restore:<id> already.
+func resultKey(id string) string { return "restore:" + id + ":result" }
+
+// emitKey notifies restore_finished or restore_failed for final restore r
+// under dedupeKey. It runs detached from the stream (the result is stored,
+// a resend is not new), bounded by emitTimeout and ended by Drain. A
+// failure is logged.
+func (o *Orchestrator) emitKey(ctx context.Context, r Restore, dedupeKey string) {
 	if o.Notify == nil {
 		return
 	}
@@ -151,7 +164,7 @@ func (o *Orchestrator) emit(ctx context.Context, r Restore) {
 		}
 	}
 	ev := notify.Event{Kind: kind, At: o.now(), AgentID: r.TargetAgentID, Job: r.Job, RunID: r.ID.String(), Error: r.Error}
-	if err := o.Notify.Emit(ectx, ev, "restore:"+r.ID.String()); err != nil {
+	if err := o.Notify.Emit(ectx, ev, dedupeKey); err != nil {
 		o.log().WarnContext(ctx, "notify restore", "restore_id", r.ID.String(), "error", err)
 	}
 }

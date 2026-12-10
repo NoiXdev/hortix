@@ -218,36 +218,58 @@ func TestEmitOutlivesTheStream(t *testing.T) {
 	}
 }
 
-// TestResultAfterInterrupt: a result for a restore already marked
-// interrupted is acknowledged (it changes nothing) but logged as a
-// warning with the agent's outcome, so the operator learns the host did
-// finish.
+// TestResultAfterInterrupt: the agent's result is the truth, so a result
+// for a restore the hub marked interrupted (it gave it up on a reconnect
+// while the host went on) still ends it finished or failed, is
+// acknowledged and notified once more, under its own dedupe key so the
+// interruption's notification does not suppress it. The agent's resend is
+// acknowledged but not notified again.
 func TestResultAfterInterrupt(t *testing.T) {
-	ctx := context.Background()
-	e := newOrchEnv(t)
-	r := e.started(t)
-	e.connectedAt = t0.Add(time.Minute)
-	e.clock.Set(t0.Add(2 * time.Minute))
-	if err := e.o.InFlight(ctx, e.agent, &agentpb.RestoresInFlight{}); err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name      string
+		ok        bool
+		wantState State
+		wantKind  notify.Kind
+		wantErr   string
+	}{
+		{"finished", true, StateFinished, notify.KindRestoreFinished, ""},
+		{"failed", false, StateFailed, notify.KindRestoreFailed, "disk full"},
 	}
-	e.logs.Reset()
-	if err := e.o.Result(ctx, e.agent, result(r.ID, false, "disk full")); err != nil {
-		t.Fatal(err)
-	}
-	if got := e.get(t, r.ID); got.State != StateInterrupted {
-		t.Errorf("state = %s, want interrupted", got.State)
-	}
-	if acks := e.acks(); len(acks) != 1 || acks[0] != r.ID.String() {
-		t.Errorf("acks = %v, want the result acknowledged", acks)
-	}
-	logged := e.logs.String()
-	for _, want := range []string{"level=WARN", "restore_id=" + r.ID.String(), "ok=false", `"disk full"`} {
-		if !strings.Contains(logged, want) {
-			t.Errorf("log lacks %s:\n%s", want, logged)
-		}
-	}
-	if len(e.notify.evs) != 1 {
-		t.Errorf("emitted %d events, want only the interruption's", len(e.notify.evs))
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			e := newOrchEnv(t)
+			r := e.started(t)
+			e.connectedAt = t0.Add(time.Minute)
+			e.clock.Set(t0.Add(2 * time.Minute))
+			if err := e.o.InFlight(ctx, e.agent, &agentpb.RestoresInFlight{}); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.get(t, r.ID); got.State != StateInterrupted {
+				t.Fatalf("state = %s, want interrupted", got.State)
+			}
+			res := result(r.ID, tc.ok, tc.wantErr)
+			for range 2 {
+				if err := e.o.Result(ctx, e.agent, res); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := e.get(t, r.ID); got.State != tc.wantState || got.Error != tc.wantErr {
+				t.Errorf("row = %s %q, want %s %q", got.State, got.Error, tc.wantState, tc.wantErr)
+			}
+			if acks := e.acks(); len(acks) != 2 || acks[0] != r.ID.String() || acks[1] != r.ID.String() {
+				t.Errorf("acks = %v, want the result acknowledged twice", acks)
+			}
+			if len(e.notify.evs) != 2 {
+				t.Fatalf("emitted %d events, want the interruption's and the result's", len(e.notify.evs))
+			}
+			ev, key := e.notify.evs[1], e.notify.keys[1]
+			if ev.Kind != tc.wantKind || ev.Error != tc.wantErr || key != "restore:"+r.ID.String()+":result" {
+				t.Errorf("result event = %+v %q", ev, key)
+			}
+			if e.notify.keys[0] != "restore:"+r.ID.String() {
+				t.Errorf("interruption key = %q", e.notify.keys[0])
+			}
+		})
 	}
 }

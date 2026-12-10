@@ -15,8 +15,10 @@ type State string
 
 // Restore states. A restore goes planning → planned → running → finished
 // or failed; planning may end in plan_failed (also when the agent lost the
-// connection meanwhile), and a running restore the agent lost (it
-// restarted) ends interrupted. A restore still planning after
+// connection meanwhile, or was revoked), and a running restore the agent
+// lost (it restarted, or was revoked) ends interrupted. An interrupted
+// restore whose result the agent reports after all still ends finished or
+// failed: the agent's result is the truth. A restore still planning after
 // planningExpiry reads as plan_failed.
 const (
 	StatePlanning    State = "planning"
@@ -113,10 +115,12 @@ type Restore struct {
 }
 
 // Finished is what Finish did. New is true only when the call moved the
-// restore from running to finished or failed; Restore is the stored row.
+// restore from running (or interrupted, then FromInterrupted is true too)
+// to finished or failed; Restore is the stored row.
 type Finished struct {
-	New     bool
-	Restore Restore
+	New             bool
+	FromInterrupted bool
+	Restore         Restore
 }
 
 // ListFilter selects restores for List. Zero fields do not filter; AgentID
