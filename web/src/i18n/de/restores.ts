@@ -43,7 +43,6 @@ export const deRestores: Catalogue['restores'] = {
   page: {
     title: 'Wiederherstellung von {job}',
     back: 'Zurück zu {job}',
-    state: 'Status',
     host: 'Ziel-Host',
     archive: 'Archiv',
     createdBy: 'Gestartet von',
@@ -68,7 +67,7 @@ export const deRestores: Catalogue['restores'] = {
     },
     safety: {
       title: 'Sicherheitsbackup',
-      text: 'Vor dem Schreiben hat die Wiederherstellung den bisherigen Stand als Sicherheitsbackup gesichert. Um die Wiederherstellung rückgängig zu machen, stellen Sie dieses Archiv wieder her:',
+      text: 'Vor dem Schreiben hat die Wiederherstellung den bisherigen Stand als Sicherheitsbackup gesichert; stellen Sie es wieder her, um zum vorherigen Stand zurückzukehren:',
       restore: 'Dieses Backup wiederherstellen',
     },
   },

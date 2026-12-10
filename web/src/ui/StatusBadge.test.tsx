@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '../i18n/I18nProvider.tsx';
-import { RunStatusBadge, StatusBadge } from './status.tsx';
+import { RestoreStateBadge, RunStatusBadge, StatusBadge } from './status.tsx';
 
 describe('StatusBadge', () => {
   it.each([
@@ -51,5 +51,20 @@ describe('RunStatusBadge', () => {
   it('takes a label for a run status with more to say', () => {
     render(<RunStatusBadge status="missed" label="Missed: expected at 03:00" />);
     expect(screen.getByText('Missed: expected at 03:00').closest('[data-health]')).toHaveAttribute('data-health', 'failed');
+  });
+});
+
+describe('RestoreStateBadge', () => {
+  it.each([
+    ['planning', 'warning', 'Planning'],
+    ['planned', 'unknown', 'Planned'],
+    ['plan_failed', 'failed', 'Planning failed'],
+    ['running', 'warning', 'Running'],
+    ['finished', 'ok', 'Finished'],
+    ['failed', 'failed', 'Failed'],
+    ['interrupted', 'failed', 'Interrupted'],
+  ] as const)('shows a %s restore in the %s colour', (state, health, label) => {
+    render(<RestoreStateBadge state={state} />);
+    expect(screen.getByText(label).closest('[data-health]')).toHaveAttribute('data-health', health);
   });
 });

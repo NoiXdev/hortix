@@ -43,7 +43,10 @@ describe('RestorePage', () => {
     mockApi(routes('viewer', () => restoreView({ state: 'failed', error: 'disk full', steps: [steps[0], steps[4]] })));
     renderApp(`/restores/${RESTORE_ID}`);
     const list = await screen.findByRole('list', { name: 'Steps' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent?.replace(/\d{2}:\d{2}:\d{2}.*$/, '').trim())).toEqual([
+      'Downloading the archive',
+      'Restoring volumes/pgdata',
+    ]);
     expect(screen.getByText('disk full')).toBeInTheDocument();
   });
 
@@ -95,8 +98,9 @@ describe('RestorePage', () => {
     mockApi(routes('admin', view));
     const { unmount } = renderApp(`/restores/${RESTORE_ID}`);
     const link = await screen.findByRole('link', { name: 'Restore this backup' });
-    expect(link).toHaveAttribute('href', `/jobs/${AGENT}/db/restore?archive=db%2Fpre.tar.zst.age&target=t1&kind=pre-restore`);
+    expect(link).toHaveAttribute('href', `/jobs/${AGENT}/db/restore?archive=db%2Fpre.tar.zst.age&kind=pre-restore`);
     expect(screen.getAllByText('db/pre.tar.zst.age').length).toBeGreaterThan(0);
+    expect(screen.getByText(/restore from it to go back to the previous state/)).toBeInTheDocument();
     unmount();
 
     mockApi(routes('viewer', view));

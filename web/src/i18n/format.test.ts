@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAge, formatBytes, formatDateTime } from './format.ts';
+import { formatAge, formatBytes, formatDateTime, formatTime } from './format.ts';
 
 describe('formatBytes', () => {
   it.each([
@@ -61,5 +61,17 @@ describe('formatDateTime', () => {
   it('keeps the instant', () => {
     const iso = '2026-12-09T11:55:07Z';
     expect(new Date(formatDateTime(iso)).getTime()).toBe(new Date(iso).getTime());
+  });
+});
+
+describe('formatTime', () => {
+  it('is the time of day in the browser zone', () => {
+    expect(formatTime(new Date(2026, 11, 9, 4, 3, 2))).toBe('04:03:02');
+    expect(formatTime(new Date(2026, 11, 9, 23, 59, 59))).toBe('23:59:59');
+  });
+
+  it('accepts an ISO string', () => {
+    const iso = '2026-12-09T11:55:07Z';
+    expect(formatTime(iso)).toBe(formatDateTime(iso).slice(11, 19));
   });
 });

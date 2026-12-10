@@ -63,6 +63,13 @@ export function formatDateTime(date: DateInput): string {
   );
 }
 
+/** formatTime is the time of day of `date` in the browser's zone:
+ * "14:03:12". Show formatDateTime(date) next to it as the title. */
+export function formatTime(date: DateInput): string {
+  const d = toDate(date);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
 /** useFormat binds the formatters to the active language. */
 export function useFormat() {
   const { lang } = useContext(I18nContext);

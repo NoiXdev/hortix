@@ -1,6 +1,5 @@
 import type { components } from '../api/schema';
 import { useT } from '../i18n/useT.ts';
-import { restoreHealth, type RestoreState } from '../features/restores/restoreState.ts';
 
 export type Health = 'ok' | 'warning' | 'failed' | 'unknown';
 
@@ -56,8 +55,24 @@ export function RunStatusBadge({ status, label }: { status: RunStatusValue; labe
   return <StatusBadge health={RUN_HEALTH[status]} label={label ?? t(`jobs.runStatus.${status}`)} />;
 }
 
+export type RestoreStateValue = components['schemas']['RestoreView']['state'];
+
+// A restore's state in a status colour. planning and running are in
+// progress (warning), a planned one waits for the admin (unknown). The
+// three ways to end badly share the failed colour; the page text tells
+// them apart.
+const RESTORE_HEALTH: Record<RestoreStateValue, Health> = {
+  planning: 'warning',
+  planned: 'unknown',
+  plan_failed: 'failed',
+  running: 'warning',
+  finished: 'ok',
+  failed: 'failed',
+  interrupted: 'failed',
+};
+
 /** RestoreStateBadge shows a restore's state in its status colour. */
-export function RestoreStateBadge({ state }: { state: RestoreState }) {
+export function RestoreStateBadge({ state }: { state: RestoreStateValue }) {
   const t = useT();
-  return <StatusBadge health={restoreHealth(state)} label={t(`restores.state.${state}`)} />;
+  return <StatusBadge health={RESTORE_HEALTH[state]} label={t(`restores.state.${state}`)} />;
 }

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { AlertTriangle } from 'lucide-react';
 import { agentsQuery, restoreQuery } from '../../api/queries.ts';
-import { formatDateTime } from '../../i18n/format.ts';
+import { formatDateTime, formatTime } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
 import { Age } from '../../ui/age.tsx';
@@ -28,7 +28,9 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
  * may be missing), the error, and, derived from the state and not from the
  * last step, a prominent warning when containers may be stopped (an
  * interrupted restore, or a failed one that left some). A safety backup is
- * named; admins can restore from it. Refetches every 2 s while planning or
+ * named; admins can restore from it (the wizard finds it by key: it was
+ * written to the job's policy targets, not necessarily to the restored
+ * archive's). Refetches every 2 s while planning or
  * running, and stops once the restore ended.
  */
 export function RestorePage() {
@@ -112,7 +114,7 @@ export function RestorePage() {
           <p className="break-all font-mono text-sm">{r.safety_archive_key}</p>
           {isAdmin && (
             <p className="text-sm">
-              <RestoreLink agent={r.target_agent_id} job={r.job} archive={r.safety_archive_key} target={r.target_id} preRestore>
+              <RestoreLink agent={r.target_agent_id} job={r.job} archive={r.safety_archive_key} preRestore>
                 {t('restores.page.safety.restore')}
               </RestoreLink>
             </p>
@@ -130,7 +132,7 @@ export function RestorePage() {
               <li key={`${s.at}/${s.stage}/${s.detail}`} className="flex items-baseline gap-3">
                 <span>{t(`restores.stage.${s.stage}`, { entry: s.detail })}</span>
                 <time dateTime={s.at} title={formatDateTime(s.at)} className="font-mono text-xs text-muted">
-                  {formatDateTime(s.at).slice(11, 19)}
+                  {formatTime(s.at)}
                 </time>
               </li>
             ))}

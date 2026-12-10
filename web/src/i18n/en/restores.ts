@@ -41,7 +41,6 @@ export const enRestores = {
   page: {
     title: 'Restore of {job}',
     back: 'Back to {job}',
-    state: 'State',
     host: 'Target host',
     archive: 'Archive',
     createdBy: 'Started by',
@@ -66,7 +65,7 @@ export const enRestores = {
     },
     safety: {
       title: 'Safety backup',
-      text: 'Before writing, the restore saved the previous state as a safety backup. To undo the restore, restore from this archive:',
+      text: 'Before writing, the restore saved the previous state as a safety backup; restore from it to go back to the previous state:',
       restore: 'Restore this backup',
     },
   },
