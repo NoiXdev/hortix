@@ -29,10 +29,11 @@ export function useToast(): ToastApi {
     () => ({
       success: (text) => toast.success(text),
       error: (err) => {
-        if (typeof err === 'string') return toast.error(err);
+        // The empty message keeps Brix's generic fallback line off: our text is the whole message.
+        if (typeof err === 'string') return toast.error(err, '');
         const refs = isApiError(err) ? err.refs : [];
         const text = errorText(err, t);
-        toast.error(refs.length > 0 ? `${text} ${t('common.errors.usedBy')} ${refs.join(', ')}` : text);
+        toast.error(refs.length > 0 ? `${text} ${t('common.errors.usedBy')} ${refs.join(', ')}` : text, '');
       },
     }),
     [t],

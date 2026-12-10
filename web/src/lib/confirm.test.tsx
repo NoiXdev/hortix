@@ -67,4 +67,14 @@ describe('confirm', () => {
     expect(onConfirmed).not.toHaveBeenCalled();
     await waitFor(() => expect(trigger).toHaveFocus());
   });
+
+  it('resolves false on a click outside the dialog and runs nothing', async () => {
+    const onConfirmed = vi.fn();
+    renderIt(onConfirmed);
+    await userEvent.click(screen.getByRole('button', { name: 'ask' }));
+    // Brix dismisses on a press outside the panel: the scrim.
+    await userEvent.click(screen.getByTestId('dialog-overlay'));
+    expect(await screen.findByText('answer: false')).toBeInTheDocument();
+    expect(onConfirmed).not.toHaveBeenCalled();
+  });
 });

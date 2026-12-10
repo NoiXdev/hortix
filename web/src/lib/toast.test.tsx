@@ -66,6 +66,7 @@ describe('toast', () => {
     const user = renderIt();
     await user.click(screen.getByRole('button', { name: 'fail' }));
     expect(screen.getByRole('alert')).toHaveTextContent('agent offline');
+    expect(screen.queryByText(/Something went wrong/)).not.toBeInTheDocument();
     act(() => vi.advanceTimersByTime(10 * 60_000));
     expect(screen.getByRole('alert')).toHaveTextContent('agent offline');
     await user.click(screen.getByRole('button', { name: 'Dismiss notice' }));
