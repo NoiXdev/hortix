@@ -149,10 +149,12 @@ func NewRegistry(now func() time.Time) *Registry {
 
 // register adds a stream for the agent and returns it with a context that is
 // cancelled (with a status error as cause) when the stream is superseded or
-// cut. A third stream supersedes the oldest.
+// cut, and carries the stream's registration (ConnectedAt). A third stream
+// supersedes the oldest.
 func (r *Registry) register(ctx context.Context, agentID uuid.UUID, srv agentpb.AgentService_AgentStreamServer) (*liveStream, context.Context) {
-	ctx, cancel := context.WithCancelCause(ctx)
-	l := &liveStream{srv: srv, ctx: ctx, cancel: cancel, since: r.now()}
+	since := r.now()
+	ctx, cancel := context.WithCancelCause(context.WithValue(ctx, connectedAtKey{}, since))
+	l := &liveStream{srv: srv, ctx: ctx, cancel: cancel, since: since}
 	r.mu.Lock()
 	live := append(r.streams[agentID], l)
 	var dropped []*liveStream
@@ -220,6 +222,18 @@ func (r *Registry) OnlineSince(agentID uuid.UUID) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return live[len(live)-1].since, true
+}
+
+// connectedAtKey is the context key of a stream's registration time.
+type connectedAtKey struct{}
+
+// ConnectedAt returns when the stream whose context ctx is (a Sink call's
+// ctx) registered, at the registry's clock; false outside a stream. Unlike
+// OnlineSince it names the stream a message arrived on, not the agent's
+// newest.
+func ConnectedAt(ctx context.Context) (time.Time, bool) {
+	t, ok := ctx.Value(connectedAtKey{}).(time.Time)
+	return t, ok
 }
 
 // Cut removes every live stream of the agent from the registry, so no later

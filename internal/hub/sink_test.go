@@ -34,6 +34,18 @@ func (r recorder) RunResult(context.Context, uuid.UUID, *agentpb.RunResult) (run
 }
 func (r recorder) PolicyAck(context.Context, uuid.UUID, string) error { return r.note("PolicyAck") }
 func (r recorder) OnConnect(context.Context, uuid.UUID) error         { return r.note("OnConnect") }
+func (r recorder) Planned(context.Context, uuid.UUID, *agentpb.RestorePlanned) error {
+	return r.note("Planned")
+}
+func (r recorder) Progress(context.Context, uuid.UUID, *agentpb.RestoreProgress) error {
+	return r.note("Progress")
+}
+func (r recorder) Result(context.Context, uuid.UUID, *agentpb.RestoreResult) error {
+	return r.note("Result")
+}
+func (r recorder) InFlight(context.Context, uuid.UUID, *agentpb.RestoresInFlight) error {
+	return r.note("InFlight")
+}
 
 func TestSinkRoutes(t *testing.T) {
 	ctx, id := context.Background(), uuid.New()
@@ -48,6 +60,10 @@ func TestSinkRoutes(t *testing.T) {
 		{"run result", func(s *Sink) error { return s.RunResult(ctx, id, &agentpb.RunResult{}) }, "runs.RunResult"},
 		{"policy ack", func(s *Sink) error { return s.PolicyAck(ctx, id, "rev") }, "policies.PolicyAck"},
 		{"connect", func(s *Sink) error { return s.OnConnect(ctx, id) }, "policies.OnConnect"},
+		{"restore planned", func(s *Sink) error { return s.RestorePlanned(ctx, id, &agentpb.RestorePlanned{}) }, "restores.Planned"},
+		{"restore progress", func(s *Sink) error { return s.RestoreProgress(ctx, id, &agentpb.RestoreProgress{}) }, "restores.Progress"},
+		{"restore result", func(s *Sink) error { return s.RestoreResult(ctx, id, &agentpb.RestoreResult{}) }, "restores.Result"},
+		{"restores in flight", func(s *Sink) error { return s.RestoresInFlight(ctx, id, &agentpb.RestoresInFlight{}) }, "restores.InFlight"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -57,6 +73,7 @@ func TestSinkRoutes(t *testing.T) {
 					Inventories: recorder{part: "inventory", calls: &calls, err: fail},
 					Policies:    recorder{part: "policies", calls: &calls, err: fail},
 					Runs:        recorder{part: "runs", calls: &calls, err: fail},
+					Restores:    recorder{part: "restores", calls: &calls, err: fail},
 				}
 				err := tt.call(s)
 				if !slices.Equal(calls, []string{tt.want}) {
@@ -207,6 +224,20 @@ func TestSinkDrainCutsAlerts(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Errorf("RunResult = %v", err)
+	}
+}
+
+// TestSinkWithoutRestores: a hub without restores drops the agent's
+// restore messages rather than ending its stream.
+func TestSinkWithoutRestores(t *testing.T) {
+	ctx, id, s := context.Background(), uuid.New(), &Sink{}
+	for _, err := range []error{
+		s.RestorePlanned(ctx, id, &agentpb.RestorePlanned{}), s.RestoreProgress(ctx, id, &agentpb.RestoreProgress{}),
+		s.RestoreResult(ctx, id, &agentpb.RestoreResult{}), s.RestoresInFlight(ctx, id, &agentpb.RestoresInFlight{}),
+	} {
+		if err != nil {
+			t.Errorf("restore message without restores = %v, want nil", err)
+		}
 	}
 }
 

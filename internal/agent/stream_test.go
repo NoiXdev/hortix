@@ -108,6 +108,18 @@ func (h *hubSink) Inventory(_ context.Context, _ uuid.UUID, inv *agentpb.Invento
 func (h *hubSink) RunStarted(context.Context, uuid.UUID, *agentpb.RunStarted) error { return nil }
 func (h *hubSink) RunResult(context.Context, uuid.UUID, *agentpb.RunResult) error   { return nil }
 func (h *hubSink) PolicyAck(context.Context, uuid.UUID, string) error               { return nil }
+func (h *hubSink) RestorePlanned(context.Context, uuid.UUID, *agentpb.RestorePlanned) error {
+	return nil
+}
+func (h *hubSink) RestoreProgress(context.Context, uuid.UUID, *agentpb.RestoreProgress) error {
+	return nil
+}
+func (h *hubSink) RestoreResult(context.Context, uuid.UUID, *agentpb.RestoreResult) error {
+	return nil
+}
+func (h *hubSink) RestoresInFlight(context.Context, uuid.UUID, *agentpb.RestoresInFlight) error {
+	return nil
+}
 func (h *hubSink) OnConnect(_ context.Context, id uuid.UUID) error {
 	h.connects <- id
 	return nil

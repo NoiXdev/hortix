@@ -32,7 +32,9 @@ type fakeSink struct {
 	started    []*agentpb.RunStarted
 	results    []*agentpb.RunResult
 	acks       []string
-	fail       string // method name that returns an error
+	restores   []string    // "<method> <restore id>" of the restore messages
+	inFlightAt []time.Time // ConnectedAt of each RestoresInFlight's context
+	fail       string      // method name that returns an error
 	failDetail string
 	got        chan string // method name of every dispatched call
 }
@@ -86,6 +88,36 @@ func (f *fakeSink) PolicyAck(_ context.Context, _ uuid.UUID, rev string) error {
 	f.mu.Unlock()
 	f.got <- "PolicyAck"
 	return f.err("PolicyAck")
+}
+
+func (f *fakeSink) restore(method, id string) error {
+	f.mu.Lock()
+	f.restores = append(f.restores, method+" "+id)
+	f.mu.Unlock()
+	f.got <- method
+	return f.err(method)
+}
+
+func (f *fakeSink) RestorePlanned(_ context.Context, _ uuid.UUID, m *agentpb.RestorePlanned) error {
+	return f.restore("RestorePlanned", m.GetRestoreId())
+}
+
+func (f *fakeSink) RestoreProgress(_ context.Context, _ uuid.UUID, m *agentpb.RestoreProgress) error {
+	return f.restore("RestoreProgress", m.GetRestoreId())
+}
+
+func (f *fakeSink) RestoreResult(_ context.Context, _ uuid.UUID, m *agentpb.RestoreResult) error {
+	return f.restore("RestoreResult", m.GetRestoreId())
+}
+
+func (f *fakeSink) RestoresInFlight(ctx context.Context, _ uuid.UUID, m *agentpb.RestoresInFlight) error {
+	at, ok := ConnectedAt(ctx)
+	f.mu.Lock()
+	if ok {
+		f.inFlightAt = append(f.inFlightAt, at)
+	}
+	f.mu.Unlock()
+	return f.restore("RestoresInFlight", strings.Join(m.GetRestoreIds(), ","))
 }
 
 func (f *fakeSink) OnConnect(_ context.Context, id uuid.UUID) error {
@@ -312,6 +344,49 @@ func TestStreamDispatchesMessages(t *testing.T) {
 	}
 	if se.sink.seen[0] != "v1" || se.sink.acks[0] != "rev7" || se.sink.inventory[0].GetJobs()[0].GetName() != "blog" {
 		t.Errorf("sink saw %v %v %v", se.sink.seen, se.sink.acks, se.sink.inventory)
+	}
+}
+
+// TestStreamDispatchesRestoreMessages: the agent's restore messages reach
+// the sink in order; RestoresInFlight carries when its stream registered.
+// The hub acknowledges restore results itself (the sink pushes RestoreAck),
+// so the stream sends nothing back.
+func TestStreamDispatchesRestoreMessages(t *testing.T) {
+	se := newStreamEnv(t, newFakeSink())
+	s := se.connected(t)
+	since, ok := se.reg.OnlineSince(se.id)
+	if !ok {
+		t.Fatal("agent not online")
+	}
+	msgs := []*agentpb.AgentMessage{
+		{Body: &agentpb.AgentMessage_RestorePlanned{RestorePlanned: &agentpb.RestorePlanned{RestoreId: "p1"}}},
+		{Body: &agentpb.AgentMessage_RestoreProgress{RestoreProgress: &agentpb.RestoreProgress{RestoreId: "r1", Stage: "download"}}},
+		{Body: &agentpb.AgentMessage_RestoreResult{RestoreResult: &agentpb.RestoreResult{RestoreId: "r1", Ok: true}}},
+		{Body: &agentpb.AgentMessage_RestoresInFlight{RestoresInFlight: &agentpb.RestoresInFlight{RestoreIds: []string{"r2", "r3"}}}},
+	}
+	for _, m := range msgs {
+		if err := s.Send(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, want := range []string{"RestorePlanned", "RestoreProgress", "RestoreResult", "RestoresInFlight"} {
+		select {
+		case got := <-se.sink.got:
+			if got != want {
+				t.Fatalf("dispatched %s, want %s", got, want)
+			}
+		case <-time.After(wait):
+			t.Fatalf("%s not dispatched", want)
+		}
+	}
+	se.sink.mu.Lock()
+	defer se.sink.mu.Unlock()
+	want := []string{"RestorePlanned p1", "RestoreProgress r1", "RestoreResult r1", "RestoresInFlight r2,r3"}
+	if strings.Join(se.sink.restores, "|") != strings.Join(want, "|") {
+		t.Errorf("sink saw %v, want %v", se.sink.restores, want)
+	}
+	if len(se.sink.inFlightAt) != 1 || !se.sink.inFlightAt[0].Equal(since) {
+		t.Errorf("ConnectedAt in RestoresInFlight = %v, want %s", se.sink.inFlightAt, since)
 	}
 }
 

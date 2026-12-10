@@ -199,3 +199,33 @@ func TestJobEffectivePolicy(t *testing.T) {
 		})
 	}
 }
+
+// TestPolicyApplies: a job has a policy through its assignment or, without
+// one, the default; without a default only an assigned job has one.
+func TestPolicyApplies(t *testing.T) {
+	ctx := context.Background()
+	id := func(s string) *string { return &s }
+	tests := []struct {
+		name     string
+		policies bool // create a policy (it becomes the default)
+		assigned func(p Policy) *string
+		want     bool
+	}{
+		{"default applies", true, func(Policy) *string { return nil }, true},
+		{"assigned policy", true, func(p Policy) *string { return id(p.ID) }, true},
+		{"no policy at all", false, func(Policy) *string { return nil }, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			var p Policy
+			if tt.policies {
+				p = f.createPolicy(t, "p")
+			}
+			got, err := f.cat.PolicyApplies(ctx, Job{PolicyID: tt.assigned(p)})
+			if err != nil || got != tt.want {
+				t.Errorf("PolicyApplies = %v, %v; want %v", got, err, tt.want)
+			}
+		})
+	}
+}

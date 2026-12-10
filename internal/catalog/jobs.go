@@ -50,6 +50,18 @@ func (j Job) EffectivePolicy(ps []Policy) (p Policy, viaDefault, ok bool) {
 	return Policy{}, false, false
 }
 
+// PolicyApplies reports whether a policy applies to the job: its
+// assignment (the foreign key keeps the assigned policy in existence) or
+// the default. Without one the agent refuses to run or restore the job.
+func (c *Catalog) PolicyApplies(ctx context.Context, j Job) (bool, error) {
+	ps, err := c.ListPolicies(ctx)
+	if err != nil {
+		return false, fmt.Errorf("list policies: %w", err)
+	}
+	_, _, ok := j.EffectivePolicy(ps)
+	return ok, nil
+}
+
 // jobSelect applies the present rule of hub.Inventory: a job is present when
 // its last_seen equals its agent's orphans.updated_at.
 const jobSelect = `SELECT j.agent_id, a.name, a.timezone, a.revoked_at IS NOT NULL, j.name, jp.policy_id,

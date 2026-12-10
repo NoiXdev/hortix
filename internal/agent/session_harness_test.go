@@ -84,6 +84,24 @@ func (s *runsSink) PolicyAck(_ context.Context, _ uuid.UUID, rev string) error {
 	return nil
 }
 
+// The restore messages are not events: the agent reports its restores on
+// every connect, and the session tests of restores use their own fakes.
+func (s *runsSink) RestorePlanned(context.Context, uuid.UUID, *agentpb.RestorePlanned) error {
+	return nil
+}
+
+func (s *runsSink) RestoreProgress(context.Context, uuid.UUID, *agentpb.RestoreProgress) error {
+	return nil
+}
+
+func (s *runsSink) RestoreResult(context.Context, uuid.UUID, *agentpb.RestoreResult) error {
+	return nil
+}
+
+func (s *runsSink) RestoresInFlight(context.Context, uuid.UUID, *agentpb.RestoresInFlight) error {
+	return nil
+}
+
 func (s *runsSink) OnConnect(context.Context, uuid.UUID) error {
 	s.events <- "connect"
 	return nil

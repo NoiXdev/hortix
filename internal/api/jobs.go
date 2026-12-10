@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -170,7 +169,7 @@ func (s *server) runNow(ctx context.Context, in *jobInput) (*runNowOutput, error
 	if !j.Present {
 		return nil, huma.Error404NotFound("job not found")
 	}
-	if ok, err := s.policyApplies(ctx, j); err != nil {
+	if ok, err := s.d.Catalog.PolicyApplies(ctx, j); err != nil {
 		return nil, err
 	} else if !ok {
 		// The web UI matches this detail and "agent offline" below
@@ -197,18 +196,6 @@ func (s *server) runNow(ctx context.Context, in *jobInput) (*runNowOutput, error
 // runAudit is the audit detail of a run-now request.
 type runAudit struct {
 	RequestID string `json:"request_id"`
-}
-
-// policyApplies reports whether the job has a policy: its assignment (the
-// foreign key keeps the assigned policy in existence) or the default.
-// Without one the agent would refuse a run-now request it already accepted.
-func (s *server) policyApplies(ctx context.Context, j catalog.Job) (bool, error) {
-	ps, err := s.d.Catalog.ListPolicies(ctx)
-	if err != nil {
-		return false, fmt.Errorf("list policies: %w", err)
-	}
-	_, _, ok := j.EffectivePolicy(ps)
-	return ok, nil
 }
 
 // job looks up the job of the path; a malformed agent id is not found.

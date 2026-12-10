@@ -21,6 +21,7 @@ import (
 	"github.com/noixdev/hortix/internal/hubrpc"
 	"github.com/noixdev/hortix/internal/monitor"
 	"github.com/noixdev/hortix/internal/notify"
+	"github.com/noixdev/hortix/internal/restores"
 	"github.com/noixdev/hortix/internal/runs"
 	"github.com/noixdev/hortix/internal/secretbox"
 	"github.com/noixdev/hortix/internal/store"
@@ -45,6 +46,11 @@ type hubProc struct {
 	inv     *hub.Inventory
 	pusher  *hub.PolicyPusher
 	keys    *hubKeys
+	// The restores: records, archive listing and orchestration (the API
+	// reaches them through an adapter, Plan 5 Task 6).
+	restoreStore *restores.Store
+	archives     *restores.Lister
+	restores     *restores.Orchestrator
 	// alerts hears of every newly stored final run (h.notify; tests swap it).
 	alerts hub.Alerts
 	// drain ends the work that outlives an agent stream (the reads and the
@@ -89,6 +95,7 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 			h.log.WarnContext(ctx, "push policy after inventory change", "agent_id", agentID.String(), "error", err)
 		}
 	}}
+	h.newRestores()
 	return h
 }
 

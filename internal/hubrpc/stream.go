@@ -25,6 +25,13 @@ type Sink interface {
 	RunStarted(ctx context.Context, agentID uuid.UUID, m *agentpb.RunStarted) error
 	RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RunResult) error
 	PolicyAck(ctx context.Context, agentID uuid.UUID, revision string) error
+	// The restore messages. The sink acknowledges a RestoreResult itself
+	// (RestoreAck), as only it knows whether the result may be dropped.
+	// The ctx of RestoresInFlight carries its stream's ConnectedAt.
+	RestorePlanned(ctx context.Context, agentID uuid.UUID, m *agentpb.RestorePlanned) error
+	RestoreProgress(ctx context.Context, agentID uuid.UUID, m *agentpb.RestoreProgress) error
+	RestoreResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RestoreResult) error
+	RestoresInFlight(ctx context.Context, agentID uuid.UUID, m *agentpb.RestoresInFlight) error
 	// OnConnect runs once the stream is registered, so the sink may Push.
 	OnConnect(ctx context.Context, agentID uuid.UUID) error
 }
@@ -173,6 +180,14 @@ func (h *streamHandler) dispatch(ctx context.Context, id uuid.UUID, ls *liveStre
 		return h.ackResult(ctx, id, ls, b.RunResult.GetRunId())
 	case *agentpb.AgentMessage_PolicyAck:
 		return h.sink.PolicyAck(ctx, id, b.PolicyAck.GetRevision())
+	case *agentpb.AgentMessage_RestorePlanned:
+		return h.sink.RestorePlanned(ctx, id, b.RestorePlanned)
+	case *agentpb.AgentMessage_RestoreProgress:
+		return h.sink.RestoreProgress(ctx, id, b.RestoreProgress)
+	case *agentpb.AgentMessage_RestoreResult:
+		return h.sink.RestoreResult(ctx, id, b.RestoreResult)
+	case *agentpb.AgentMessage_RestoresInFlight:
+		return h.sink.RestoresInFlight(ctx, id, b.RestoresInFlight)
 	}
 	return nil
 }

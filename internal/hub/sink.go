@@ -28,12 +28,23 @@ type runSink interface {
 	RunResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RunResult) (runs.Ingested, error)
 }
 
+// RestoreSink is the part of *restores.Orchestrator the sink uses: it
+// stores what agents report about restores and acknowledges results.
+type RestoreSink interface {
+	Planned(ctx context.Context, agentID uuid.UUID, m *agentpb.RestorePlanned) error
+	Progress(ctx context.Context, agentID uuid.UUID, m *agentpb.RestoreProgress) error
+	Result(ctx context.Context, agentID uuid.UUID, m *agentpb.RestoreResult) error
+	InFlight(ctx context.Context, agentID uuid.UUID, m *agentpb.RestoresInFlight) error
+}
+
 // Sink is the hub's stream sink (hubrpc.Sink): it routes what agents report
 // to the service that owns it.
 type Sink struct {
 	Inventories inventorySink
 	Policies    policySink
 	Runs        runSink
+	// Restores receives the restore messages; without it they are dropped.
+	Restores RestoreSink
 	// Alerts, when set, hears of every newly stored final run. It handles
 	// its own failures: they never reach the stream.
 	Alerts Alerts
@@ -100,4 +111,36 @@ func (s *Sink) PolicyAck(ctx context.Context, agentID uuid.UUID, revision string
 // OnConnect pushes the current policy to a newly connected agent.
 func (s *Sink) OnConnect(ctx context.Context, agentID uuid.UUID) error {
 	return s.Policies.OnConnect(ctx, agentID)
+}
+
+// RestorePlanned stores an agent's plan of a restore.
+func (s *Sink) RestorePlanned(ctx context.Context, agentID uuid.UUID, m *agentpb.RestorePlanned) error {
+	if s.Restores == nil {
+		return nil
+	}
+	return s.Restores.Planned(ctx, agentID, m)
+}
+
+// RestoreProgress stores a stage of a running restore.
+func (s *Sink) RestoreProgress(ctx context.Context, agentID uuid.UUID, m *agentpb.RestoreProgress) error {
+	if s.Restores == nil {
+		return nil
+	}
+	return s.Restores.Progress(ctx, agentID, m)
+}
+
+// RestoreResult stores the result of a restore; Restores acknowledges it.
+func (s *Sink) RestoreResult(ctx context.Context, agentID uuid.UUID, m *agentpb.RestoreResult) error {
+	if s.Restores == nil {
+		return nil
+	}
+	return s.Restores.Result(ctx, agentID, m)
+}
+
+// RestoresInFlight ends the restores the reconnected agent lost.
+func (s *Sink) RestoresInFlight(ctx context.Context, agentID uuid.UUID, m *agentpb.RestoresInFlight) error {
+	if s.Restores == nil {
+		return nil
+	}
+	return s.Restores.InFlight(ctx, agentID, m)
 }
