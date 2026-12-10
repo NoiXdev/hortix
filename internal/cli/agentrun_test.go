@@ -3,11 +3,13 @@ package cli
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/noixdev/hortix/internal/agent"
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/config"
 	"github.com/noixdev/hortix/internal/discovery"
 	"github.com/noixdev/hortix/internal/dockerx/dockerxfake"
 )
@@ -42,5 +44,26 @@ func TestNewRestoreHandlerMatchesExecutor(t *testing.T) {
 	}
 	if h.Policy() != p {
 		t.Error("handler does not read the session's current policy")
+	}
+}
+
+// TestNewSessionUsesDepsClock: the session stamps restore progress with the
+// same clock as the executor stamps results.
+func TestNewSessionUsesDepsClock(t *testing.T) {
+	now := time.Date(2026, 12, 10, 3, 0, 0, 0, time.UTC)
+	d := Deps{Now: func() time.Time { return now }}
+	exec := &agent.Executor{Engine: dockerxfake.New(), Now: d.Now}
+	sched := &agent.Scheduler{}
+	current := &atomic.Pointer[agentpb.EffectivePolicy]{}
+	c := connection{dataDir: t.TempDir()}
+	log := slog.New(slog.DiscardHandler)
+
+	sess := newSession(context.Background(), d, config.File{}, c, exec, sched, &agent.PolicyCache{Dir: c.dataDir}, current, log)
+
+	if sess.Clock == nil || !sess.Clock.Now().Equal(now) {
+		t.Error("session does not use the deps clock")
+	}
+	if sess.Restores == nil || sess.RestoreOutbox == nil || sess.Current != current || sess.Log != log {
+		t.Errorf("session = %+v, want restores, the restore outbox, the current policy and the log", sess)
 	}
 }

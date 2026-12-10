@@ -17,11 +17,14 @@ var writeStages = map[string]bool{"stop": true, "restore_entry": true, "start": 
 // restoreGuard tracks the stage of one running restore and cancels it.
 // The stage is updated and the cancel decision made under one lock, so a
 // restore is either cancelled before it reports stop or given the drain.
+// Once the restore has returned the guard cancels nothing: a shutdown that
+// comes later did not cut the restore short.
 type restoreGuard struct {
 	mu       sync.Mutex
 	stage    string
 	cancel   context.CancelFunc
 	shutdown bool
+	done     bool
 }
 
 func (g *restoreGuard) reached(stage string) {
@@ -30,24 +33,52 @@ func (g *restoreGuard) reached(stage string) {
 	g.mu.Unlock()
 }
 
-// cancelUnlessWriting cancels the restore unless it is in its write phase
-// and reports whether it did.
-func (g *restoreGuard) cancelUnlessWriting() bool {
+// returned records that the restore has returned.
+func (g *restoreGuard) returned() {
+	g.mu.Lock()
+	g.done = true
+	g.mu.Unlock()
+}
+
+// shutdownAction is what the guard did when the agent began shutting down.
+type shutdownAction int
+
+const (
+	// shutdownCancelled: the restore was cancelled before its write phase.
+	shutdownCancelled shutdownAction = iota
+	// shutdownDrain: the restore is writing and gets the drain.
+	shutdownDrain
+	// shutdownTooLate: the restore had returned already.
+	shutdownTooLate
+)
+
+// cancelUnlessWriting cancels the restore unless it has returned or is in
+// its write phase, and reports what it did.
+func (g *restoreGuard) cancelUnlessWriting() shutdownAction {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if writeStages[g.stage] {
+	switch {
+	case g.done:
+		return shutdownTooLate
+	case writeStages[g.stage]:
+		return shutdownDrain
+	}
+	g.shutdown = true
+	g.cancel()
+	return shutdownCancelled
+}
+
+// cancelNow cancels the restore unless it has returned and reports whether
+// it did.
+func (g *restoreGuard) cancelNow() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.done {
 		return false
 	}
 	g.shutdown = true
 	g.cancel()
 	return true
-}
-
-func (g *restoreGuard) cancelNow() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.shutdown = true
-	g.cancel()
 }
 
 func (g *restoreGuard) cancelledByShutdown() bool {

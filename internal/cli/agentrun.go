@@ -61,16 +61,10 @@ func runConnected(ctx context.Context, d Deps, f config.File, c connection, log 
 	}
 	sched := newScheduler(f, eng, log)
 	g, gctx := errgroup.WithContext(ctx)
-	sess := &agent.Session{
-		Scheduler: sched, Executor: exec, Outbox: &agent.Outbox{Dir: c.dataDir, Log: log},
-		Cache: cache, Current: current, Timezone: f.Agent.Timezone,
-		Restores:      newRestoreHandler(exec, sched, current.Load, log),
-		RestoreOutbox: &agent.RestoreOutbox{Dir: c.dataDir, Log: log},
-		// On shutdown a restore is cancelled before its write phase and
-		// otherwise given a 90 s drain (within the deploy files' 2 min
-		// stop grace period); Wait below lets it buffer its result.
-		Context: gctx, Log: log,
-	}
+	// On shutdown a restore is cancelled before its write phase and
+	// otherwise given a 90 s drain (within the deploy files' 2 min stop
+	// grace period); Wait below lets it buffer its result.
+	sess := newSession(gctx, d, f, c, exec, sched, cache, current, log)
 	sched.Exec, sched.OnDiscover, sched.Policy = sess.Exec, sess.OnDiscover, current.Load
 	exec.OnStart = sess.OnStart
 	log.InfoContext(ctx, "agent starting", "agent_id", c.id.AgentID().String(), "name", c.id.Name(), "hub", c.hubAddr)
@@ -171,6 +165,26 @@ func newExecutor(ctx context.Context, d Deps, f config.File, dataDir, agentID, n
 		Version: buildinfo.Version, Targets: target.FromSpec, Now: d.Now, Log: log,
 	}, eng, nil
 }
+
+// newSession builds the hub session of a connected agent. Restores run
+// under ctx; progress is stamped with the deps clock, like the results.
+func newSession(ctx context.Context, d Deps, f config.File, c connection, exec *agent.Executor, sched *agent.Scheduler,
+	cache *agent.PolicyCache, current *atomic.Pointer[agentpb.EffectivePolicy], log *slog.Logger) *agent.Session {
+	return &agent.Session{
+		Scheduler: sched, Executor: exec, Outbox: &agent.Outbox{Dir: c.dataDir, Log: log},
+		Cache: cache, Current: current, Timezone: f.Agent.Timezone,
+		Restores:      newRestoreHandler(exec, sched, current.Load, log),
+		RestoreOutbox: &agent.RestoreOutbox{Dir: c.dataDir, Log: log},
+		Clock:         funcClock(d.Now), Context: ctx, Log: log,
+	}
+}
+
+// funcClock is an agent.Clock that reads the time from the function; its
+// timers are real.
+type funcClock func() time.Time
+
+func (c funcClock) Now() time.Time                       { return c() }
+func (funcClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
 // newRestoreHandler builds the handler of the hub's restore requests: it
 // works like exec (same engine, scratch dir, identity, helper image,

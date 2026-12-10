@@ -138,7 +138,8 @@ const errUnreadableResult = "the stored result could not be read; check the host
 // execRestore runs m under a context that the end of root does not cancel
 // directly: a restoreGuard cancels it at once while no container has been
 // stopped, and only after restoreDrain once the restore writes. A restore
-// cancelled by shutdown says so in its error. The returned progress sender
+// that shutdown cancelled before it returned says so in its error; one that
+// failed on its own while the agent began shutting down does not. The returned progress sender
 // still holds the last stage.
 func (s *Session) execRestore(root context.Context, m *agentpb.RestoreRun) (*agentpb.RestoreResult, *progressSender) {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(root))
@@ -154,6 +155,7 @@ func (s *Session) execRestore(root context.Context, m *agentpb.RestoreRun) (*age
 		g.reached(stage)
 		progress.report(stage, detail)
 	})
+	g.returned()
 	close(done)
 	<-guarded
 	if g.cancelledByShutdown() && !res.GetOk() {
@@ -171,16 +173,21 @@ func (s *Session) guardRestore(root context.Context, id string, g *restoreGuard,
 		return
 	case <-root.Done():
 	}
-	if g.cancelUnlessWriting() {
+	switch g.cancelUnlessWriting() {
+	case shutdownTooLate:
+		return
+	case shutdownCancelled:
 		s.log().Warn("session: agent shutting down; restore cancelled before any change", "restore_id", id)
 		return
+	case shutdownDrain:
 	}
 	s.log().Warn("session: agent shutting down; letting the restore finish its write phase", "restore_id", id, "drain", restoreDrain)
 	select {
 	case <-done:
 	case <-s.clock().After(restoreDrain):
-		g.cancelNow()
-		s.log().Error("session: restore did not finish within the drain; cancelled", "restore_id", id)
+		if g.cancelNow() {
+			s.log().Error("session: restore did not finish within the drain; cancelled", "restore_id", id)
+		}
 	}
 }
 
@@ -231,18 +238,23 @@ func restoreResultMessage(r *agentpb.RestoreResult) *agentpb.AgentMessage {
 	return &agentpb.AgentMessage{Body: &agentpb.AgentMessage_RestoreResult{RestoreResult: r}}
 }
 
-// ackRestore drops the acknowledged result of restore id.
+// ackRestore drops the acknowledged result of restore id. The id is
+// remembered as finished first, so a RestoreRun retry that comes while the
+// result is being removed is not run again.
 func (s *Session) ackRestore(id string) {
 	if s.RestoreOutbox == nil {
 		return
 	}
-	if err := s.RestoreOutbox.Ack(id); err != nil {
-		s.log().Warn("session: drop acknowledged restore result", "err", err)
+	if err := checkRestoreID(id); err != nil {
+		s.log().Warn("session: restore ack refused", "err", err)
 		return
 	}
 	s.mu.Lock()
 	s.markFinishedLocked(id)
 	s.mu.Unlock()
+	if err := s.RestoreOutbox.Ack(id); err != nil {
+		s.log().Warn("session: drop acknowledged restore result", "restore_id", id, "err", err)
+	}
 }
 
 // restoresInFlight returns the ids of the restores in flight, sorted.

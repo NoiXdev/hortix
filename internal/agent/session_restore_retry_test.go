@@ -68,3 +68,22 @@ func TestRestoreRunWithUnreadableResult(t *testing.T) {
 		t.Errorf("outbox holds %v, %v, %v; want the failed result", stored, ok, err)
 	}
 }
+
+// TestRestoreAckMarksFinishedFirst: the acknowledged restore is remembered
+// as finished before its buffered result is removed, so a RestoreRun retry
+// in between is never run; even a failed removal leaves it finished.
+func TestRestoreAckMarksFinishedFirst(t *testing.T) {
+	e := newRestoreSessionEnv(t)
+	// A non-empty directory where the result file would be: removing it fails.
+	blocker := filepath.Join(e.outbox.Dir, "agent", "restore-outbox", restoreA+".pb")
+	if err := os.MkdirAll(filepath.Join(blocker, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.deliver(t, &agentpb.HubMessage{Body: &agentpb.HubMessage_RestoreAck{RestoreAck: &agentpb.RestoreAck{RestoreId: restoreA}}})
+	if !e.sess.hasFinished(restoreA) {
+		t.Error("acknowledged restore not remembered as finished")
+	}
+	if !strings.Contains(e.log.String(), "drop acknowledged restore result") {
+		t.Errorf("failed removal not logged:\n%s", e.log.String())
+	}
+}
