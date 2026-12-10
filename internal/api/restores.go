@@ -195,7 +195,7 @@ func (s *server) listRestores(ctx context.Context, in *listRestoresInput) (*list
 	if in.Agent != "" {
 		id, err := uuid.Parse(in.Agent)
 		if err != nil {
-			return nil, huma.Error422UnprocessableEntity("agent must be an agent id")
+			return nil, queryFieldError("agent", "agent must be an agent id")
 		}
 		f.AgentID = &id
 	}
@@ -278,6 +278,11 @@ func restoreErr(err error) error {
 		}
 	}
 	return err
+}
+
+// queryFieldError is fieldError for a query parameter.
+func queryFieldError(field, detail string) error {
+	return huma.Error422UnprocessableEntity(detail, &huma.ErrorDetail{Message: detail, Location: "query." + field})
 }
 
 // fieldError is a 422 problem whose detail and single error name the

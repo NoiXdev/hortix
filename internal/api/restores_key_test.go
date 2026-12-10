@@ -90,6 +90,17 @@ func TestRestoreKeyNeverEchoed(t *testing.T) {
 			}
 			return out
 		}, false},
+		{"malformed start body", func(t *testing.T, f *fixture) []string {
+			r := plannedRestore()
+			f.rest.put(r)
+			// A truncated JSON document: the key is in the bytes, the parse fails.
+			w := f.do(request{method: http.MethodPost, path: "/api/v1/restores/" + r.ID.String() + "/start",
+				body: `{"confirm":"shop","key":"` + key + `"`, cookie: f.adminCookie()})
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("status %d, want 400: %s", w.Code, w.Body)
+			}
+			return []string{w.Body.String()}
+		}, false},
 		{"schema refuses the plan body", func(t *testing.T, f *fixture) []string {
 			admin := f.adminCookie()
 			long := planBody()

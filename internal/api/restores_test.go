@@ -365,6 +365,15 @@ func TestListRestores(t *testing.T) {
 		t.Errorf("default: status %d, filter %+v; want 200, %+v", w.Code, f.rest.filter, want)
 	}
 
+	w = f.do(request{method: http.MethodGet, path: "/api/v1/restores?agent=nope", cookie: viewer})
+	var p problem
+	if err := json.NewDecoder(w.Result().Body).Decode(&p); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusUnprocessableEntity || len(p.Errors) != 1 || p.Errors[0].Location != "query.agent" {
+		t.Errorf("bad agent: status %d, errors %+v; want 422 with one error on query.agent", w.Code, p.Errors)
+	}
+
 	for _, q := range []string{"agent=nope", "limit=0", "limit=101"} {
 		w = f.do(request{method: http.MethodGet, path: "/api/v1/restores?" + q, cookie: viewer})
 		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Header().Get("Content-Type"), "problem") {
