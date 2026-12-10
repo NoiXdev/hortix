@@ -314,13 +314,10 @@ func (o *Orchestrator) checkStart(ctx context.Context, r Restore) error {
 		return ErrJobRunning
 	}
 	j, err := o.Catalog.GetJob(ctx, r.TargetAgentID, r.Job)
-	if errors.Is(err, catalog.ErrNotFound) {
-		return ErrNoPolicy
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, catalog.ErrNotFound) {
 		return fmt.Errorf("start restore: %w", err)
 	}
-	if !j.Present {
+	if err != nil || !j.Present {
 		return &InvalidError{Field: "job", Detail: "the job is no longer on the host"}
 	}
 	ok, err := o.Catalog.PolicyApplies(ctx, j)

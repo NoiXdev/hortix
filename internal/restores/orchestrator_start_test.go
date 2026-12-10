@@ -34,6 +34,10 @@ func TestStartChecks(t *testing.T) {
 			e.cat.jobs[e.agent.String()+"/shop"] = catalog.Job{AgentID: e.agent, Name: "shop"}
 			return r.ID
 		}, nil, "job"},
+		{"job gone from the catalogue", func(_ *testing.T, e *orchEnv, r Restore) uuid.UUID {
+			delete(e.cat.jobs, e.agent.String()+"/shop")
+			return r.ID
+		}, nil, "job"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
