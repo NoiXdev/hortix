@@ -95,6 +95,11 @@ func requireHelperImage(t *testing.T) {
 	}
 }
 
+// minioStartedLog is the log line of MinIO's final start (see startMinio).
+// The wait library's deadline error does not name the strategy that timed
+// out, so a failed start says what it waited for.
+const minioStartedLog = "** Starting MinIO **"
+
 // startMinio starts MinIO with the bucket created; opts customize the
 // container (for example its network). The Bitnami image first runs MinIO
 // for its setup, which already answers the health check, then stops and
@@ -106,13 +111,13 @@ func startMinio(t *testing.T, ctx context.Context, opts ...testcontainers.Contai
 		testcontainers.WithExposedPorts("9000/tcp"),
 		testcontainers.WithEnv(map[string]string{"MINIO_ROOT_USER": minioUser, "MINIO_ROOT_PASSWORD": minioPass}),
 		testcontainers.WithWaitStrategy(wait.ForAll(
-			wait.ForLog("** Starting MinIO **"),
+			wait.ForLog(minioStartedLog),
 			wait.ForHTTP("/minio/health/ready").WithPort("9000/tcp"),
-		).WithDeadline(2*time.Minute)),
+		).WithDeadline(2 * time.Minute)),
 	}, opts...)...)
 	testcontainers.CleanupContainer(t, ctr)
 	if err != nil {
-		t.Fatalf("start minio: %v", err)
+		t.Fatalf("start minio (waiting up to 2m for the %q log line and /minio/health/ready): %v", minioStartedLog, err)
 	}
 	endpoint, err = ctr.PortEndpoint(ctx, "9000/tcp", "")
 	if err != nil {

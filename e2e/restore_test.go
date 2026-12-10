@@ -269,7 +269,8 @@ func TestHubAgentRestoreRoundTrip(t *testing.T) {
 	}
 
 	// No backup ran during the restore: a run started in its window was
-	// skipped as busy.
+	// skipped as busy. This is a guard, not a provoked case: it can only
+	// fail if a scheduled run happens to land inside the restore window.
 	if r.StartedAt == nil || r.FinishedAt == nil {
 		t.Fatalf("finished restore %s: started_at %v, finished_at %v", r.ID, r.StartedAt, r.FinishedAt)
 	}
