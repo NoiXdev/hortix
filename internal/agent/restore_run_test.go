@@ -199,3 +199,78 @@ func TestRunWithoutProgress(t *testing.T) {
 		t.Fatalf("result = %+v", got)
 	}
 }
+
+func cacheContainer() dockerx.Container {
+	return dockerx.Container{
+		ID: "c1", Name: "app-cache", Image: "redis:7", Running: true,
+		ComposeProject: "app", ComposeService: "cache", ComposeNumber: 1,
+		Mounts: []dockerx.Mount{{Type: "volume", Name: "redis", Destination: "/redis"}},
+		Labels: map[string]string{"hortix.job": restoreJob, "hortix.volumes": "redis"},
+	}
+}
+
+// TestRunExpectedLines checks that the run executes only the plan the
+// admin confirmed: a host that changed since planning fails the restore
+// before anything is stopped or backed up.
+func TestRunExpectedLines(t *testing.T) {
+	const changed = "the host changed since the plan; plan again; nothing was changed"
+	tests := []struct {
+		name    string
+		mutate  func(fx *restoreFixture, m *agentpb.RestoreRun)
+		wantErr string
+	}{
+		{
+			name:   "plan unchanged",
+			mutate: func(*restoreFixture, *agentpb.RestoreRun) {},
+		},
+		{
+			name:   "no expected lines (old hub)",
+			mutate: func(_ *restoreFixture, m *agentpb.RestoreRun) { m.ExpectedLines = nil },
+		},
+		{
+			name: "skipped service now present",
+			mutate: func(fx *restoreFixture, _ *agentpb.RestoreRun) {
+				fx.eng.Containers = append(fx.eng.Containers, cacheContainer())
+			},
+			wantErr: changed,
+		},
+		{
+			name: "lines reordered",
+			mutate: func(_ *restoreFixture, m *agentpb.RestoreRun) {
+				slices.Reverse(m.ExpectedLines)
+			},
+			wantErr: changed,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fx := newRestoreFixture(t, restoreJob, dataEntry(), cacheEntry())
+			planned := fx.h.Plan(context.Background(), fx.planMsg(true))
+			if planned.GetError() != "" || len(planned.GetLines()) < 2 {
+				t.Fatalf("planned = %+v", planned)
+			}
+			msg := fx.runMsg()
+			msg.ExpectedLines = slices.Clone(planned.GetLines())
+			tt.mutate(fx, msg)
+			got, events := fx.run(t, msg)
+			if tt.wantErr == "" {
+				if !got.GetOk() {
+					t.Fatalf("result = %+v", got)
+				}
+				return
+			}
+			if got.GetOk() || got.GetError() != tt.wantErr || got.GetContainersLeftStopped() {
+				t.Fatalf("result = %+v, want error %q", got, tt.wantErr)
+			}
+			if len(fx.touched()) != 0 {
+				t.Errorf("engine touched: %v", fx.touched())
+			}
+			if len(fx.store.Keys()) != 1 || got.GetSafetyArchiveKey() != "" {
+				t.Errorf("safety backup uploaded: %v", fx.store.Keys())
+			}
+			if !slices.Equal(events, []progressEvent{{"download", ""}}) {
+				t.Errorf("progress = %v", events)
+			}
+		})
+	}
+}

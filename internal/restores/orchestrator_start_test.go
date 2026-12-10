@@ -3,6 +3,7 @@ package restores
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -79,6 +80,10 @@ func TestStartPushesRestoreRun(t *testing.T) {
 		m.GetSource().GetTarget().GetId() != "s3-main" || string(m.GetSource().GetManifestJson()) != `{"job":"shop"}` ||
 		string(m.GetIdentity()) != e.hubKey.String() || !m.GetSelection().GetAll() {
 		t.Errorf("RestoreRun = %v", m)
+	}
+	// The agent runs only the plan the admin confirmed.
+	if !slices.Equal(m.GetExpectedLines(), r.Plan.Lines) || len(m.GetExpectedLines()) == 0 {
+		t.Errorf("expected_lines = %v, want the plan's %v", m.GetExpectedLines(), r.Plan.Lines)
 	}
 }
 

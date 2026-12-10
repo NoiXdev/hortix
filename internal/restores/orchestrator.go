@@ -218,7 +218,9 @@ func (o *Orchestrator) planNotSent(ctx context.Context, row Restore, pushErr err
 
 // Start starts a planned restore: the hub's compare-and-set to running,
 // then RestoreRun to the target agent with the identity (the request's
-// key, else the hub key, else ErrKeyRequired). key is an uploaded age
+// key, else the hub key, else ErrKeyRequired) and the plan lines the
+// admin confirmed, which the agent checks against the host before any
+// change. key is an uploaded age
 // identity ("" for none): a secret, never stored, logged or echoed. A
 // RestoreRun that never reached the agent puts the restore back to
 // planned and is ErrAgentOffline; one whose delivery is unknown keeps it
@@ -229,9 +231,14 @@ func (o *Orchestrator) Start(ctx context.Context, id uuid.UUID, key string) (Res
 	if err != nil {
 		return Restore{}, err
 	}
+	var lines []string
+	if r.Plan != nil {
+		lines = r.Plan.Lines
+	}
 	msg := &agentpb.HubMessage{Body: &agentpb.HubMessage_RestoreRun{RestoreRun: &agentpb.RestoreRun{
 		RestoreId: r.ID.String(), Job: r.Job, Selection: selectionPB(r.Selection), Identity: identity,
-		Source: &agentpb.RestoreSource{Target: spec, ArchiveKey: r.ArchiveKey, ManifestJson: r.ManifestJSON},
+		Source:        &agentpb.RestoreSource{Target: spec, ArchiveKey: r.ArchiveKey, ManifestJson: r.ManifestJSON},
+		ExpectedLines: lines,
 	}}}
 	o.log().InfoContext(ctx, "restore starting", "restore_id", r.ID.String(), "agent_id", r.TargetAgentID.String(), "job", r.Job)
 	if err := o.Push(r.TargetAgentID, msg); err != nil {

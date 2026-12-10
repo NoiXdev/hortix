@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"time"
 
 	"filippo.io/age"
@@ -27,6 +28,10 @@ import (
 // errBadKey is the only error a malformed identity gives; it never echoes
 // the input.
 var errBadKey = errors.New("the key could not be read")
+
+// errHostChanged fails a run whose plan no longer reads as the one the
+// admin confirmed (RestoreRun.expected_lines).
+var errHostChanged = errors.New("the host changed since the plan; plan again; nothing was changed")
 
 // RestoreHandler plans and runs restores the hub asks for, with the restore
 // engine of internal/restore.
@@ -133,7 +138,9 @@ func (h *RestoreHandler) plan(ctx context.Context, m *agentpb.RestorePlan) (arch
 }
 
 // Run executes the restore m asks for, safety backup first, and reports
-// each stage to progress (nil ignores them). The job lock is held from
+// each stage to progress (nil ignores them). When m carries the confirmed
+// plan lines, a plan that reads differently now fails the run before any
+// change. The job lock is held from
 // before the safety backup to the end; the downloaded archive is always
 // removed.
 func (h *RestoreHandler) Run(ctx context.Context, m *agentpb.RestoreRun, progress func(stage, detail string)) *agentpb.RestoreResult {
@@ -186,6 +193,9 @@ func (h *RestoreHandler) run(ctx context.Context, m *agentpb.RestoreRun, progres
 	plan, err := restore.BuildPlan(manifest, job, selection(m.GetSelection()))
 	if err != nil {
 		return err
+	}
+	if want := m.GetExpectedLines(); len(want) > 0 && !slices.Equal(restore.Describe(plan), want) {
+		return errHostChanged
 	}
 	lock, err := backup.LockJob(h.ScratchDir, job.Name)
 	if errors.Is(err, backup.ErrJobBusy) {

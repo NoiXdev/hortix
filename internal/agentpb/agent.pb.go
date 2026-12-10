@@ -2211,7 +2211,10 @@ func (x *RestorePlan) GetIdentity() []byte {
 }
 
 // RestoreRun asks the agent to execute a restore. identity is the age
-// identity, held in memory for this request only.
+// identity, held in memory for this request only. expected_lines are the
+// plan lines the admin confirmed (RestorePlanned.lines): the agent runs
+// the restore only when the plan it builds at start reads exactly the
+// same; empty skips the check.
 type RestoreRun struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RestoreId     string                 `protobuf:"bytes,1,opt,name=restore_id,json=restoreId,proto3" json:"restore_id,omitempty"`
@@ -2219,6 +2222,7 @@ type RestoreRun struct {
 	Source        *RestoreSource         `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
 	Selection     *RestoreSelection      `protobuf:"bytes,4,opt,name=selection,proto3" json:"selection,omitempty"`
 	Identity      []byte                 `protobuf:"bytes,5,opt,name=identity,proto3" json:"identity,omitempty"`
+	ExpectedLines []string               `protobuf:"bytes,6,rep,name=expected_lines,json=expectedLines,proto3" json:"expected_lines,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2284,6 +2288,13 @@ func (x *RestoreRun) GetSelection() *RestoreSelection {
 func (x *RestoreRun) GetIdentity() []byte {
 	if x != nil {
 		return x.Identity
+	}
+	return nil
+}
+
+func (x *RestoreRun) GetExpectedLines() []string {
+	if x != nil {
+		return x.ExpectedLines
 	}
 	return nil
 }
@@ -2820,7 +2831,7 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\x03job\x18\x02 \x01(\tR\x03job\x126\n" +
 	"\x06source\x18\x03 \x01(\v2\x1e.hortix.agent.v1.RestoreSourceR\x06source\x12?\n" +
 	"\tselection\x18\x04 \x01(\v2!.hortix.agent.v1.RestoreSelectionR\tselection\x12\x1a\n" +
-	"\bidentity\x18\x05 \x01(\fR\bidentity\"\xd2\x01\n" +
+	"\bidentity\x18\x05 \x01(\fR\bidentity\"\xf9\x01\n" +
 	"\n" +
 	"RestoreRun\x12\x1d\n" +
 	"\n" +
@@ -2828,7 +2839,8 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\x03job\x18\x02 \x01(\tR\x03job\x126\n" +
 	"\x06source\x18\x03 \x01(\v2\x1e.hortix.agent.v1.RestoreSourceR\x06source\x12?\n" +
 	"\tselection\x18\x04 \x01(\v2!.hortix.agent.v1.RestoreSelectionR\tselection\x12\x1a\n" +
-	"\bidentity\x18\x05 \x01(\fR\bidentity\"\xb0\x01\n" +
+	"\bidentity\x18\x05 \x01(\fR\bidentity\x12%\n" +
+	"\x0eexpected_lines\x18\x06 \x03(\tR\rexpectedLines\"\xb0\x01\n" +
 	"\x0eRestorePlanned\x12\x1d\n" +
 	"\n" +
 	"restore_id\x18\x01 \x01(\tR\trestoreId\x12#\n" +

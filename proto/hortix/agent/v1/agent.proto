@@ -250,13 +250,17 @@ message RestorePlan {
 }
 
 // RestoreRun asks the agent to execute a restore. identity is the age
-// identity, held in memory for this request only.
+// identity, held in memory for this request only. expected_lines are the
+// plan lines the admin confirmed (RestorePlanned.lines): the agent runs
+// the restore only when the plan it builds at start reads exactly the
+// same; empty skips the check.
 message RestoreRun {
   string restore_id = 1;
   string job = 2;
   RestoreSource source = 3;
   RestoreSelection selection = 4;
   bytes identity = 5;
+  repeated string expected_lines = 6;
 }
 
 // RestorePlanned is the agent's answer to a RestorePlan. error is set when
