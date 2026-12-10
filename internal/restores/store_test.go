@@ -316,7 +316,8 @@ func TestPlanningExpires(t *testing.T) {
 
 // TestInterrupt: of the agent's unfinished restores, those it does not list
 // and that were created (planning) or started (running) before it
-// connected become interrupted. A restore planned or started on the new
+// connected end: a running one is interrupted, a planning one plan_failed
+// (a plan changes nothing). A restore planned or started on the new
 // connection may be missing from the agent's report, which it took before
 // that message arrived, so it is left alone.
 func TestInterrupt(t *testing.T) {
@@ -353,8 +354,16 @@ func TestInterrupt(t *testing.T) {
 	var ids []uuid.UUID
 	for _, r := range got {
 		ids = append(ids, r.ID)
-		if r.State != StateInterrupted || r.Error != errInterrupted || r.FinishedAt == nil || !r.FinishedAt.Equal(t0.Add(5*time.Minute)) {
-			t.Errorf("returned %+v, want interrupted now with the restart error", r)
+		switch r.ID {
+		case planning:
+			if r.State != StatePlanFailed || r.Error != "the host disconnected while preparing the restore; nothing was changed" ||
+				r.FinishedAt != nil || !r.UpdatedAt.Equal(t0.Add(5*time.Minute)) {
+				t.Errorf("returned %+v, want plan_failed now with the disconnect error", r)
+			}
+		default:
+			if r.State != StateInterrupted || r.Error != errInterrupted || r.FinishedAt == nil || !r.FinishedAt.Equal(t0.Add(5*time.Minute)) {
+				t.Errorf("returned %+v, want interrupted now with the restart error", r)
+			}
 		}
 	}
 	slices.SortFunc(ids, compareUUID)
@@ -364,7 +373,7 @@ func TestInterrupt(t *testing.T) {
 		t.Errorf("interrupted %v, want %v", ids, want)
 	}
 	states := map[uuid.UUID]State{
-		planning: StateInterrupted, lost: StateInterrupted, kept: StateRunning, done: StateFinished, planned: StatePlanned,
+		planning: StatePlanFailed, lost: StateInterrupted, kept: StateRunning, done: StateFinished, planned: StatePlanned,
 		newPlan: StatePlanning, lateStart: StateRunning, atConnect: StateRunning,
 	}
 	for id, st := range states {

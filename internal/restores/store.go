@@ -231,11 +231,11 @@ func (s *Store) scan(sc scanner) (Restore, error) {
 		return Restore{}, err
 	}
 	for _, p := range []struct {
-		dst *uuid.UUID
-		raw string
-	}{{&r.ID, id}, {&r.SourceAgentID, source}, {&r.TargetAgentID, target}} {
+		dst        *uuid.UUID
+		field, raw string
+	}{{&r.ID, "restore id", id}, {&r.SourceAgentID, "source agent", source}, {&r.TargetAgentID, "target agent", target}} {
 		if *p.dst, err = uuid.Parse(p.raw); err != nil {
-			return Restore{}, fmt.Errorf("parse restore id %q: %w", p.raw, err)
+			return Restore{}, fmt.Errorf("parse %s %q of restore %s: %w", p.field, p.raw, id, err)
 		}
 	}
 	if err := json.Unmarshal([]byte(sel), &r.Selection); err != nil {

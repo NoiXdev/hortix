@@ -133,14 +133,15 @@ func (s *Store) Finish(ctx context.Context, agentID uuid.UUID, m *agentpb.Restor
 	return Finished{Restore: r}, fmt.Errorf("result of restore %s while %s: %w", id, r.State, ErrState)
 }
 
-// Interrupt marks interrupted, with errInterrupted, the restores of
-// agentID that are not listed in inFlight (the ids of the restores the
-// agent still has) and that are planning (within the expiry) since before
-// connectedAt or running since before connectedAt. connectedAt is when the
-// agent's current connection began: a restore planned or started on it
-// may be missing from the agent's report, which the agent took before that
-// message arrived. It returns the changed rows. A listed or final restore
-// is left as it is.
+// Interrupt ends the restores of agentID that are not listed in inFlight
+// (the ids of the restores the agent still has) and that are planning
+// (within the expiry) since before connectedAt or running since before
+// connectedAt: a running one becomes interrupted with errInterrupted, a
+// planning one plan_failed with errPlanDisconnected (a plan changes
+// nothing on the host). connectedAt is when the agent's current connection
+// began: a restore planned or started on it may be missing from the
+// agent's report, which the agent took before that message arrived. It
+// returns the changed rows. A listed or final restore is left as it is.
 func (s *Store) Interrupt(ctx context.Context, agentID uuid.UUID, inFlight []string, connectedAt time.Time) ([]Restore, error) {
 	keep := map[string]bool{}
 	for _, raw := range inFlight {
@@ -158,16 +159,11 @@ func (s *Store) Interrupt(ctx context.Context, agentID uuid.UUID, inFlight []str
 		if keep[c.ID.String()] {
 			continue
 		}
-		now := s.now().UnixMilli()
-		// The CAS skips a restore whose result came in meanwhile, or that
-		// was started again on the new connection.
-		res, err := s.DB.ExecContext(ctx, `UPDATE restores SET state = 'interrupted', error = ?, finished_at = ?, updated_at = ?
-			WHERE id = ? AND state = ? AND `+beforeConnect,
-			errInterrupted, now, now, c.ID.String(), string(c.State), conn, conn)
+		changed, err := s.interruptOne(ctx, c, conn)
 		if err != nil {
-			return nil, fmt.Errorf("interrupt restore %s: %w", c.ID, err)
+			return nil, err
 		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
+		if !changed {
 			continue
 		}
 		r, err := s.Get(ctx, c.ID)
@@ -177,6 +173,31 @@ func (s *Store) Interrupt(ctx context.Context, agentID uuid.UUID, inFlight []str
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// interruptOne ends candidate c of Interrupt, unless its result came in
+// meanwhile, it was started again on the new connection or, planning, it
+// expired: the compare-and-set then matches no row and changed is false.
+func (s *Store) interruptOne(ctx context.Context, c Restore, conn int64) (changed bool, err error) {
+	now := s.now().UnixMilli()
+	var res sqlResult
+	if c.State == StatePlanning {
+		res, err = s.DB.ExecContext(ctx, `UPDATE restores SET state = 'plan_failed', error = ?, updated_at = ?
+			WHERE id = ? AND state = 'planning' AND created_at < ? AND `+livePlanning,
+			errPlanDisconnected, now, c.ID.String(), conn, s.cutoff())
+	} else {
+		res, err = s.DB.ExecContext(ctx, `UPDATE restores SET state = 'interrupted', error = ?, finished_at = ?, updated_at = ?
+			WHERE id = ? AND state = 'running' AND started_at < ?`,
+			errInterrupted, now, now, c.ID.String(), conn)
+	}
+	if err != nil {
+		return false, fmt.Errorf("interrupt restore %s: %w", c.ID, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("count interrupted restore %s: %w", c.ID, err)
+	}
+	return n > 0, nil
 }
 
 // beforeConnect matches a restore planning since before the connection or

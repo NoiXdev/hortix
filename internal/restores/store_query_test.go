@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,6 +125,30 @@ func TestGetUnknown(t *testing.T) {
 	e := newStoreEnv(t)
 	if _, err := e.st.Get(context.Background(), uuid.New()); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Get = %v, want ErrNotFound", err)
+	}
+}
+
+// TestScanNamesBadField: a stored id that is not a UUID is reported with the
+// column it is in.
+func TestScanNamesBadField(t *testing.T) {
+	tests := []struct {
+		column, update, want string
+	}{
+		{"source_agent_id", `UPDATE restores SET source_agent_id = 'bad' WHERE id = ?`, "parse source agent"},
+		{"target_agent_id", `UPDATE restores SET target_agent_id = 'bad' WHERE id = ?`, "parse target agent"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.column, func(t *testing.T) {
+			e := newStoreEnv(t)
+			id := e.create(t)
+			if _, err := e.st.DB.Exec(tc.update, id.String()); err != nil {
+				t.Fatal(err)
+			}
+			_, err := e.st.Get(context.Background(), id)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("Get = %v, want an error naming %q", err, tc.want)
+			}
+		})
 	}
 }
 

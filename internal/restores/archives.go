@@ -3,14 +3,11 @@ package restores
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/google/uuid"
 
 	"github.com/noixdev/hortix/internal/agentpb"
 	"github.com/noixdev/hortix/internal/archive"
@@ -71,7 +68,7 @@ type Lister struct {
 	}
 	Runs interface {
 		ArchiveRuns(ctx context.Context, key runs.JobKey) (map[string]string, error)
-		Get(ctx context.Context, id uuid.UUID) (runs.Run, *agentpb.RunResult, error)
+		ArchiveManifest(ctx context.Context, key runs.JobKey, name string) ([]byte, error)
 	}
 	Store   *Store
 	Targets func(*agentpb.TargetSpec) (target.Target, error)
@@ -215,7 +212,7 @@ func (l *Lister) ManifestFor(ctx context.Context, key runs.JobKey, archiveKey st
 		return nil, ErrNoManifest
 	}
 	if !strings.Contains(rel, "/") {
-		m, err := l.runManifest(ctx, key, rel)
+		m, err := l.Runs.ArchiveManifest(ctx, key, rel)
 		if err != nil || m != nil {
 			return m, err
 		}
@@ -228,32 +225,4 @@ func (l *Lister) ManifestFor(ctx context.Context, key runs.JobKey, archiveKey st
 		return nil, ErrNoManifest
 	}
 	return m, nil
-}
-
-// runManifest returns the manifest of archive name from the run history;
-// nil if it has none.
-func (l *Lister) runManifest(ctx context.Context, key runs.JobKey, name string) ([]byte, error) {
-	history, err := l.Runs.ArchiveRuns(ctx, key)
-	if err != nil {
-		return nil, fmt.Errorf("find the run of %s: %w", name, err)
-	}
-	raw, ok := history[name]
-	if !ok {
-		return nil, nil
-	}
-	id, err := uuid.Parse(raw)
-	if err != nil {
-		return nil, fmt.Errorf("find the run of %s: %w", name, err)
-	}
-	_, res, err := l.Runs.Get(ctx, id)
-	if errors.Is(err, runs.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read the run of %s: %w", name, err)
-	}
-	if m := res.GetManifestJson(); len(m) > 0 {
-		return m, nil
-	}
-	return nil, nil
 }

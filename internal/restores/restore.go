@@ -14,9 +14,10 @@ import (
 type State string
 
 // Restore states. A restore goes planning → planned → running → finished
-// or failed; planning may end in plan_failed, and a running restore the
-// agent lost (it restarted) ends interrupted. A restore still planning
-// after planningExpiry reads as plan_failed.
+// or failed; planning may end in plan_failed (also when the agent lost the
+// connection meanwhile), and a running restore the agent lost (it
+// restarted) ends interrupted. A restore still planning after
+// planningExpiry reads as plan_failed.
 const (
 	StatePlanning    State = "planning"
 	StatePlanned     State = "planned"
@@ -44,6 +45,9 @@ const (
 	// errInterrupted is the error of a restore its agent no longer had in
 	// flight after it reconnected.
 	errInterrupted = "the host restarted during the restore; containers may be stopped, check the host"
+	// errPlanDisconnected is the error of a restore that was planning when
+	// its agent lost the connection.
+	errPlanDisconnected = "the host disconnected while preparing the restore; nothing was changed"
 )
 
 var (

@@ -44,3 +44,34 @@ func (s *Service) ArchiveRuns(ctx context.Context, key JobKey) (map[string]strin
 	}
 	return out, nil
 }
+
+// ArchiveManifest returns the manifest of archive name of the job from the
+// newest ok or partial run that names it and carries one; nil when no run
+// does.
+func (s *Service) ArchiveManifest(ctx context.Context, key JobKey, name string) ([]byte, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, result_pb FROM runs
+		WHERE agent_id = ? AND job = ? AND archive_name = ? AND status IN ('ok', 'partial') AND result_pb IS NOT NULL
+		ORDER BY started_at DESC, id`, key.AgentID.String(), key.Job, name)
+	if err != nil {
+		return nil, fmt.Errorf("find the run of %s: %w", name, err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, fmt.Errorf("scan the run of %s: %w", name, err)
+		}
+		res := &agentpb.RunResult{}
+		if err := proto.Unmarshal(raw, res); err != nil {
+			return nil, fmt.Errorf("decode run result %s: %w", id, err)
+		}
+		if m := res.GetManifestJson(); len(m) > 0 {
+			return m, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("find the run of %s: %w", name, err)
+	}
+	return nil, nil
+}
