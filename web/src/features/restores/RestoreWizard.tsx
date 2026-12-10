@@ -82,8 +82,14 @@ export function RestoreWizard() {
   const jobs = useQuery(jobsQuery());
   const agents = useQuery({ ...agentsQuery, refetchInterval: POLL_MS });
   const options = hostOptions(jobs.data ?? [], agents.data ?? [], job, agent);
-  const targetHost = options.some((o) => o.id === host && !o.disabled) ? host : defaultHost(options);
-  const hostName = options.find((o) => o.id === targetHost)?.name ?? targetHost ?? '';
+  // An explicit choice stays chosen: when that host goes offline it shows
+  // disabled with the reason and blocks planning, never silently becomes
+  // the source host.
+  const targetHost = host ?? defaultHost(options);
+  const canPlan = options.some((o) => o.id === targetHost && !o.disabled);
+  // The confirm step names the host the restore was planned on.
+  const plannedOn = restore.data?.target_agent_id ?? '';
+  const plannedHost = agents.data?.find((a) => a.id === plannedOn)?.name ?? plannedOn;
 
   const plan = useMutation({
     gcTime: 0,
@@ -103,7 +109,6 @@ export function RestoreWizard() {
         }),
       );
     },
-    onSuccess: ({ id }) => setRestoreId(id),
   });
 
   const start = useMutation({
@@ -125,7 +130,9 @@ export function RestoreWizard() {
   const goPlan = () => {
     setRestoreId(null);
     start.reset();
-    plan.mutate();
+    // Per call: only the newest plan request may set the restore id, so an
+    // earlier one that answers late cannot replace it.
+    plan.mutate(undefined, { onSuccess: ({ id }) => setRestoreId(id) });
     setStep('confirm');
   };
   const back = () => setStep(STEPS[Math.max(0, STEPS.indexOf(step) - 1)]);
@@ -166,7 +173,7 @@ export function RestoreWizard() {
       ) : step === 'confirm' ? (
         <ConfirmStep
           job={job}
-          host={hostName}
+          host={plannedHost}
           restore={restore.data}
           restoreError={restore.error}
           planning={plan.isPending || plan.isIdle}
@@ -203,7 +210,7 @@ export function RestoreWizard() {
           <div className="flex gap-2">
             {step !== 'archive' && <Button onClick={back}>{t('restores.wizard.previous')}</Button>}
             {step === 'target' ? (
-              <Button variant="primary" disabled={!targetHost} onClick={goPlan}>
+              <Button variant="primary" disabled={!canPlan} onClick={goPlan}>
                 {t('restores.wizard.plan')}
               </Button>
             ) : (

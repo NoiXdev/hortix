@@ -1,8 +1,8 @@
 import { screen } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { json, signedIn, type MockHandler } from '../../test/api.ts';
-import { agent, archive, job, restoreView, RESTORE_ID } from '../../test/fixtures.ts';
-import type { components } from '../../api/schema';
+import { json, signedIn, type MockHandler } from './api.ts';
+import { agent, archive, job, restoreView, RESTORE_ID } from './fixtures.ts';
+import type { components } from '../api/schema';
 
 // Shared set-up of the restore wizard tests: the job `db` on host web-1
 // (SOURCE), one archive on target t1 made by run RUN_ID, and a plan that is
@@ -22,8 +22,15 @@ export const ENTRIES: Schemas['EntryView'][] = [
   { kind: 'path', service: 'web', name: '/srv/www', path: 'paths/web/srv__www', size: 512 },
 ];
 
+// The plan as the host describes it (internal/restore/plan.go Describe):
+// the stops first, then one line per step, then the skipped entries.
 export const PLAN = {
-  lines: ['database app into pg (postgres)', 'volume data into pg:/var/lib/postgresql/data'],
+  lines: [
+    'will stop db-pg-1 during the restore',
+    'will DROP and recreate database app in db-pg-1 (open connections to it are terminated first)',
+    'will replace contents of /var/lib/postgresql/data in db-pg-1',
+    'will skip paths/web/srv__www: no matching container',
+  ],
   stop: ['db-pg-1'],
   unmapped: ['paths/web/srv__www'],
 };
@@ -36,7 +43,8 @@ export interface WizardOptions {
   archives?: Schemas['ArchiveView'][];
   hubKeyKept?: boolean;
   entries?: Schemas['EntryView'][] | null;
-  agents?: Schemas['AgentView'][];
+  /** The hosts; a function is asked on every request (a host that goes offline). */
+  agents?: Schemas['AgentView'][] | (() => Schemas['AgentView'][]);
   jobs?: Schemas['JobView'][];
   restore?: () => Schemas['RestoreView'];
   plan?: MockHandler;
@@ -67,7 +75,7 @@ export function wizardRoutes(o: WizardOptions = {}): Record<string, MockHandler>
         trigger: 'schedule',
       }),
     'GET /api/v1/jobs': () => json({ jobs: o.jobs ?? [job()] }),
-    'GET /api/v1/agents': () => json({ agents: o.agents ?? [agent()] }),
+    'GET /api/v1/agents': () => json({ agents: typeof o.agents === 'function' ? o.agents() : (o.agents ?? [agent()]) }),
     'POST /api/v1/restores': o.plan ?? (() => json({ id: RESTORE_ID }, 202)),
     [`GET /api/v1/restores/${RESTORE_ID}`]: () => json(restore()),
     [`POST /api/v1/restores/${RESTORE_ID}/start`]: o.start ?? (() => json(restoreView({ state: 'running' }), 202)),

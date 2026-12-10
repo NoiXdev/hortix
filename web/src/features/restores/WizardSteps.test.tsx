@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { mockApi, requestsTo } from '../../test/api.ts';
 import { agent, archive, job } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
-import { ENTRIES, OTHER, SOURCE, wizardPath, wizardRoutes } from './wizardTestkit.ts';
+import { ENTRIES, OTHER, SOURCE, wizardPath, wizardRoutes } from '../../test/restoreWizard.ts';
 
 async function toSelection(user: UserEvent) {
   await user.click(await screen.findByRole('button', { name: 'Next' }));
@@ -148,5 +148,29 @@ describe('the target host step', () => {
     expect(source).not.toBeChecked();
     expect(within(group).getAllByRole('radio').filter((r) => (r as HTMLInputElement).checked)).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Plan the restore' })).toBeDisabled();
+  });
+
+  it('keeps an explicit choice that goes offline, disabled with the reason, and blocks planning', async () => {
+    const user = userEvent.setup();
+    let otherOnline = true;
+    const fetchMock = mockApi(
+      wizardRoutes({
+        agents: () => [agent(), agent({ id: OTHER, name: 'app-2', online: otherOnline })],
+        jobs: [job(), job({ agent_id: OTHER, agent_name: 'app-2' })],
+      }),
+    );
+    const { queryClient } = renderApp(wizardPath());
+    const group = await toTargets(user);
+    await user.click(within(group).getByRole('radio', { name: 'app-2' }));
+
+    otherOnline = false;
+    await act(() => queryClient.invalidateQueries({ queryKey: ['agents'] }));
+    const chosen = await within(group).findByRole('radio', { name: /app-2/ });
+    await waitFor(() => expect(chosen).toBeDisabled());
+    expect(chosen).toBeChecked();
+    expect(chosen.closest('label')).toHaveTextContent('Offline');
+    expect(within(group).getByRole('radio', { name: /web-1/ })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Plan the restore' })).toBeDisabled();
+    expect(requestsTo(fetchMock, 'POST /api/v1/restores')).toHaveLength(0);
   });
 });

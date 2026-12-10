@@ -50,10 +50,13 @@ export function SelectionStep({ entries, value, onChange }: { entries: readonly 
         </div>
       )}
       {hasGlobals(entries) && (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={value.includeGlobals} onChange={(e) => onChange({ ...value, includeGlobals: e.currentTarget.checked })} />
-          {t('restores.wizard.selection.globals')}
-        </label>
+        <div className="flex flex-col gap-1">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={value.includeGlobals} onChange={(e) => onChange({ ...value, includeGlobals: e.currentTarget.checked })} />
+            {t('restores.wizard.selection.globals')}
+          </label>
+          {mode === 'paths' && <p className="ml-6 text-xs text-muted">{t('restores.wizard.selection.globalsHint')}</p>}
+        </div>
       )}
     </fieldset>
   );

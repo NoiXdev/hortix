@@ -11,13 +11,15 @@ import { requestIssues } from './wizardModel.ts';
 
 type RestoreView = components['schemas']['RestoreView'];
 
+/** PlanList shows the host's plan lines verbatim, in their order. */
 function PlanList({ label, items }: { label: string; items: readonly string[] }) {
   return (
     <section className="flex flex-col gap-1.5">
       <h3 className="text-sm font-semibold">{label}</h3>
       <ul aria-label={label} className="list-disc pl-5 font-mono text-sm">
-        {items.map((item) => (
-          <li key={item} className="break-all">
+        {items.map((item, i) => (
+          // The host's lines may repeat; their order is their identity.
+          <li key={i} className="break-all">
             {item}
           </li>
         ))}
@@ -30,8 +32,8 @@ function PlanList({ label, items }: { label: string; items: readonly string[] })
  * ConfirmStep shows what the host planned and starts the restore. While
  * the host plans (the wizard polls every 2 s) it says so; a refused plan
  * request shows its error with "Plan again", a failed plan its error; both
- * offer Back. A planned restore lists what is restored, the containers
- * stopped and what is skipped, then asks for the job name, typed exactly
+ * offer Back. A planned restore shows the plan as the host wrote it (what
+ * it restores, the containers it stops, what it skips), then asks for the job name, typed exactly
  * (Start stays disabled until it matches; the API compares exactly too),
  * and for the key when the hub does not keep its own or the API refused
  * the key. A 422 on the key or the confirmation is shown at that field,
@@ -120,9 +122,6 @@ export function ConfirmStep({
     );
   }
 
-  const plan = restore.plan;
-  const stop = plan?.stop ?? [];
-  const unmapped = plan?.unmapped ?? [];
   const askKey = !restore.hub_key_kept || startIssues.key !== null;
   const ready = confirm === job && !(askKey && keyValue === '');
 
@@ -136,13 +135,7 @@ export function ConfirmStep({
       }}
     >
       <ErrorBanner error={restoreError} />
-      <PlanList label={t('restores.wizard.confirm.lines')} items={plan?.lines ?? []} />
-      {stop.length > 0 ? (
-        <PlanList label={t('restores.wizard.confirm.stop')} items={stop} />
-      ) : (
-        <p className="text-sm text-muted">{t('restores.wizard.confirm.noStop')}</p>
-      )}
-      {unmapped.length > 0 && <PlanList label={t('restores.wizard.confirm.unmapped')} items={unmapped} />}
+      <PlanList label={t('restores.wizard.confirm.lines')} items={restore.plan?.lines ?? []} />
       <p className="rounded-md border border-warn/40 bg-warn/10 px-4 py-2 text-sm">{t('restores.wizard.confirm.warning', { host })}</p>
       {askKey && <KeyField value={keyValue} onChange={onKey} error={startIssues.key} />}
       <Field id="restore-confirm" label={t('restores.wizard.confirm.job')} hint={t('restores.wizard.confirm.jobHint', { job })} error={startIssues.confirm}>

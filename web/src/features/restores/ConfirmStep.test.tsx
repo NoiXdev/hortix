@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { mockApi, problem, requestsTo } from '../../test/api.ts';
-import { RESTORE_ID, restoreView } from '../../test/fixtures.ts';
+import { json, mockApi, problem, requestsTo } from '../../test/api.ts';
+import { agent, job, RESTORE_ID, restoreView } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
-import { PLAN, walkToConfirm, wizardPath, wizardRoutes } from './wizardTestkit.ts';
+import { OTHER, PLAN, walkToConfirm, wizardPath, wizardRoutes } from '../../test/restoreWizard.ts';
 
 const START = `POST /api/v1/restores/${RESTORE_ID}/start`;
 
 afterEach(() => vi.useRealTimers());
 
 describe('the confirm step', () => {
-  it('polls every 2 s while the host plans, then shows the plan, the stop list and what is skipped', async () => {
+  it('polls every 2 s while the host plans, then shows the plan as the host wrote it', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setInterval', 'clearInterval'] });
     const user = userEvent.setup();
     let state: 'planning' | 'planned' = 'planning';
@@ -31,11 +31,14 @@ describe('the confirm step', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2100);
     });
-    const lines = await screen.findByRole('list', { name: 'Will be restored' });
-    expect(lines).toHaveTextContent(PLAN.lines[0]);
-    expect(lines).toHaveTextContent(PLAN.lines[1]);
-    expect(screen.getByRole('list', { name: 'Containers stopped during the restore' })).toHaveTextContent('db-pg-1');
-    expect(screen.getByRole('list', { name: 'Will be skipped (no matching container on the target host)' })).toHaveTextContent('paths/web/srv__www');
+    // The host's lines verbatim, stops and skips included, and nothing
+    // listed twice.
+    const lines = await screen.findByRole('list', { name: 'The plan' });
+    expect(within(lines).getAllByRole('listitem').map((li) => li.textContent)).toEqual(PLAN.lines);
+    const steps = screen.getByRole('list', { name: 'Restore steps' });
+    expect(within(screen.getByRole('main')).getAllByRole('list').filter((l) => l !== steps)).toEqual([lines]);
+    expect(screen.getAllByText(/db-pg-1 during the restore/)).toHaveLength(1);
+    expect(screen.getAllByText(/paths\/web\/srv__www/)).toHaveLength(1);
     const after = count();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4100);
@@ -105,5 +108,55 @@ describe('the confirm step', () => {
     await user.click(screen.getByRole('button', { name: 'Plan again' }));
     expect(await screen.findByText(PLAN.lines[0])).toBeInTheDocument();
     expect(requestsTo(fetchMock, 'POST /api/v1/restores')).toHaveLength(2);
+  });
+
+  it('names the planned host, even when it goes offline and the source is online', async () => {
+    const user = userEvent.setup();
+    let otherOnline = true;
+    mockApi(
+      wizardRoutes({
+        agents: () => [agent(), agent({ id: OTHER, name: 'app-2', online: otherOnline })],
+        jobs: [job(), job({ agent_id: OTHER, agent_name: 'app-2' })],
+        restore: () => restoreView({ state: 'planned', plan: PLAN, target_agent_id: OTHER, started_at: null }),
+      }),
+    );
+    const { queryClient } = renderApp(wizardPath());
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('radio', { name: 'app-2' }));
+    await user.click(screen.getByRole('button', { name: 'Plan the restore' }));
+    expect(await screen.findByText(/listed above on app-2\./)).toBeInTheDocument();
+
+    otherOnline = false;
+    await act(() => queryClient.invalidateQueries({ queryKey: ['agents'] }));
+    await waitFor(() => expect(queryClient.getQueryData<Array<{ online: boolean }>>(['agents'])?.[1].online).toBe(false));
+    expect(screen.getByText(/listed above on app-2\./)).toBeInTheDocument();
+    expect(screen.queryByText(/listed above on web-1/)).not.toBeInTheDocument();
+  });
+
+  it('shows the newest plan when an earlier plan request answers late', async () => {
+    const user = userEvent.setup();
+    const LATE = '44444444-4444-4444-8444-444444444444';
+    let answerLate: (r: Response) => void = () => {};
+    let calls = 0;
+    const fetchMock = mockApi({
+      ...wizardRoutes({ restore: () => restoreView({ state: 'planned', plan: { lines: ['the newest plan'], stop: [], unmapped: [] }, started_at: null }) }),
+      'POST /api/v1/restores': () => (++calls === 1 ? new Promise<Response>((resolve) => (answerLate = resolve)) : json({ id: RESTORE_ID }, 202)),
+      [`GET /api/v1/restores/${LATE}`]: () => json(restoreView({ id: LATE, state: 'planned', plan: { lines: ['the stale plan'], stop: [], unmapped: [] }, started_at: null })),
+    });
+    renderApp(wizardPath());
+    await walkToConfirm(user);
+    await screen.findByText('The host is planning the restore…');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(await screen.findByRole('button', { name: 'Plan the restore' }));
+    expect(await screen.findByText('the newest plan')).toBeInTheDocument();
+
+    await act(async () => {
+      answerLate(json({ id: LATE }, 202));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByText('the newest plan')).toBeInTheDocument();
+    expect(screen.queryByText('the stale plan')).not.toBeInTheDocument();
+    expect(requestsTo(fetchMock, `GET /api/v1/restores/${LATE}`)).toHaveLength(0);
   });
 });

@@ -66,21 +66,23 @@ export const hasGlobals = (entries: readonly Entry[] | null): boolean => (entrie
 
 /**
  * selectionBody is the `selection` of POST /restores. Everything is
- * `{all}`; chosen entries are `{paths}`, to which the roles add every
- * db-globals entry (the host only restores a listed globals entry when
- * include_globals is set). Roles are only sent when the archive has them.
+ * `{all, include_globals}`. Chosen entries are `{paths}`; with the roles
+ * they add the db-globals entries of the services whose database dump is
+ * ticked, and of no other: a globals entry restores into its service's
+ * database server and may overwrite role passwords there (the host only
+ * restores a listed globals entry with include_globals). Roles are only
+ * sent when the archive has them.
  */
 export function selectionBody(sel: Selection, entries: readonly Entry[] | null): SelectionBody {
-  const globals = hasGlobals(entries) && sel.includeGlobals;
-  if (sel.mode === 'all' || entries === null) return { all: true, include_globals: globals };
-  const globalPaths = globals ? entries.filter((e) => e.kind === 'db-globals').map((e) => e.path) : [];
-  return { paths: [...sel.paths, ...globalPaths], include_globals: globals };
+  if (sel.mode === 'all' || entries === null) return { all: true, include_globals: hasGlobals(entries) && sel.includeGlobals };
+  const servers = new Set(entries.filter((e) => e.kind === 'db' && sel.paths.includes(e.path)).map((e) => e.service));
+  const globalPaths = sel.includeGlobals ? entries.filter((e) => e.kind === 'db-globals' && servers.has(e.service)).map((e) => e.path) : [];
+  return { paths: [...sel.paths, ...globalPaths], include_globals: globalPaths.length > 0 };
 }
 
 /** selectionReady: the selection names something to restore. */
 export function selectionReady(sel: Selection, entries: readonly Entry[] | null): boolean {
-  if (sel.mode === 'all' || entries === null) return true;
-  return sel.paths.length > 0 || (hasGlobals(entries) && sel.includeGlobals);
+  return sel.mode === 'all' || entries === null || sel.paths.length > 0;
 }
 
 /** groupByService lists the selectable entries (no db-globals) per service,

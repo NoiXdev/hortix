@@ -82,11 +82,26 @@ describe('selectionBody', () => {
     expect(selectionBody(sel, entries)).toEqual(want);
   });
 
+  // Roles with chosen entries: only those of a database server whose
+  // database is ticked, never another server's.
+  const TWO_SERVERS: Entry[] = [
+    ...ENTRIES,
+    entry('db', 'pg2', 'db/pg2/crm.sql'),
+    entry('db-globals', 'pg2', 'db/pg2/_globals.sql'),
+  ];
+  it.each<[string, string[], object]>([
+    ['the ticked server', ['db/pg2/crm.sql'], { paths: ['db/pg2/crm.sql', 'db/pg2/_globals.sql'], include_globals: true }],
+    ['both ticked servers', ['db/pg/app.sql', 'db/pg2/crm.sql'], { paths: ['db/pg/app.sql', 'db/pg2/crm.sql', 'db/pg/_globals.sql', 'db/pg2/_globals.sql'], include_globals: true }],
+    ['no server for a volume of a database service', ['volumes/pg/data'], { paths: ['volumes/pg/data'], include_globals: false }],
+    ['no server for a path', ['paths/web/srv__www'], { paths: ['paths/web/srv__www'], include_globals: false }],
+  ])('adds the roles of %s', (_, paths, want) => {
+    expect(selectionBody({ mode: 'paths', paths, includeGlobals: true }, TWO_SERVERS)).toEqual(want);
+  });
+
   it.each<[Selection, Entry[] | null, boolean]>([
     [EVERYTHING, ENTRIES, true],
     [{ mode: 'paths', paths: [], includeGlobals: false }, ENTRIES, false],
-    [{ mode: 'paths', paths: [], includeGlobals: true }, ENTRIES, true],
-    [{ mode: 'paths', paths: [], includeGlobals: true }, NO_GLOBALS, false],
+    [{ mode: 'paths', paths: [], includeGlobals: true }, ENTRIES, false],
     [{ mode: 'paths', paths: ['volumes/pg/data'], includeGlobals: false }, ENTRIES, true],
   ])('is ready for %j', (sel, entries, want) => {
     expect(selectionReady(sel, entries)).toBe(want);

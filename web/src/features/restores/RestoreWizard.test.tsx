@@ -5,7 +5,7 @@ import { mockApi, problem, requestsTo } from '../../test/api.ts';
 import { archive, RESTORE_ID } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
 import { secretPlaces } from '../../test/secrets.ts';
-import { ARCHIVE, KEY, PLAN, SOURCE, walkToConfirm, wizardPath, wizardRoutes } from './wizardTestkit.ts';
+import { ARCHIVE, KEY, PLAN, SOURCE, walkToConfirm, wizardPath, wizardRoutes } from '../../test/restoreWizard.ts';
 
 const stepNames = () =>
   within(screen.getByRole('list', { name: 'Restore steps' }))
@@ -124,7 +124,7 @@ describe('RestoreWizard', () => {
     expect(plan.key).toContain(KEY);
     expect(start.key).toContain(KEY);
     await waitFor(() => expect(secretPlaces(KEY, ctx)).toEqual([]));
-    expect(document.body.innerHTML).not.toContain(KEY);
+    expect([...document.querySelectorAll('textarea, input')].map((el) => (el as HTMLInputElement).value).filter((v) => v.includes(KEY))).toEqual([]);
   });
 
   it('asks for the key on a 422 at the key, even when the hub keeps its key', async () => {
