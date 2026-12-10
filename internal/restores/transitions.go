@@ -1,0 +1,273 @@
+package restores
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/noixdev/hortix/internal/agentpb"
+)
+
+// The state changes. Each is a single compare-and-set UPDATE on the state
+// it starts from, so concurrent callers (an API request and a stream
+// message) never both win. The changes an agent reports apply only to
+// restores that agent restores; another agent's restore, an unknown id and
+// an id that is not a UUID are ErrNotFound.
+
+// SetPlanned stores the agent's plan of a restore that is planning (and
+// not expired): planned, or plan_failed with the agent's error when it
+// reports one. Any other state is ErrState.
+func (s *Store) SetPlanned(ctx context.Context, agentID uuid.UUID, m *agentpb.RestorePlanned) error {
+	id, err := uuid.Parse(m.GetRestoreId())
+	if err != nil {
+		return ErrNotFound
+	}
+	state, plan := StatePlanned, any(nil)
+	if m.GetError() != "" {
+		state = StatePlanFailed
+	} else {
+		if plan, err = encodePlan(&Plan{Lines: m.GetLines(), Stop: m.GetStop(), Unmapped: m.GetUnmapped()}); err != nil {
+			return err
+		}
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE restores SET state = ?, plan_json = ?,
+		manifest_json = COALESCE(?, manifest_json), error = ?, updated_at = ?
+		WHERE id = ? AND target_agent_id = ? AND `+livePlanning,
+		string(state), plan, blob(m.GetManifestJson()), m.GetError(), s.now().UnixMilli(),
+		id.String(), agentID.String(), s.cutoff())
+	if err != nil {
+		return fmt.Errorf("store plan of restore %s: %w", id, err)
+	}
+	return s.changed(ctx, res, id, &agentID)
+}
+
+// MarkRunning moves a planned restore to running: the compare-and-set the
+// hub wins before it sends RestoreRun. Any other state is ErrState.
+func (s *Store) MarkRunning(ctx context.Context, id uuid.UUID) error {
+	now := s.now().UnixMilli()
+	res, err := s.DB.ExecContext(ctx, `UPDATE restores SET state = 'running', started_at = ?, updated_at = ?
+		WHERE id = ? AND state = 'planned'`, now, now, id.String())
+	if err != nil {
+		return fmt.Errorf("mark restore %s running: %w", id, err)
+	}
+	return s.changed(ctx, res, id, nil)
+}
+
+// RevertToPlanned moves a running restore back to planned, for a
+// RestoreRun that never reached the agent. Any other state is ErrState.
+func (s *Store) RevertToPlanned(ctx context.Context, id uuid.UUID) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE restores SET state = 'planned', started_at = NULL, steps_json = '[]', updated_at = ?
+		WHERE id = ? AND state = 'running'`, s.now().UnixMilli(), id.String())
+	if err != nil {
+		return fmt.Errorf("revert restore %s to planned: %w", id, err)
+	}
+	return s.changed(ctx, res, id, nil)
+}
+
+// AddProgress appends the reported stage to a running restore's steps; At
+// defaults to now. Any other state is ErrState.
+func (s *Store) AddProgress(ctx context.Context, agentID uuid.UUID, m *agentpb.RestoreProgress) error {
+	id, err := uuid.Parse(m.GetRestoreId())
+	if err != nil {
+		return ErrNotFound
+	}
+	now := s.now()
+	step, err := json.Marshal(stepJSON{Stage: m.GetStage(), Detail: m.GetDetail(), At: tsMillis(m.GetAt(), now)})
+	if err != nil {
+		return fmt.Errorf("encode progress of restore %s: %w", id, err)
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE restores SET steps_json = json_insert(steps_json, '$[#]', json(?)), updated_at = ?
+		WHERE id = ? AND target_agent_id = ? AND state = 'running'`,
+		string(step), now.UnixMilli(), id.String(), agentID.String())
+	if err != nil {
+		return fmt.Errorf("store progress of restore %s: %w", id, err)
+	}
+	return s.changed(ctx, res, id, &agentID)
+}
+
+// Finish stores the agent's result of a running restore: finished when ok,
+// else failed. New is true only for the call that ended it. A result for a
+// restore that is final already (a duplicate, or a restore marked
+// interrupted) changes nothing and returns the stored row with a nil
+// error, so the hub still acknowledges it; one for a restore that is not
+// running yet is ErrState.
+func (s *Store) Finish(ctx context.Context, agentID uuid.UUID, m *agentpb.RestoreResult) (Finished, error) {
+	id, err := uuid.Parse(m.GetRestoreId())
+	if err != nil {
+		return Finished{}, ErrNotFound
+	}
+	state := StateFailed
+	if m.GetOk() {
+		state = StateFinished
+	}
+	now := s.now()
+	var started any
+	if m.GetStartedAt() != nil {
+		started = m.GetStartedAt().AsTime().UnixMilli()
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE restores SET state = ?, error = ?, safety_archive_key = ?,
+		safety_manifest_json = ?, left_stopped = ?, started_at = COALESCE(?, started_at), finished_at = ?, updated_at = ?
+		WHERE id = ? AND target_agent_id = ? AND state = 'running'`,
+		string(state), m.GetError(), m.GetSafetyArchiveKey(), blob(m.GetSafetyManifestJson()), m.GetContainersLeftStopped(),
+		started, tsMillis(m.GetFinishedAt(), now), now.UnixMilli(), id.String(), agentID.String())
+	if err != nil {
+		return Finished{}, fmt.Errorf("store result of restore %s: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return Finished{}, fmt.Errorf("count stored result of restore %s: %w", id, err)
+	}
+	r, err := s.getOwned(ctx, id, agentID)
+	switch {
+	case err != nil:
+		return Finished{}, err
+	case n == 1:
+		return Finished{New: true, Restore: r}, nil
+	case r.State.Final():
+		return Finished{Restore: r}, nil
+	}
+	return Finished{Restore: r}, fmt.Errorf("result of restore %s while %s: %w", id, r.State, ErrState)
+}
+
+// Interrupt marks interrupted, with errInterrupted, the restores of
+// agentID that are running or planning (within the expiry) and not listed
+// in inFlight, the ids of the restores the agent still has. It returns the
+// changed rows. A listed or final restore is left as it is.
+func (s *Store) Interrupt(ctx context.Context, agentID uuid.UUID, inFlight []string) ([]Restore, error) {
+	keep := map[string]bool{}
+	for _, raw := range inFlight {
+		if id, err := uuid.Parse(raw); err == nil {
+			keep[id.String()] = true
+		}
+	}
+	candidates, err := s.unfinished(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	var out []Restore
+	for _, c := range candidates {
+		if keep[c.ID.String()] {
+			continue
+		}
+		now := s.now().UnixMilli()
+		// The state CAS skips a restore whose result came in meanwhile.
+		res, err := s.DB.ExecContext(ctx, `UPDATE restores SET state = 'interrupted', error = ?, finished_at = ?, updated_at = ?
+			WHERE id = ? AND state = ?`, errInterrupted, now, now, c.ID.String(), string(c.State))
+		if err != nil {
+			return nil, fmt.Errorf("interrupt restore %s: %w", c.ID, err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			continue
+		}
+		r, err := s.Get(ctx, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// unfinished returns the restores of agentID that are running or planning
+// within the expiry.
+func (s *Store) unfinished(ctx context.Context, agentID uuid.UUID) ([]Restore, error) {
+	rows, err := s.DB.QueryContext(ctx, selectRestore+` WHERE target_agent_id = ? AND (state = 'running' OR `+livePlanning+`)`,
+		agentID.String(), s.cutoff())
+	if err != nil {
+		return nil, fmt.Errorf("list unfinished restores of %s: %w", agentID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Restore
+	for rows.Next() {
+		r, err := s.scan(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list unfinished restores of %s: %w", agentID, err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list unfinished restores of %s: %w", agentID, err)
+	}
+	return out, nil
+}
+
+// sqlResult is the part of sql.Result changed reads.
+type sqlResult interface {
+	RowsAffected() (int64, error)
+}
+
+// changed turns an UPDATE that matched no row into ErrNotFound (no such
+// restore, or with owner set one that owner does not restore) or ErrState.
+func (s *Store) changed(ctx context.Context, res sqlResult, id uuid.UUID, owner *uuid.UUID) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count changed restore %s: %w", id, err)
+	}
+	if n > 0 {
+		return nil
+	}
+	if owner != nil {
+		_, err = s.getOwned(ctx, id, *owner)
+	} else {
+		_, err = s.Get(ctx, id)
+	}
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("restore %s: %w", id, ErrState)
+}
+
+// stepJSON is a Step in steps_json; At is unix milliseconds.
+type stepJSON struct {
+	Stage  string `json:"stage"`
+	Detail string `json:"detail,omitempty"`
+	At     int64  `json:"at"`
+}
+
+func encodeSteps(steps []Step) (string, error) {
+	out := make([]stepJSON, 0, len(steps))
+	for _, st := range steps {
+		out = append(out, stepJSON{Stage: st.Stage, Detail: st.Detail, At: st.At.UnixMilli()})
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return "", fmt.Errorf("encode restore steps: %w", err)
+	}
+	return string(b), nil
+}
+
+func decodeSteps(raw string) ([]Step, error) {
+	var in []stepJSON
+	if err := json.Unmarshal([]byte(raw), &in); err != nil {
+		return nil, err
+	}
+	out := make([]Step, 0, len(in))
+	for _, st := range in {
+		out = append(out, Step{Stage: st.Stage, Detail: st.Detail, At: fromMillis(st.At)})
+	}
+	return out, nil
+}
+
+// encodePlan returns plan_json for p: NULL for nil.
+func encodePlan(p *Plan) (any, error) {
+	if p == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(p)
+	if err != nil {
+		return nil, fmt.Errorf("encode restore plan: %w", err)
+	}
+	return string(b), nil
+}
+
+// tsMillis is ts in unix milliseconds, or fallback's when ts is unset.
+func tsMillis(ts *timestamppb.Timestamp, fallback time.Time) int64 {
+	if ts == nil {
+		return fallback.UnixMilli()
+	}
+	return ts.AsTime().UnixMilli()
+}

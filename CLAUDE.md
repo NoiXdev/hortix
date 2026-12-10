@@ -56,6 +56,7 @@ Process modes (`internal/cli`): `hub`, `agent` (with a hub or standalone),
 - `notify` - notifications: event routing, outbox, en/de rendering, e-mail and webhook senders, retrying dispatcher, failure and recovery alerts per job
 - `policyrev` - revision hash of an effective policy
 - `restore` - restore planning and execution
+- `restores` - hub restore records, archive listing from the targets, orchestration
 - `retention` - GFS keep selection
 - `runs` - run ingestion, listing and run-now
 - `secretbox` - AES-256-GCM sealing under `HORTIX_SECRET_KEY`
