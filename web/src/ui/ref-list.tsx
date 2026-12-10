@@ -8,13 +8,13 @@ import { refLinks } from '../api/refs.ts';
  * none.
  */
 export function RefList({ kind, refs, agents }: { kind: RefKind; refs: string[]; agents?: RefAgent[] }) {
-  if (refs.length === 0) return <span className="text-muted">—</span>;
+  if (refs.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
     <ul className="flex flex-col gap-0.5 font-mono text-xs">
       {refLinks(kind, refs, agents).map((ref) => (
         <li key={ref.label}>
           {ref.href ? (
-            <Link to={ref.href} className="underline underline-offset-2 hover:text-accent">
+            <Link to={ref.href} className="underline underline-offset-2 hover:text-primary">
               {ref.label}
             </Link>
           ) : (

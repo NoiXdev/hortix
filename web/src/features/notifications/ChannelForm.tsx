@@ -112,11 +112,11 @@ export function ChannelFormDialog({ channel, onClose }: { channel?: Channel; onC
             </label>
           ))}
           {eventsError ? (
-            <span role="alert" className="text-xs text-fail">
+            <span role="alert" className="text-xs text-destructive">
               {eventsError}
             </span>
           ) : (
-            <span className="text-xs text-muted">{t('notifications.form.eventsHint')}</span>
+            <span className="text-xs text-muted-foreground">{t('notifications.form.eventsHint')}</span>
           )}
         </fieldset>
         <div className="flex justify-end gap-2">

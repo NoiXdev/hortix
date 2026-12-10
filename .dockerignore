@@ -2,7 +2,8 @@
 .superpowers
 bin
 docs
-# The web build needs brand/tokens.css, brand/favicon/ and brand/logo/.
+# The web build needs brand/tokens.css, brand/brix-theme.css, brand/favicon/
+# and brand/logo/.
 brand/tools
 brand/logo/png
 web/node_modules
@@ -12,3 +13,4 @@ web/coverage
 web/public/brand
 web/src/brand
 web/src/styles/tokens.css
+web/src/styles/brix-theme.css

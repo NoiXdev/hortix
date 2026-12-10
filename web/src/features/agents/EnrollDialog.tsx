@@ -109,7 +109,7 @@ function EnrollForm({ busy, waiting, statusError, error, onSubmit, onCancel }: E
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
-      <p className="text-sm text-muted">{t('agents.enroll.intro')}</p>
+      <p className="text-sm text-muted-foreground">{t('agents.enroll.intro')}</p>
       <ErrorBanner error={statusError} />
       {issues.unplaced && <ErrorBanner error={error} />}
       <Field id="enroll-name" label={t('agents.enroll.name')} hint={t('agents.enroll.nameHint')} error={errors.name?.message}>
@@ -146,16 +146,16 @@ function EnrollResult({ token, name, version, onClose }: { token: Token; name: s
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="flex gap-2 rounded-md border border-warn/40 bg-warn/10 px-4 py-3 text-sm">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+      <p className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
         {t('agents.enroll.once')}
       </p>
       <CopyBlock label={t('agents.enroll.token')} value={token.token} wrap />
-      <p className="text-sm text-muted">
+      <p className="text-sm text-muted-foreground">
         {t('agents.enroll.expires')} <Age date={token.expires_at} />
       </p>
       {!token.hub_url && (
-        <p className="rounded-md border border-border bg-ink px-4 py-3 text-sm">{t('agents.enroll.hubUrlMissing')}</p>
+        <p className="rounded-md border border-border bg-background px-4 py-3 text-sm">{t('agents.enroll.hubUrlMissing')}</p>
       )}
       <CopyBlock label={t('agents.enroll.snippet')} value={snippet} />
       <div className="flex justify-end">

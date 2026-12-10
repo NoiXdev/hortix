@@ -66,7 +66,7 @@ export function SetupPage() {
 
   return (
     <AuthShell title={t('auth.setup.title')}>
-      <p className="text-sm text-muted">{t('auth.setup.intro')}</p>
+      <p className="text-sm text-muted-foreground">{t('auth.setup.intro')}</p>
       <form noValidate onSubmit={handleSubmit(submit)} className="flex flex-col gap-4">
         <Field id="setup-token" label={t('auth.setup.token')} error={errors.token?.message}>
           <Input id="setup-token" mono autoComplete="off" spellCheck={false} {...register('token')} />
@@ -81,7 +81,7 @@ export function SetupPage() {
           <Input id="setup-repeat" type="password" autoComplete="new-password" {...register('repeat')} />
         </Field>
         {error && (
-          <p role="alert" className="text-sm text-fail">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}

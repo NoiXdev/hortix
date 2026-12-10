@@ -72,12 +72,12 @@ export function AuditPage() {
 // Detail is an entry's JSON detail: one line as the summary, the indented
 // JSON when opened; a dash for none.
 function Detail({ value }: { value: unknown }) {
-  if (value === null || value === undefined) return <span className="text-muted">—</span>;
+  if (value === null || value === undefined) return <span className="text-muted-foreground">—</span>;
   const line = JSON.stringify(value);
   return (
     <details className="max-w-md">
-      <summary className="cursor-pointer truncate font-mono text-xs text-muted hover:text-text">{line}</summary>
-      <pre className="mt-1 overflow-x-auto rounded bg-ink p-2 font-mono text-xs">{JSON.stringify(value, null, 2)}</pre>
+      <summary className="cursor-pointer truncate font-mono text-xs text-muted-foreground hover:text-foreground">{line}</summary>
+      <pre className="mt-1 overflow-x-auto rounded bg-background p-2 font-mono text-xs">{JSON.stringify(value, null, 2)}</pre>
     </details>
   );
 }

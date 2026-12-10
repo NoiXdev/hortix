@@ -157,7 +157,7 @@ export function LoginPage() {
           <Input id="login-password" type="password" autoComplete="current-password" {...register('password')} />
         </Field>
         {error && (
-          <p role="alert" className="text-sm text-fail">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}

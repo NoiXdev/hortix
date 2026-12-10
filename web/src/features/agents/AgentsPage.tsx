@@ -49,9 +49,9 @@ export function AgentsPage() {
             {rows.map((a) => {
               const state = a.revoked ? 'revoked' : a.online ? 'online' : 'offline';
               return (
-                <tr key={a.id} className={cn(a.revoked && 'text-muted')}>
+                <tr key={a.id} className={cn(a.revoked && 'text-muted-foreground')}>
                   <Td>
-                    <Link to="/agents/$id" params={{ id: a.id }} className="font-medium hover:text-accent">
+                    <Link to="/agents/$id" params={{ id: a.id }} className="font-medium hover:text-primary">
                       {a.name}
                     </Link>
                   </Td>
@@ -59,12 +59,12 @@ export function AgentsPage() {
                     <span className="font-mono text-xs">{a.id}</span>
                   </Td>
                   <Td>
-                    {a.version ? <span className="font-mono">{a.version}</span> : <span className="text-muted">—</span>}
+                    {a.version ? <span className="font-mono">{a.version}</span> : <span className="text-muted-foreground">—</span>}
                   </Td>
                   <Td>
                     <Badge>{t(`agents.state.${state}`)}</Badge>
                   </Td>
-                  <Td>{a.last_seen_at ? <Age date={a.last_seen_at} /> : <span className="text-muted">{t('agents.details.never')}</span>}</Td>
+                  <Td>{a.last_seen_at ? <Age date={a.last_seen_at} /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}</Td>
                 </tr>
               );
             })}

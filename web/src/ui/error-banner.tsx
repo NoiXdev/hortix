@@ -20,13 +20,13 @@ export function ErrorBanner({ error, refs: context }: { error: unknown; refs?: {
   if (!error) return null;
   const refs = isApiError(error) ? refLinks(context?.kind, error.refs, context?.agents) : [];
   return (
-    <div role="alert" className="flex gap-3 rounded-md border border-fail/40 bg-fail/10 px-4 py-3 text-sm text-text">
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-fail" aria-hidden="true" />
+    <div role="alert" className="flex gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-foreground">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
       <div className="flex flex-col gap-1">
         <p>{errorText(error, t)}</p>
         {refs.length > 0 && (
           <>
-            <p className="text-muted">{t('common.errors.usedBy')}</p>
+            <p className="text-muted-foreground">{t('common.errors.usedBy')}</p>
             <ul className="list-disc pl-5 font-mono text-xs">
               {refs.map((ref) => (
                 <li key={ref.label}>{ref.href ? <RefAnchor href={ref.href} label={ref.label} /> : ref.label}</li>
@@ -46,7 +46,7 @@ function RefAnchor({ href, label }: { href: string; label: string }) {
   return (
     <a
       href={href}
-      className="text-text underline underline-offset-2 hover:text-accent"
+      className="text-foreground underline underline-offset-2 hover:text-primary"
       onClick={(e) => {
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();

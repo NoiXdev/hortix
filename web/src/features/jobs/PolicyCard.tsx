@@ -15,7 +15,7 @@ import type { Job } from './sortJobs.ts';
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-xs font-semibold text-muted">{label}</dt>
+      <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
       <dd className="text-sm">{children}</dd>
     </div>
   );
@@ -45,7 +45,7 @@ function PolicySelect({ job, agent }: { job: Job; agent: string }) {
         value={job.policy_id ?? ''}
         disabled={assign.isPending || !policies.data}
         onChange={(e) => assign.mutate(e.target.value || null)}
-        className={cn('h-9 w-full rounded-md border border-border bg-ink px-3 text-sm text-text', 'focus-visible:border-accent focus-visible:outline-none disabled:opacity-50')}
+        className={cn('h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground', 'focus-visible:border-primary focus-visible:outline-none disabled:opacity-50')}
       >
         <option value="">{defaultName ? t('jobPage.policy.defaultOption', { name: defaultName }) : t('jobPage.policy.defaultOptionUnnamed')}</option>
         {policies.data?.map((p) => (
@@ -72,7 +72,7 @@ export function PolicyCard({ job }: { job: Job }) {
   const targetName = (id: string) => targets.data?.find((x) => x.id === id)?.name ?? id;
 
   return (
-    <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4">
+    <section className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
       <h2 className="text-base font-semibold">{t('jobPage.policy.title')}</h2>
       <ErrorBanner error={policies.error ?? targets.error} />
       {effective ? (
@@ -86,7 +86,7 @@ export function PolicyCard({ job }: { job: Job }) {
           <Detail label={t('jobPage.policy.schedule')}>
             <span className="font-mono">{effective.schedule}</span>
           </Detail>
-          <Detail label={t('jobPage.policy.nextRun')}>{job.next_run_at ? <Age date={job.next_run_at} /> : <span className="text-muted">{t('jobs.none')}</span>}</Detail>
+          <Detail label={t('jobPage.policy.nextRun')}>{job.next_run_at ? <Age date={job.next_run_at} /> : <span className="text-muted-foreground">{t('jobs.none')}</span>}</Detail>
           {detail && (
             <>
               <Detail label={t('jobPage.policy.targets')}>
@@ -97,7 +97,7 @@ export function PolicyCard({ job }: { job: Job }) {
                     ))}
                   </ul>
                 ) : (
-                  <span className="text-muted">{t('jobs.none')}</span>
+                  <span className="text-muted-foreground">{t('jobs.none')}</span>
                 )}
               </Detail>
               <Detail label={t('jobPage.policy.retention')}>{retentionText(detail.retention, t)}</Detail>
@@ -105,7 +105,7 @@ export function PolicyCard({ job }: { job: Job }) {
           )}
         </dl>
       ) : (
-        <p className="text-sm text-muted">{t('jobPage.policy.none')}</p>
+        <p className="text-sm text-muted-foreground">{t('jobPage.policy.none')}</p>
       )}
       {isAdmin && <PolicySelect job={job} agent={job.agent_id} />}
     </section>

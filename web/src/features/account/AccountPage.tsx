@@ -30,9 +30,9 @@ export function AccountPage() {
       <div className="flex max-w-2xl flex-col gap-6">
         <Section title={t('account.profile.title')}>
           <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
-            <dt className="text-muted">{t('account.profile.username')}</dt>
+            <dt className="text-muted-foreground">{t('account.profile.username')}</dt>
             <dd className="font-mono">{user}</dd>
-            <dt className="text-muted">{t('account.profile.role')}</dt>
+            <dt className="text-muted-foreground">{t('account.profile.role')}</dt>
             <dd>{t(`shell.roles.${role}`)}</dd>
           </dl>
         </Section>
@@ -40,7 +40,7 @@ export function AccountPage() {
           {session?.managed ? (
             <div className="flex flex-col items-start gap-2">
               <ManagedBadge />
-              <p className="text-sm text-muted">{t('account.password.managed')}</p>
+              <p className="text-sm text-muted-foreground">{t('account.password.managed')}</p>
             </div>
           ) : (
             <PasswordForm />
@@ -48,7 +48,7 @@ export function AccountPage() {
         </Section>
         <Section title={t('account.totp.title')}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className={totpEnabled ? 'text-sm' : 'text-sm text-muted'}>{totpEnabled ? t('account.totp.enabled') : t('account.totp.disabled')}</p>
+            <p className={totpEnabled ? 'text-sm' : 'text-sm text-muted-foreground'}>{totpEnabled ? t('account.totp.enabled') : t('account.totp.disabled')}</p>
             {totpEnabled ? (
               <Button variant="danger" onClick={() => setDialog('disable')}>
                 {t('account.totp.disable')}
@@ -76,7 +76,7 @@ export function AccountPage() {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4">
+    <section aria-labelledby={id} className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
       <h2 id={id} className="text-base font-semibold">
         {title}
       </h2>

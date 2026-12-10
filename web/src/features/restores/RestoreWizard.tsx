@@ -143,7 +143,7 @@ export function RestoreWizard() {
     <div className="flex flex-col gap-6">
       <div>
         <PageHeader title={t('restores.wizard.title', { job })} />
-        <Link to="/jobs/$agent/$job" params={{ agent, job }} className="-mt-4 text-sm text-muted hover:text-accent">
+        <Link to="/jobs/$agent/$job" params={{ agent, job }} className="-mt-4 text-sm text-muted-foreground hover:text-primary">
           ← {t('restores.wizard.back', { job })}
         </Link>
       </div>
@@ -153,7 +153,7 @@ export function RestoreWizard() {
           <li
             key={s}
             aria-current={s === step ? 'step' : undefined}
-            className={cn('rounded-full border px-3 py-1', s === step ? 'border-accent text-text' : 'border-border text-muted')}
+            className={cn('rounded-full border px-3 py-1', s === step ? 'border-primary text-foreground' : 'border-border text-muted-foreground')}
           >
             <span aria-hidden="true">{i + 1}. </span>
             {t(`restores.wizard.step.${s}`)}
@@ -163,13 +163,13 @@ export function RestoreWizard() {
 
       <ErrorBanner error={archives.error} />
       {(archives.data?.target_errors ?? []).map((f) => (
-        <p key={f.target_id} className="rounded-md border border-warn/40 bg-warn/10 px-4 py-2 text-sm">
+        <p key={f.target_id} className="rounded-md border border-warning/40 bg-warning/10 px-4 py-2 text-sm">
           {t('restores.archives.targetError', { target: f.target_name, error: f.error })}
         </p>
       ))}
 
       {!archives.data ? (
-        !archives.error && <p className="text-sm text-muted">{t('common.loading')}</p>
+        !archives.error && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
       ) : step === 'confirm' ? (
         <ConfirmStep
           job={job}

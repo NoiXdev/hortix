@@ -55,7 +55,7 @@ export function RunList({ agent, job }: { agent: string; job: string }) {
                   {r.status === 'missed' ? (
                     <Age date={r.started_at} />
                   ) : (
-                    <Link to="/jobs/$agent/$job/runs/$id" params={{ agent, job, id: r.id }} className="hover:text-accent">
+                    <Link to="/jobs/$agent/$job/runs/$id" params={{ agent, job, id: r.id }} className="hover:text-primary">
                       <Age date={r.started_at} />
                     </Link>
                   )}
@@ -77,7 +77,7 @@ export function RunList({ agent, job }: { agent: string; job: string }) {
           </tbody>
         </Table>
       ) : (
-        !runs.error && <p className="text-sm text-muted">{t('common.loading')}</p>
+        !runs.error && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
       )}
       {runs.hasNextPage && (
         <div>

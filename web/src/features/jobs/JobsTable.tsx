@@ -49,7 +49,7 @@ export function JobsTable({
             {showHost && (
               <Td>
                 <div className="flex items-center gap-2">
-                  <Link to="/agents/$id" params={{ id: job.agent_id }} className="hover:text-accent">
+                  <Link to="/agents/$id" params={{ id: job.agent_id }} className="hover:text-primary">
                     {job.agent_name}
                   </Link>
                   {revoked.has(job.agent_id) ? <Badge>{t('jobs.revoked')}</Badge> : offline.has(job.agent_id) && <Badge>{t('jobs.offline')}</Badge>}
@@ -57,7 +57,7 @@ export function JobsTable({
               </Td>
             )}
             <Td mono>
-              <Link to="/jobs/$agent/$job" params={{ agent: job.agent_id, job: job.name }} className="hover:text-accent">
+              <Link to="/jobs/$agent/$job" params={{ agent: job.agent_id, job: job.name }} className="hover:text-primary">
                 {job.name}
               </Link>
             </Td>
@@ -68,11 +68,11 @@ export function JobsTable({
                   <Age date={job.last_run.finished_at ?? job.last_run.started_at} />
                 </span>
               ) : (
-                <span className="text-muted">{t('jobs.none')}</span>
+                <span className="text-muted-foreground">{t('jobs.none')}</span>
               )}
             </Td>
-            <Td>{job.last_success_at ? <Age date={job.last_success_at} /> : <span className="text-muted">{t('jobs.none')}</span>}</Td>
-            <Td>{job.next_run_at ? <Age date={job.next_run_at} /> : <span className="text-muted">{t('jobs.none')}</span>}</Td>
+            <Td>{job.last_success_at ? <Age date={job.last_success_at} /> : <span className="text-muted-foreground">{t('jobs.none')}</span>}</Td>
+            <Td>{job.next_run_at ? <Age date={job.next_run_at} /> : <span className="text-muted-foreground">{t('jobs.none')}</span>}</Td>
             <Td>
               {job.effective_policy ? (
                 <span className="inline-flex items-center gap-2">
@@ -80,7 +80,7 @@ export function JobsTable({
                   {job.effective_policy.is_default && <Badge>{t('jobs.defaultPolicy')}</Badge>}
                 </span>
               ) : (
-                <span className="text-muted">{t('jobs.none')}</span>
+                <span className="text-muted-foreground">{t('jobs.none')}</span>
               )}
             </Td>
           </tr>

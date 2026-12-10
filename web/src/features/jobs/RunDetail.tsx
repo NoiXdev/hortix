@@ -15,7 +15,7 @@ import { formatDuration, runDuration } from './duration.ts';
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-xs font-semibold text-muted">{label}</dt>
+      <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
       <dd className="text-sm">{children}</dd>
     </div>
   );
@@ -35,7 +35,7 @@ export function RunDetail() {
   const run = useQuery({ ...runQuery(id), refetchInterval: (q) => (q.state.data?.status === 'running' ? POLL_MS : false) });
   const targets = useQuery(targetsQuery);
   const back = (
-    <Link to="/jobs/$agent/$job" params={{ agent, job }} className="-mt-4 text-sm text-muted hover:text-accent">
+    <Link to="/jobs/$agent/$job" params={{ agent, job }} className="-mt-4 text-sm text-muted-foreground hover:text-primary">
       ← {t('jobPage.run.back', { job })}
     </Link>
   );
@@ -45,7 +45,7 @@ export function RunDetail() {
       <>
         <PageHeader title={t('jobPage.run.title', { job })} />
         {back}
-        {run.error ? <ErrorBanner error={run.error} /> : <p className="text-sm text-muted">{t('common.loading')}</p>}
+        {run.error ? <ErrorBanner error={run.error} /> : <p className="text-sm text-muted-foreground">{t('common.loading')}</p>}
       </>
     );
   }
@@ -64,7 +64,7 @@ export function RunDetail() {
       {back}
       <ErrorBanner error={run.error} />
 
-      <dl className="grid gap-4 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3">
+      <dl className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">
         <Detail label={t('jobPage.run.status')}>
           <RunStatusBadge status={r.status} />
         </Detail>
@@ -75,12 +75,12 @@ export function RunDetail() {
         <Detail label={t('jobPage.run.started')}>
           <Age date={r.started_at} />
         </Detail>
-        <Detail label={t('jobPage.run.finished')}>{r.finished_at ? <Age date={r.finished_at} /> : <span className="text-muted">{t('jobPage.run.running')}</span>}</Detail>
+        <Detail label={t('jobPage.run.finished')}>{r.finished_at ? <Age date={r.finished_at} /> : <span className="text-muted-foreground">{t('jobPage.run.running')}</span>}</Detail>
         <Detail label={t('jobPage.run.received')}>
           <Age date={r.received_at} />
         </Detail>
         <Detail label={t('jobPage.run.archive')}>
-          {r.archive_name ? <span className="break-all font-mono text-xs">{r.archive_name}</span> : <span className="text-muted">{t('jobPage.run.noArchive')}</span>}
+          {r.archive_name ? <span className="break-all font-mono text-xs">{r.archive_name}</span> : <span className="text-muted-foreground">{t('jobPage.run.noArchive')}</span>}
         </Detail>
         <Detail label={t('jobPage.run.size')}>
           <span className="font-mono">{r.size_bytes > 0 ? format.bytes(r.size_bytes) : t('jobs.none')}</span>
@@ -88,17 +88,17 @@ export function RunDetail() {
       </dl>
 
       {result?.error && (
-        <section role="group" aria-label={t('jobPage.run.error')} className="rounded-md border border-fail/40 bg-fail/10 px-4 py-3 text-sm">
-          <h2 className="mb-1 text-xs font-semibold text-fail">{t('jobPage.run.error')}</h2>
+        <section role="group" aria-label={t('jobPage.run.error')} className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
+          <h2 className="mb-1 text-xs font-semibold text-destructive">{t('jobPage.run.error')}</h2>
           <p className="break-words font-mono text-xs">{result.error}</p>
         </section>
       )}
-      {!result && r.status !== 'running' && <p className="text-sm text-muted">{t('jobPage.run.noResult')}</p>}
+      {!result && r.status !== 'running' && <p className="text-sm text-muted-foreground">{t('jobPage.run.noResult')}</p>}
 
       {warnings.length > 0 && (
         <section className="flex flex-col gap-2">
           <h2 className="text-base font-semibold">{t('jobPage.run.warnings')}</h2>
-          <ul className="list-disc pl-5 text-sm text-warn">
+          <ul className="list-disc pl-5 text-sm text-warning">
             {warnings.map((w) => (
               <li key={w}>{w}</li>
             ))}
@@ -139,8 +139,8 @@ export function RunDetail() {
                   <Td mono>{s.name}</Td>
                   <Td>
                     <span className="inline-flex flex-wrap items-center gap-2">
-                      <span className={s.ok ? 'text-ok' : 'text-fail'}>{s.ok ? t('jobPage.run.steps.ok') : t('jobPage.run.steps.failed')}</span>
-                      {s.message && <span className="text-muted">{s.message}</span>}
+                      <span className={s.ok ? 'text-success' : 'text-destructive'}>{s.ok ? t('jobPage.run.steps.ok') : t('jobPage.run.steps.failed')}</span>
+                      {s.message && <span className="text-muted-foreground">{s.message}</span>}
                     </span>
                   </Td>
                   <Td mono>{formatDuration(s.duration_ms)}</Td>
@@ -168,10 +168,10 @@ export function RunDetail() {
                   <Td>{targetName(o.target_id)}</Td>
                   <Td>
                     <span className="inline-flex flex-wrap items-center gap-2">
-                      <span className={o.uploaded && !o.error ? 'text-ok' : 'text-fail'}>
+                      <span className={o.uploaded && !o.error ? 'text-success' : 'text-destructive'}>
                         {o.uploaded && !o.error ? t('jobPage.run.targets.uploaded') : t('jobPage.run.targets.failed')}
                       </span>
-                      {o.error && <span className="text-muted">{o.error}</span>}
+                      {o.error && <span className="text-muted-foreground">{o.error}</span>}
                     </span>
                   </Td>
                   <Td mono>{o.deleted_count}</Td>

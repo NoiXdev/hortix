@@ -30,13 +30,13 @@ export function EncryptionPage() {
       <section className="flex flex-col gap-3">
         <div>
           <h2 className="text-base font-semibold">{t('encryption.recipients.title')}</h2>
-          <p className="text-sm text-muted">{t('encryption.recipients.hint')}</p>
+          <p className="text-sm text-muted-foreground">{t('encryption.recipients.hint')}</p>
         </div>
         <ErrorBanner error={recipients.error} />
-        {recipients.isPending && <p className="text-sm text-muted">{t('common.loading')}</p>}
-        {recipients.data && rows.length === 0 && <p className="text-sm text-muted">{t('encryption.recipients.empty')}</p>}
+        {recipients.isPending && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>}
+        {recipients.data && rows.length === 0 && <p className="text-sm text-muted-foreground">{t('encryption.recipients.empty')}</p>}
         {rows.length > 0 && (
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
+          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
             {rows.map((r) => (
               <Recipient key={r} value={r} />
             ))}

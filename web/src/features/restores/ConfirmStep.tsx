@@ -93,7 +93,7 @@ export function ConfirmStep({
     return (
       <div className="flex flex-col gap-4">
         <ErrorBanner error={restoreError} />
-        <p role="status" className="text-sm text-muted">
+        <p role="status" className="text-sm text-muted-foreground">
           {t('restores.wizard.confirm.planning')}
         </p>
         <div>{back}</div>
@@ -105,7 +105,7 @@ export function ConfirmStep({
     return (
       <div className="flex flex-col gap-4">
         <p className="text-sm font-semibold">{t('restores.wizard.confirm.planFailed')}</p>
-        {restore.error && <p className="rounded-md border border-border bg-surface px-4 py-3 font-mono text-sm">{restore.error}</p>}
+        {restore.error && <p className="rounded-md border border-border bg-card px-4 py-3 font-mono text-sm">{restore.error}</p>}
         <div>{back}</div>
       </div>
     );
@@ -115,7 +115,7 @@ export function ConfirmStep({
     return (
       <div className="flex items-center gap-3 text-sm">
         <RestoreStateBadge state={restore.state} />
-        <Link to="/restores/$id" params={{ id: restore.id }} className="text-accent hover:underline">
+        <Link to="/restores/$id" params={{ id: restore.id }} className="text-primary hover:underline">
           {t('restores.history.open')}
         </Link>
       </div>
@@ -136,7 +136,7 @@ export function ConfirmStep({
     >
       <ErrorBanner error={restoreError} />
       <PlanList label={t('restores.wizard.confirm.lines')} items={restore.plan?.lines ?? []} />
-      <p className="rounded-md border border-warn/40 bg-warn/10 px-4 py-2 text-sm">{t('restores.wizard.confirm.warning', { host })}</p>
+      <p className="rounded-md border border-warning/40 bg-warning/10 px-4 py-2 text-sm">{t('restores.wizard.confirm.warning', { host })}</p>
       {askKey && <KeyField value={keyValue} onChange={onKey} error={startIssues.key} />}
       <Field id="restore-confirm" label={t('restores.wizard.confirm.job')} hint={t('restores.wizard.confirm.jobHint', { job })} error={startIssues.confirm}>
         <Input id="restore-confirm" mono autoComplete="off" spellCheck={false} value={confirm} onChange={(e) => setConfirm(e.currentTarget.value)} />

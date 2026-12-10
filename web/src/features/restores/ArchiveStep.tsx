@@ -9,7 +9,7 @@ import { archiveId, type Archive, type Entry } from './wizardModel.ts';
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-xs font-semibold text-muted">{label}</dt>
+      <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
       <dd className="text-sm">{children}</dd>
     </div>
   );
@@ -75,12 +75,12 @@ export function ArchiveStep({
   const t = useT();
   const format = useFormat();
 
-  if (archives.length === 0) return <p className="text-sm text-muted">{t('restores.wizard.archive.none')}</p>;
+  if (archives.length === 0) return <p className="text-sm text-muted-foreground">{t('restores.wizard.archive.none')}</p>;
 
   return (
     <div className="flex flex-col gap-4">
       {notFound && (
-        <p className="rounded-md border border-warn/40 bg-warn/10 px-4 py-2 text-sm">{t('restores.wizard.archive.notFound', { archive: requested ?? '' })}</p>
+        <p className="rounded-md border border-warning/40 bg-warning/10 px-4 py-2 text-sm">{t('restores.wizard.archive.notFound', { archive: requested ?? '' })}</p>
       )}
       <Field id="restore-archive" label={t('restores.wizard.archive.label')}>
         <Select id="restore-archive" value={archive ? archiveId(archive) : ''} onChange={(e) => onChoose(e.currentTarget.value)}>
@@ -94,7 +94,7 @@ export function ArchiveStep({
       </Field>
       {archive && (
         <>
-          <dl role="group" aria-label={t('restores.wizard.archive.chosen')} className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3">
+          <dl role="group" aria-label={t('restores.wizard.archive.chosen')} className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">
             <Detail label={t('restores.wizard.archive.name')}>
               <span className="break-all font-mono">{archive.name}</span>
             </Detail>
@@ -110,7 +110,7 @@ export function ArchiveStep({
             {entries ? (
               <EntriesTable entries={entries} />
             ) : (
-              <p className="text-sm text-muted">
+              <p className="text-sm text-muted-foreground">
                 {!archive.has_manifest
                   ? t('restores.wizard.archive.unknownContents')
                   : entriesLoading

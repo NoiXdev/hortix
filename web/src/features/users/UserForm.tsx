@@ -89,8 +89,8 @@ export function UserFormDialog({ user, self = false, onClose }: { user?: User; s
     >
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
         {self && (
-          <p className="flex gap-2 rounded-md border border-warn/40 bg-warn/10 px-4 py-3 text-sm">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+          <p className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
             {t('users.form.selfWarning')}
           </p>
         )}

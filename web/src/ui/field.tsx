@@ -25,17 +25,17 @@ export function Field({ id, label, hint, error, children }: { id: string; label:
   });
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-text">
+      <label htmlFor={id} className="text-sm font-medium text-foreground">
         {label}
       </label>
       {controls}
       {error ? (
-        <span id={errorId} role="alert" className="text-xs text-fail">
+        <span id={errorId} role="alert" className="text-xs text-destructive">
           {error}
         </span>
       ) : (
         hint && (
-          <span id={hintId} className="text-xs text-muted">
+          <span id={hintId} className="text-xs text-muted-foreground">
             {hint}
           </span>
         )
@@ -49,8 +49,8 @@ export function Input({ className, mono = false, ...props }: ComponentProps<'inp
   return (
     <input
       className={cn(
-        'h-9 w-full rounded-md border border-border bg-ink px-3 text-sm text-text placeholder:text-muted',
-        'focus-visible:border-accent focus-visible:outline-none aria-invalid:border-fail disabled:opacity-50',
+        'h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground',
+        'focus-visible:border-primary focus-visible:outline-none aria-invalid:border-destructive disabled:opacity-50',
         mono && 'font-mono',
         className,
       )}
@@ -64,8 +64,8 @@ export function Textarea({ className, mono = false, ...props }: ComponentProps<'
   return (
     <textarea
       className={cn(
-        'min-h-24 w-full rounded-md border border-border bg-ink px-3 py-2 text-sm text-text placeholder:text-muted',
-        'focus-visible:border-accent focus-visible:outline-none aria-invalid:border-fail disabled:opacity-50',
+        'min-h-24 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground',
+        'focus-visible:border-primary focus-visible:outline-none aria-invalid:border-destructive disabled:opacity-50',
         mono && 'font-mono',
         className,
       )}
@@ -79,8 +79,8 @@ export function Select({ className, ...props }: ComponentProps<'select'>) {
   return (
     <select
       className={cn(
-        'h-9 w-full rounded-md border border-border bg-ink px-3 text-sm text-text',
-        'focus-visible:border-accent focus-visible:outline-none aria-invalid:border-fail disabled:opacity-50',
+        'h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground',
+        'focus-visible:border-primary focus-visible:outline-none aria-invalid:border-destructive disabled:opacity-50',
         className,
       )}
       {...props}

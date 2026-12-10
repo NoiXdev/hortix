@@ -60,8 +60,8 @@ export function UsersPage() {
                   </div>
                 </Td>
                 <Td>{t(`shell.roles.${u.role}`)}</Td>
-                <Td className={u.disabled ? 'text-muted' : undefined}>{u.disabled ? t('users.status.disabled') : t('users.status.active')}</Td>
-                <Td className={u.totp_enabled ? undefined : 'text-muted'}>{u.totp_enabled ? t('users.totp.on') : t('users.totp.off')}</Td>
+                <Td className={u.disabled ? 'text-muted-foreground' : undefined}>{u.disabled ? t('users.status.disabled') : t('users.status.active')}</Td>
+                <Td className={u.totp_enabled ? undefined : 'text-muted-foreground'}>{u.totp_enabled ? t('users.totp.on') : t('users.totp.off')}</Td>
                 <Td>
                   <Age date={u.created_at} />
                 </Td>

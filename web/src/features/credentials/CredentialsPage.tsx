@@ -64,7 +64,7 @@ export function CredentialsPage() {
                 <Td>
                   <span className="font-mono">{c.user}</span>
                 </Td>
-                <Td className={c.password_set ? undefined : 'text-muted'}>
+                <Td className={c.password_set ? undefined : 'text-muted-foreground'}>
                   {c.password_set ? t('credentials.passwordSet') : t('credentials.passwordMissing')}
                 </Td>
                 <Td>

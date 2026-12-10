@@ -75,7 +75,7 @@ export function TargetsPage() {
                 <Td>
                   <div className="flex flex-col gap-0.5">
                     <Badge className="self-start">{t(`targets.type.${target.type === 'sftp' ? 'sftp' : 's3'}`)}</Badge>
-                    <span className="font-mono text-xs text-muted">{summary(target)}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{summary(target)}</span>
                   </div>
                 </Td>
                 <Td mono className="text-right">

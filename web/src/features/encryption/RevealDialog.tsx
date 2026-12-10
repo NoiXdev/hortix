@@ -53,7 +53,7 @@ export function RevealDialog({ onClose }: { onClose: () => void }) {
         <div className="flex flex-col gap-4">
           <Warning>{t('encryption.reveal.warning')}</Warning>
           {gone ? (
-            <p role="alert" className="rounded-md border border-border bg-ink px-4 py-3 text-sm">
+            <p role="alert" className="rounded-md border border-border bg-background px-4 py-3 text-sm">
               {t(gone)}
             </p>
           ) : (
@@ -77,8 +77,8 @@ export function RevealDialog({ onClose }: { onClose: () => void }) {
 
 function Warning({ children }: { children: string }) {
   return (
-    <p className="flex gap-2 rounded-md border border-warn/40 bg-warn/10 px-4 py-3 text-sm">
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+    <p className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
       {children}
     </p>
   );

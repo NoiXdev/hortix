@@ -29,7 +29,7 @@ export function ArchivesCard({ agent, job }: { agent: string; job: string }) {
       <h2 className="text-base font-semibold">{t('restores.archives.title')}</h2>
       <ErrorBanner error={archives.error} />
       {failed.map((f) => (
-        <p key={f.target_id} className="rounded-md border border-warn/40 bg-warn/10 px-4 py-2 text-sm">
+        <p key={f.target_id} className="rounded-md border border-warning/40 bg-warning/10 px-4 py-2 text-sm">
           {t('restores.archives.targetError', { target: f.target_name, error: f.error })}
         </p>
       ))}
@@ -72,7 +72,7 @@ export function ArchivesCard({ agent, job }: { agent: string; job: string }) {
           </tbody>
         </Table>
       ) : (
-        !archives.error && <p className="text-sm text-muted">{t('common.loading')}</p>
+        !archives.error && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
       )}
     </section>
   );

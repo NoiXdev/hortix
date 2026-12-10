@@ -53,7 +53,7 @@ export function Shell() {
   const status = useQuery(statusQuery);
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-border bg-surface">
+      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-border bg-card">
         <div className="flex items-center gap-2.5 px-5 py-5">
           <Mark size={28} />
           <span className="text-lg font-semibold tracking-tight">{t('common.product')}</span>
@@ -73,7 +73,7 @@ export function Shell() {
           <UserMenu />
           <div className="flex items-center justify-between px-2">
             <LanguageSelect />
-            {status.data && <span className="font-mono text-xs text-muted">{t('shell.version', { version: status.data.version })}</span>}
+            {status.data && <span className="font-mono text-xs text-muted-foreground">{t('shell.version', { version: status.data.version })}</span>}
           </div>
         </div>
       </aside>
@@ -92,8 +92,8 @@ function NavLink({ item, label }: { item: NavItem; label: string }) {
     <Link
       to={item.to}
       activeOptions={{ exact: item.to === '/' }}
-      className="flex items-center gap-2.5 rounded-md border-l-2 border-transparent px-3 py-2 text-sm text-muted hover:bg-ink hover:text-text"
-      activeProps={{ className: 'border-accent! bg-ink text-text!', 'aria-current': 'page' }}
+      className="flex items-center gap-2.5 rounded-md border-l-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:bg-background hover:text-foreground"
+      activeProps={{ className: 'border-primary! bg-background text-foreground!', 'aria-current': 'page' }}
     >
       <Icon className="h-4 w-4" aria-hidden="true" />
       {label}

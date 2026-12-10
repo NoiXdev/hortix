@@ -28,7 +28,7 @@ export function TotpStep({ busy, error, onSubmit, onBack }: { busy: boolean; err
 
   return (
     <form noValidate onSubmit={handleSubmit(submit)} className="flex flex-col gap-4">
-      <p className="text-sm text-muted">{t('auth.totp.hint')}</p>
+      <p className="text-sm text-muted-foreground">{t('auth.totp.hint')}</p>
       <Field id="login-code" label={t('auth.totp.code')} error={errors.code?.message}>
         <Input
           id="login-code"
@@ -41,7 +41,7 @@ export function TotpStep({ busy, error, onSubmit, onBack }: { busy: boolean; err
         />
       </Field>
       {error && (
-        <p role="alert" className="text-sm text-fail">
+        <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}

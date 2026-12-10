@@ -147,7 +147,7 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
         </Field>
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">{t('policies.form.targets')}</legend>
-          {targets.data?.length === 0 && <p className="text-sm text-muted">{t('policies.form.noTargets')}</p>}
+          {targets.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('policies.form.noTargets')}</p>}
           {targets.data?.map((target) => (
             <label key={target.id} className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={selected.includes(target.id)} onChange={(e) => toggle(target.id, e.target.checked)} />
@@ -156,16 +156,16 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
           ))}
           {targets.error && <ErrorBanner error={targets.error} />}
           {targetsError ? (
-            <span role="alert" className="text-xs text-fail">
+            <span role="alert" className="text-xs text-destructive">
               {targetsError}
             </span>
           ) : (
-            <span className="text-xs text-muted">{t('policies.form.targetsHint')}</span>
+            <span className="text-xs text-muted-foreground">{t('policies.form.targetsHint')}</span>
           )}
         </fieldset>
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">{t('policies.form.channels')}</legend>
-          {channels.data?.length === 0 && <p className="text-sm text-muted">{t('policies.form.noChannels')}</p>}
+          {channels.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('policies.form.noChannels')}</p>}
           {channels.data?.map((channel) => (
             <label key={channel.id} className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={selectedChannels.includes(channel.id)} onChange={(e) => toggleChannel(channel.id, e.target.checked)} />
@@ -174,11 +174,11 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
           ))}
           {channels.error && <ErrorBanner error={channels.error} />}
           {channelsError ? (
-            <span role="alert" className="text-xs text-fail">
+            <span role="alert" className="text-xs text-destructive">
               {channelsError}
             </span>
           ) : (
-            <span className="text-xs text-muted">{t('policies.form.channelsHint')}</span>
+            <span className="text-xs text-muted-foreground">{t('policies.form.channelsHint')}</span>
           )}
         </fieldset>
         <fieldset className="flex flex-col gap-1.5">
@@ -190,7 +190,7 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
               </Field>
             ))}
           </div>
-          <span className="text-xs text-muted">{t('policies.form.retentionHint')}</span>
+          <span className="text-xs text-muted-foreground">{t('policies.form.retentionHint')}</span>
         </fieldset>
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>{t('common.cancel')}</Button>

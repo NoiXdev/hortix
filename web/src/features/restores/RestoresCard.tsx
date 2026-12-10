@@ -53,7 +53,7 @@ export function RestoresCard({ agent, job }: { agent: string; job: string }) {
                 </Td>
                 <Td>{r.created_by}</Td>
                 <Td>
-                  <Link to="/restores/$id" params={{ id: r.id }} className="text-accent hover:underline">
+                  <Link to="/restores/$id" params={{ id: r.id }} className="text-primary hover:underline">
                     {t('restores.history.open')}
                   </Link>
                 </Td>
@@ -62,7 +62,7 @@ export function RestoresCard({ agent, job }: { agent: string; job: string }) {
           </tbody>
         </Table>
       ) : (
-        !restores.error && <p className="text-sm text-muted">{t('common.loading')}</p>
+        !restores.error && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
       )}
     </section>
   );

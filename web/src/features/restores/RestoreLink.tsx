@@ -25,7 +25,7 @@ export function RestoreLink({
       to="/jobs/$agent/$job/restore"
       params={{ agent, job }}
       search={{ archive, ...(target ? { target } : {}), ...(preRestore ? { kind: 'pre-restore' as const } : {}) }}
-      className="text-accent hover:underline"
+      className="text-primary hover:underline"
     >
       {children}
     </Link>

@@ -15,13 +15,13 @@ export function TargetStep({ job, options, value, onChange }: { job: string; opt
       <h2 id="restore-target-legend" className="text-sm font-medium">
         {t('restores.wizard.target.legend')}
       </h2>
-      <p className="text-xs text-muted">{t('restores.wizard.target.hint', { job })}</p>
+      <p className="text-xs text-muted-foreground">{t('restores.wizard.target.hint', { job })}</p>
       {options.length === 0 ? (
-        <p className="text-sm text-muted">{t('restores.wizard.target.none', { job })}</p>
+        <p className="text-sm text-muted-foreground">{t('restores.wizard.target.none', { job })}</p>
       ) : (
         <div role="radiogroup" aria-labelledby="restore-target-legend" className="flex flex-col gap-1.5">
           {options.map((o) => (
-            <label key={o.id} className="flex items-center gap-2 text-sm has-[:disabled]:text-muted">
+            <label key={o.id} className="flex items-center gap-2 text-sm has-[:disabled]:text-muted-foreground">
               <input
                 type="radio"
                 name="restore-target"

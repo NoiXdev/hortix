@@ -46,11 +46,11 @@ export function CopyButton({ value, name, selectTarget }: { value: string; name:
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button aria-label={t('common.copyLabel', { name })} onClick={() => void copy()}>
-        {state === 'copied' ? <Check className="h-4 w-4 text-ok" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+        {state === 'copied' ? <Check className="h-4 w-4 text-success" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
         {t('common.copy')}
       </Button>
       {state !== 'idle' && (
-        <span role="status" className={cn('text-xs', state === 'failed' ? 'text-warn' : 'text-muted')}>
+        <span role="status" className={cn('text-xs', state === 'failed' ? 'text-warning' : 'text-muted-foreground')}>
           {state === 'copied' ? t('common.copied') : t('common.copyFailed')}
         </span>
       )}
@@ -79,7 +79,7 @@ export function CopyBlock({ label, value, wrap = false }: { label: string; value
         aria-labelledby={labelId}
         tabIndex={0}
         className={cn(
-          'max-h-80 overflow-auto rounded-md border border-border bg-ink px-3 py-2 font-mono text-xs text-text select-all focus-visible:border-accent focus-visible:outline-none',
+          'max-h-80 overflow-auto rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground select-all focus-visible:border-primary focus-visible:outline-none',
           wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre',
         )}
       >

@@ -66,10 +66,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts
           .filter((m) => m.tone === 'error')
           .map((m) => (
-            <div key={m.id} role="alert" className="flex items-start gap-2 rounded-md border border-fail/40 bg-surface px-4 py-2.5 text-sm text-text shadow-lg">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-fail" aria-hidden="true" />
+            <div key={m.id} role="alert" className="flex items-start gap-2 rounded-md border border-destructive/40 bg-card px-4 py-2.5 text-sm text-foreground shadow-lg">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
               <span className="max-w-md">{m.text}</span>
-              <button type="button" aria-label={t('common.close')} onClick={() => dismiss(m.id)} className="ml-2 text-muted hover:text-text">
+              <button type="button" aria-label={t('common.close')} onClick={() => dismiss(m.id)} className="ml-2 text-muted-foreground hover:text-foreground">
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
@@ -79,8 +79,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           {toasts
             .filter((m) => m.tone === 'success')
             .map((m) => (
-              <div key={m.id} className="flex items-center gap-2 rounded-md border border-border bg-surface px-4 py-2.5 text-sm text-text shadow-lg">
-                <CheckCircle2 className="h-4 w-4 text-ok" aria-hidden="true" />
+              <div key={m.id} className="flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2.5 text-sm text-foreground shadow-lg">
+                <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
                 {m.text}
               </div>
             ))}

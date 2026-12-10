@@ -14,13 +14,13 @@ import { JobsTable } from '../jobs/JobsTable.tsx';
 import type { Job } from '../jobs/sortJobs.ts';
 
 const HEALTHS: Health[] = ['failed', 'warning', 'unknown', 'ok'];
-const HEALTH_COLOR: Record<Health, string> = { failed: 'text-fail', warning: 'text-warn', unknown: 'text-unknown', ok: 'text-ok' };
+const HEALTH_COLOR: Record<Health, string> = { failed: 'text-destructive', warning: 'text-warning', unknown: 'text-muted-foreground', ok: 'text-success' };
 
 function Tile({ title, children }: { title: string; children: React.ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="rounded-lg border border-border bg-surface p-4">
-      <h2 id={id} className="mb-2 text-xs font-semibold text-muted">
+    <section aria-labelledby={id} className="rounded-lg border border-border bg-card p-4">
+      <h2 id={id} className="mb-2 text-xs font-semibold text-muted-foreground">
         {title}
       </h2>
       {children}
@@ -51,7 +51,7 @@ export function OverviewPage() {
     return (
       <>
         <PageHeader title={title} />
-        {error ? <ErrorBanner error={error} /> : <p className="text-sm text-muted">{t('common.loading')}</p>}
+        {error ? <ErrorBanner error={error} /> : <p className="text-sm text-muted-foreground">{t('common.loading')}</p>}
       </>
     );
   }
@@ -62,9 +62,9 @@ export function OverviewPage() {
       <>
         <PageHeader title={title} />
         <ErrorBanner error={error} />
-        <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-surface p-8">
+        <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-card p-8">
           <h2 className="text-base font-semibold">{t('overview.empty.title')}</h2>
-          <p className="text-sm text-muted">{t('overview.empty.body')}</p>
+          <p className="text-sm text-muted-foreground">{t('overview.empty.body')}</p>
           <Link to="/agents" className={buttonClass('primary')}>
             {t('overview.empty.cta')}
           </Link>
@@ -95,15 +95,15 @@ export function OverviewPage() {
               <ul className="flex flex-col gap-1 text-sm">
                 {down.map((a) => (
                   <li key={a.id} className="flex justify-between gap-3">
-                    <Link to="/agents/$id" params={{ id: a.id }} className="hover:text-accent">
+                    <Link to="/agents/$id" params={{ id: a.id }} className="hover:text-primary">
                       {a.name}
                     </Link>
-                    {a.last_seen_at ? <Age date={a.last_seen_at} /> : <span className="text-muted">{t('agents.details.never')}</span>}
+                    {a.last_seen_at ? <Age date={a.last_seen_at} /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted">{t('overview.tiles.allOnline')}</p>
+              <p className="text-sm text-muted-foreground">{t('overview.tiles.allOnline')}</p>
             )}
           </Tile>
           <Tile title={t('overview.tiles.jobs')}>
@@ -126,7 +126,7 @@ export function OverviewPage() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted">{targets.error && !targets.data ? t('overview.tiles.targetsUnavailable') : t('overview.tiles.noTargets')}</p>
+              <p className="text-sm text-muted-foreground">{targets.error && !targets.data ? t('overview.tiles.targetsUnavailable') : t('overview.tiles.noTargets')}</p>
             )}
           </Tile>
         </div>

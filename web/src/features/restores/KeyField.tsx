@@ -33,7 +33,7 @@ export function KeyField({ value, onChange, error }: { value: string; onChange: 
       />
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">{t('restores.wizard.key.upload')}</span>
-        <input type="file" className="text-sm text-muted" onChange={(e) => void upload(e)} />
+        <input type="file" className="text-sm text-muted-foreground" onChange={(e) => void upload(e)} />
       </label>
     </div>
   );

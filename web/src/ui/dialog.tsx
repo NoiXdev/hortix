@@ -56,7 +56,7 @@ export function Dialog({ open, onClose, title, children, size = 'default', dismi
       }}
       // m-auto: Tailwind's preflight resets the margin a native dialog
       // centres itself with.
-      className={cn(SIZE[size], 'm-auto max-w-[92vw] rounded-lg border border-border bg-surface p-0 text-text backdrop:bg-black/60')}
+      className={cn(SIZE[size], 'm-auto max-w-[92vw] rounded-lg border border-border bg-card p-0 text-foreground backdrop:bg-black/60')}
     >
       {open && (
         <>

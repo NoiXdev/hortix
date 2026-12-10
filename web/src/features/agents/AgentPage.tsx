@@ -21,7 +21,7 @@ import { RenameForm } from './RenameForm.tsx';
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-xs font-semibold text-muted">{label}</dt>
+      <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
       <dd className="text-sm">{children}</dd>
     </div>
   );
@@ -64,7 +64,7 @@ export function AgentPage() {
     return (
       <>
         <PageHeader title={t('shell.nav.agents')} />
-        {agent.error ? <ErrorBanner error={agent.error} /> : <p className="text-sm text-muted">{t('common.loading')}</p>}
+        {agent.error ? <ErrorBanner error={agent.error} /> : <p className="text-sm text-muted-foreground">{t('common.loading')}</p>}
       </>
     );
   }
@@ -84,13 +84,13 @@ export function AgentPage() {
           </Button>
         )}
       </PageHeader>
-      <Link to="/" className="-mt-4 text-sm text-muted hover:text-accent">
+      <Link to="/" className="-mt-4 text-sm text-muted-foreground hover:text-primary">
         ← {t('agents.back')}
       </Link>
       <ErrorBanner error={agent.error ?? jobs.error} />
       {renaming && canManage && <RenameForm id={a.id} name={a.name} onDone={() => setRenaming(false)} />}
 
-      <dl className="grid gap-4 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3">
+      <dl className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">
         <Detail label={t('agents.details.id')}>
           <span className="font-mono text-xs">{a.id}</span>
         </Detail>
@@ -105,10 +105,10 @@ export function AgentPage() {
           )}
         </Detail>
         <Detail label={t('agents.details.lastSeen')}>
-          {a.last_seen_at ? <Age date={a.last_seen_at} /> : <span className="text-muted">{t('agents.details.never')}</span>}
+          {a.last_seen_at ? <Age date={a.last_seen_at} /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}
         </Detail>
         <Detail label={t('agents.details.timezone')}>
-          {a.timezone ? <span className="font-mono">{a.timezone}</span> : <span className="text-muted">{t('agents.details.unknown')}</span>}
+          {a.timezone ? <span className="font-mono">{a.timezone}</span> : <span className="text-muted-foreground">{t('agents.details.unknown')}</span>}
         </Detail>
         <Detail label={t('agents.details.enrolled')}>
           <Age date={a.created_at} />
@@ -119,7 +119,7 @@ export function AgentPage() {
         <section className="flex flex-col gap-3">
           <div>
             <h2 className="text-base font-semibold">{t('agents.orphans.title')}</h2>
-            <p className="text-sm text-muted">{t('agents.orphans.hint')}</p>
+            <p className="text-sm text-muted-foreground">{t('agents.orphans.hint')}</p>
           </div>
           <Table>
             <thead>
@@ -144,7 +144,7 @@ export function AgentPage() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">{t('agents.jobsTitle')}</h2>
-        {jobs.data ? <JobsTable jobs={jobs.data} showHost={false} /> : <p className="text-sm text-muted">{t('common.loading')}</p>}
+        {jobs.data ? <JobsTable jobs={jobs.data} showHost={false} /> : <p className="text-sm text-muted-foreground">{t('common.loading')}</p>}
       </section>
     </div>
   );

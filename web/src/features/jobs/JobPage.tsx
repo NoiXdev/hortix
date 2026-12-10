@@ -28,7 +28,7 @@ export function JobPage() {
     return (
       <>
         <PageHeader title={name} />
-        {job.error ? <ErrorBanner error={job.error} /> : <p className="text-sm text-muted">{t('common.loading')}</p>}
+        {job.error ? <ErrorBanner error={job.error} /> : <p className="text-sm text-muted-foreground">{t('common.loading')}</p>}
       </>
     );
   }
@@ -42,7 +42,7 @@ export function JobPage() {
         <PageHeader title={<span className="font-mono">{j.name}</span>}>{isAdmin && j.present && <RunNowButton agent={agent} job={j.name} />}</PageHeader>
         <div className="-mt-4 flex flex-wrap items-center gap-3 text-sm">
           <StatusBadge health={j.health} />
-          <Link to="/agents/$id" params={{ id: j.agent_id }} className="hover:text-accent">
+          <Link to="/agents/$id" params={{ id: j.agent_id }} className="hover:text-primary">
             {j.agent_name}
           </Link>
           {!j.present && <Badge>{t('jobPage.absent')}</Badge>}
@@ -65,7 +65,7 @@ export function JobPage() {
           <tbody>
             {members.length === 0 && (
               <tr>
-                <Td colSpan={4} className="py-8 text-center text-muted">
+                <Td colSpan={4} className="py-8 text-center text-muted-foreground">
                   {t('jobPage.members.empty')}
                 </Td>
               </tr>

@@ -29,7 +29,7 @@ export function SelectionStep({ entries, value, onChange }: { entries: readonly 
           {t('restores.wizard.selection.paths')}
         </label>
       ) : (
-        <p className="text-sm text-muted">{t('restores.wizard.selection.onlyAll')}</p>
+        <p className="text-sm text-muted-foreground">{t('restores.wizard.selection.onlyAll')}</p>
       )}
       {entries && mode === 'paths' && (
         <div className="ml-6 flex flex-col gap-3">
@@ -41,12 +41,12 @@ export function SelectionStep({ entries, value, onChange }: { entries: readonly 
                   <input type="checkbox" value={e.path} checked={value.paths.includes(e.path)} onChange={(ev) => toggle(e.path, ev.currentTarget.checked)} />
                   <span className="break-all font-mono">{e.path}</span>
                   <Badge>{t(`restores.wizard.entryKind.${e.kind}`)}</Badge>
-                  <span className="font-mono text-xs text-muted">{format.bytes(e.size)}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{format.bytes(e.size)}</span>
                 </label>
               ))}
             </fieldset>
           ))}
-          {!selectionReady(value, entries) && <p className="text-sm text-fail">{t('restores.wizard.selection.nothing')}</p>}
+          {!selectionReady(value, entries) && <p className="text-sm text-destructive">{t('restores.wizard.selection.nothing')}</p>}
         </div>
       )}
       {hasGlobals(entries) && (
@@ -55,7 +55,7 @@ export function SelectionStep({ entries, value, onChange }: { entries: readonly 
             <input type="checkbox" checked={value.includeGlobals} onChange={(e) => onChange({ ...value, includeGlobals: e.currentTarget.checked })} />
             {t('restores.wizard.selection.globals')}
           </label>
-          {mode === 'paths' && <p className="ml-6 text-xs text-muted">{t('restores.wizard.selection.globalsHint')}</p>}
+          {mode === 'paths' && <p className="ml-6 text-xs text-muted-foreground">{t('restores.wizard.selection.globalsHint')}</p>}
         </div>
       )}
     </fieldset>

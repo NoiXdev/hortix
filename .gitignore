@@ -15,6 +15,7 @@ web/coverage/
 web/public/brand/
 web/src/brand/
 web/src/styles/tokens.css
+web/src/styles/brix-theme.css
 
 # internal/web/dist holds the committed placeholder index.html; anything else
 # there is the real build `make build` copies in for the duration of go build.

@@ -19,7 +19,7 @@ export function LanguageSelect({ id, ...aria }: Pick<ComponentProps<'select'>, '
       onChange={(e) => {
         if (isLang(e.target.value)) setLang(e.target.value);
       }}
-      className="h-8 rounded-md border border-border bg-ink px-2 text-sm text-text"
+      className="h-8 rounded-md border border-border bg-background px-2 text-sm text-foreground"
     >
       {LANGS.map((l) => (
         <option key={l} value={l}>

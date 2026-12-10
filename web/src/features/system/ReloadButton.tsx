@@ -61,7 +61,7 @@ export function ReloadButton({ className }: { className?: string }) {
           >
             <div className="flex flex-col gap-4">
               <p className="text-sm">{outcome.kind === 'warnings' ? t('system.reload.warningsIntro') : t('system.reload.failedIntro')}</p>
-              <ul className="flex flex-col gap-1 rounded-md border border-border bg-ink px-4 py-3 font-mono text-xs">
+              <ul className="flex flex-col gap-1 rounded-md border border-border bg-background px-4 py-3 font-mono text-xs">
                 {outcome.lines.map((line, i) => (
                   <li key={i} className="break-words">
                     {line}

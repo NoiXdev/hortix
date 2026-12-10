@@ -1,0 +1,213 @@
+/* ---------------------------------------------------------------------------
+   hortix — the Brix theme of the Hortix web UI. Dark-first: the dark block is
+   the brand palette of tokens.css verbatim (ink, surface, border, text, the
+   gold and the three backup states); the light block is derived from it, on
+   the paper background with ink text.
+
+   Gold is the brand and the primary role (primary buttons, the focus ring,
+   the selected navigation entry). It is never a status: success, warning and
+   destructive keep the Hortix states, and "unknown" is muted.
+
+   In light mode #C98400 is the brand rung, but it reads at 2.8:1 on paper, so
+   the deeper #8A5A00 carries primary text and fills. In dark mode the bright
+   #FFB020 is both, with ink on top.
+
+   Every role in @noix-dev/brix-tokens/contract.json is bound in both modes;
+   web/src/styles/brixTheme.test.ts holds the file to the Brix theme check and
+   to the brand tokens. The dark rule carries two selectors because the mode
+   class and `data-brix-theme` normally sit on the same element (the document
+   root), while a preview can put the theme on a subtree under a dark page.
+   --------------------------------------------------------------------------- */
+
+[data-brix-theme='hortix'] {
+    /* Surfaces and ink: the paper background, white panels, ink text and
+       warm greys that sit with the gold. */
+    --background: #f6f4ef;
+    --foreground: #0e1117;
+    --card: #ffffff;
+    --card-foreground: #0e1117;
+    --popover: #ffffff;
+    --popover-foreground: #0e1117;
+    --muted: #edeae3;
+    --muted-foreground: #565c68;
+    --secondary: #edeae3;
+    --secondary-foreground: #1a1f2b;
+    --accent: #f3ecdc;
+    --accent-foreground: #1a1f2b;
+    --border: #dfdbd2;
+    --input: #d3cec3;
+
+    /* The gold ramp: #C98400 is the brand rung on light backgrounds,
+       #FFB020 the bright one; the deeper rungs are the readable ones. A
+       slate blue is the second accent, the one hue that is clearly "not
+       the gold" and not a state. */
+    --brand: #c98400;
+    --brand-light: #ffb020;
+    --brand-dark: #8a5a00;
+    --brand-deep: #3d2800;
+    --brand-alt: #4263c9;
+    --brand-alt-light: #91a7ff;
+    --brand-alt-dark: #2f4a9e;
+    --brand-ink: #4b5160;
+
+    /* State. --primary is the deep gold: it is text and fill, and white on it
+       reads at 5.9:1 where white on the brand rung is 3:1. */
+    --primary: var(--brand-dark);
+    --primary-foreground: #ffffff;
+    --ring: var(--brand-dark);
+    --primary-on-wash: var(--primary);
+    --destructive: #b42318;
+    --destructive-on-wash: var(--destructive);
+    --warning: #c2410c;
+    --warning-foreground: #ffffff;
+    --warning-on-wash: #9a3412;
+    --success: #047857;
+    --success-foreground: #ffffff;
+    --success-on-wash: #065f46;
+
+    /* Progress bands follow the states, never the gold. */
+    --progress-high: #047857;
+    --progress-mid: #c2410c;
+    --progress-low: #b42318;
+
+    /* Shape and type: Tailwind's own md/lg radii, and the self-hosted
+       @fontsource stacks of tokens.css. */
+    --radius: 0.5rem;
+    --font-sans: Inter, system-ui, sans-serif;
+    --font-heading: var(--font-sans);
+    --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, Menlo, monospace;
+
+    --chart-1: #8a5a00;
+    --chart-2: #c98400;
+    --chart-3: #2f4a9e;
+    --chart-4: #4263c9;
+    --chart-5: #565c68;
+
+    /* Series roles: Brix's shared set for light mode. */
+    --series-1: #460011;
+    --series-2: #4d3a05;
+    --series-3: #096c45;
+    --series-4: #0985b2;
+    --series-5: #b575ff;
+
+    /* Code editor: Brix's shared syntax set on this theme's dark surface,
+       which the editor keeps under a light page too. The selection is the
+       bright gold at 40%. */
+    --syntax-tag: oklch(0.7 0.15 278);
+    --syntax-attribute: oklch(0.82 0.16 76);
+    --syntax-string: oklch(0.84 0.19 154);
+    --syntax-keyword: oklch(0.78 0.1 298);
+    --syntax-number: oklch(0.7 0.11 62);
+    --syntax-comment: oklch(0.62 0.025 60);
+    --syntax-meta: oklch(0.74 0.13 178);
+    --syntax-invalid: oklch(0.66 0.27 344);
+    --code-surface: #161b26;
+    --code-foreground: #f2f4f8;
+    --code-selection: #ffb02066;
+
+    --sidebar: #ffffff;
+    --sidebar-foreground: #0e1117;
+    --sidebar-primary: #8a5a00;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #f3ecdc;
+    --sidebar-accent-foreground: #1a1f2b;
+    --sidebar-border: #dfdbd2;
+    --sidebar-ring: #8a5a00;
+
+    /* No accent sets: these are what the accent utilities read. */
+    --accent-base: var(--brand-dark);
+    --accent-tint: #f7f0e1;
+}
+
+.dark [data-brix-theme='hortix'],
+[data-brix-theme='hortix'].dark {
+    /* The brand palette of tokens.css: ink, surface, border, text. */
+    --background: #0e1117;
+    --foreground: #f2f4f8;
+    --card: #161b26;
+    --card-foreground: #f2f4f8;
+    --popover: #161b26;
+    --popover-foreground: #f2f4f8;
+    --muted: #1e2336;
+    /* One step lighter than the brand's #6B7280 on the same grey ramp:
+       #6B7280 reads at 3.9:1 on ink, under the 4.5:1 secondary text needs. */
+    --muted-foreground: #9ca3af;
+    --secondary: #1e2336;
+    --secondary-foreground: #f2f4f8;
+    --accent: #232a3d;
+    --accent-foreground: #f2f4f8;
+    --border: #1e2336;
+    --input: #2a3147;
+
+    /* The ramp is restated, not inherited: the light rule matches this same
+       element. #FFB020 is the brand here and #C98400 its darker rung (the
+       hover of a gold fill). */
+    --brand: #ffb020;
+    --brand-light: #ffc85c;
+    --brand-dark: #c98400;
+    --brand-deep: #3d2800;
+    --brand-alt: #4263c9;
+    --brand-alt-light: #91a7ff;
+    --brand-alt-dark: #2f4a9e;
+    --brand-ink: #b4bac6;
+
+    /* The bright gold is text and fill, with ink on it. */
+    --primary: var(--brand);
+    --primary-foreground: #0e1117;
+    --ring: var(--brand);
+    --primary-on-wash: var(--brand);
+    --destructive: #f87171;
+    --destructive-on-wash: var(--destructive);
+    --warning: #fb923c;
+    --warning-foreground: #0e1117;
+    --warning-on-wash: #fdba74;
+    --success: #34d399;
+    --success-foreground: #052e1f;
+    --success-on-wash: #6ee7b7;
+
+    --progress-high: #34d399;
+    --progress-mid: #fb923c;
+    --progress-low: #f87171;
+
+    --radius: 0.5rem;
+    --font-sans: Inter, system-ui, sans-serif;
+    --font-heading: var(--font-sans);
+    --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, Menlo, monospace;
+
+    --chart-1: #ffb020;
+    --chart-2: #ffd27a;
+    --chart-3: #91a7ff;
+    --chart-4: #c5d0ff;
+    --chart-5: #9ca3af;
+
+    /* Series roles: Brix's shared set for dark mode. */
+    --series-1: #916748;
+    --series-2: #82986a;
+    --series-3: #77bcc0;
+    --series-4: #becbfc;
+    --series-5: #fee7f3;
+
+    --syntax-tag: oklch(0.7 0.15 278);
+    --syntax-attribute: oklch(0.82 0.16 76);
+    --syntax-string: oklch(0.84 0.19 154);
+    --syntax-keyword: oklch(0.78 0.1 298);
+    --syntax-number: oklch(0.7 0.11 62);
+    --syntax-comment: oklch(0.62 0.025 60);
+    --syntax-meta: oklch(0.74 0.13 178);
+    --syntax-invalid: oklch(0.66 0.27 344);
+    --code-surface: #161b26;
+    --code-foreground: #f2f4f8;
+    --code-selection: #ffb02066;
+
+    --sidebar: #161b26;
+    --sidebar-foreground: #f2f4f8;
+    --sidebar-primary: #ffb020;
+    --sidebar-primary-foreground: #0e1117;
+    --sidebar-accent: #1e2336;
+    --sidebar-accent-foreground: #f2f4f8;
+    --sidebar-border: #1e2336;
+    --sidebar-ring: #ffb020;
+
+    --accent-base: var(--brand);
+    --accent-tint: #2a2213;
+}

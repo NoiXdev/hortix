@@ -11,7 +11,7 @@ export function Badge({ children, mono = false, title, className }: { children: 
     <span
       title={title}
       className={cn(
-        'inline-flex items-center gap-1 rounded border border-border bg-ink px-1.5 py-0.5 text-xs text-muted',
+        'inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-xs text-muted-foreground',
         mono && 'font-mono',
         className,
       )}

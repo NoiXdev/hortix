@@ -1,33 +1,27 @@
 @import 'tailwindcss';
+/* The Brix token contract, the Hortix theme (copied from brand/brix-theme.css
+   by scripts/brand.mjs; never edited here) and the Brix component sources.
+   All three in this one file, so they share one Tailwind root. */
+@import '@noix-dev/brix-tokens';
+@import './brix-theme.css';
+@import '@noix-dev/brix-react/styles.css';
 /* Copied from brand/tokens.css by scripts/brand.mjs; never edited here. */
 @import './tokens.css';
 @import '@fontsource/inter/latin-400.css';
 @import '@fontsource/inter/latin-600.css';
 @import '@fontsource/jetbrains-mono/latin-400.css';
 
-/* Tailwind utilities (bg-ink, text-accent, text-ok, font-mono, ...) read the
-   brand tokens. Dark-first: there is no light palette. */
-@theme inline {
-  --color-ink: var(--hx-ink);
-  --color-surface: var(--hx-surface);
-  --color-border: var(--hx-border);
-  --color-text: var(--hx-text);
-  --color-muted: var(--hx-muted);
-  --color-paper: var(--hx-paper);
-  --color-accent: var(--hx-accent);
-  --color-accent-dim: var(--hx-accent-dim);
-  --color-ok: var(--hx-ok);
-  --color-warn: var(--hx-warn);
-  --color-fail: var(--hx-fail);
-  --color-unknown: var(--hx-unknown);
-  --font-sans: var(--hx-font-sans);
-  --font-mono: var(--hx-font-mono);
+/* Colours, fonts and radii come from the Brix roles the theme binds
+   (bg-background, text-primary, text-success, font-mono, ...). The dark
+   class on <html> is the colour mode (lib/appearance.ts). */
+html {
+  color-scheme: light;
 }
 
-html {
+html.dark {
   color-scheme: dark;
 }
 
 body {
-  @apply bg-ink font-sans text-text antialiased;
+  @apply antialiased;
 }

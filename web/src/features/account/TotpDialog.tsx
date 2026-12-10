@@ -91,7 +91,7 @@ export function TotpDialog({ onClose }: { onClose: () => void }) {
         <ConfirmForm secret={setup.data} busy={confirm.isPending} error={confirm.error} onSubmit={(v) => confirm.mutate(v)} onCancel={onClose} />
       ) : (
         <div className="flex flex-col gap-4">
-          {setup.busy && <p className="text-sm text-muted">{t('account.totp.setup.loading')}</p>}
+          {setup.busy && <p className="text-sm text-muted-foreground">{t('account.totp.setup.loading')}</p>}
           <ErrorBanner error={setup.error} />
           <div className="flex justify-end gap-2">
             <Button onClick={onClose}>{setup.error ? t('common.close') : t('common.cancel')}</Button>
@@ -132,7 +132,7 @@ function ConfirmForm({ secret, busy, error, onSubmit, onCancel }: ConfirmFormPro
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
-      <p className="text-sm text-muted">{t('account.totp.setup.scan')}</p>
+      <p className="text-sm text-muted-foreground">{t('account.totp.setup.scan')}</p>
       <div className="self-center rounded-md bg-white p-3">
         <QRCodeSVG value={secret.otpauth_url} size={176} role="img" aria-label={t('account.totp.setup.qr')} />
       </div>

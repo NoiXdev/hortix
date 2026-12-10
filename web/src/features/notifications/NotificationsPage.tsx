@@ -35,12 +35,12 @@ const DELIVERY_HEALTH: Record<'sent' | 'pending' | 'failed', Health> = { sent: '
 function Delivery({ channel }: { channel: Channel }) {
   const t = useT();
   const last = channel.last_delivery;
-  if (!last) return <span className="text-muted">{t('notifications.delivery.none')}</span>;
+  if (!last) return <span className="text-muted-foreground">{t('notifications.delivery.none')}</span>;
   const badge = <StatusBadge health={DELIVERY_HEALTH[last.status]} label={t(`notifications.delivery.${last.status}`)} />;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {last.error ? (
-        <span title={last.error} tabIndex={0} className="cursor-help rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        <span title={last.error} tabIndex={0} className="cursor-help rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
           {badge}
           <span className="sr-only">{t('notifications.delivery.error', { error: last.error })}</span>
         </span>
@@ -107,7 +107,7 @@ export function NotificationsPage() {
                   <Td>
                     <div className="flex flex-col gap-0.5">
                       <Badge className="self-start">{t(`notifications.type.${kindOf(channel)}`)}</Badge>
-                      <span className="font-mono text-xs text-muted">{where(channel)}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{where(channel)}</span>
                     </div>
                   </Td>
                   <Td>{t(`notifications.language.${channel.language === 'de' ? 'de' : 'en'}`)}</Td>
