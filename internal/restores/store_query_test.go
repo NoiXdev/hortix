@@ -68,7 +68,7 @@ func TestListOnlyStarted(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := e.st.Interrupt(ctx, e.agent, []string{ids["running"].String(), ids["blog"].String(), ids["planning"].String()}); err != nil {
+	if _, err := e.st.Interrupt(ctx, e.agent, []string{ids["running"].String(), ids["blog"].String(), ids["planning"].String()}, t0.Add(11*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 

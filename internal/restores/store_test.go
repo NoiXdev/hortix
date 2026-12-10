@@ -270,7 +270,7 @@ func TestStoreForeignAgentIgnored(t *testing.T) {
 	if f, err := e.st.Finish(ctx, foreign, result(running, true, "")); !errors.Is(err, ErrNotFound) || f.New || f.Restore.ID != uuid.Nil {
 		t.Errorf("Finish from another agent = %+v, %v; want ErrNotFound and no row", f, err)
 	}
-	if got, err := e.st.Interrupt(ctx, foreign, nil); err != nil || len(got) != 0 {
+	if got, err := e.st.Interrupt(ctx, foreign, nil, t0.Add(time.Hour)); err != nil || len(got) != 0 {
 		t.Errorf("Interrupt from another agent = %v, %v; want nothing", got, err)
 	}
 	if r := e.get(t, planning); r.State != StatePlanning || r.Plan != nil {
@@ -306,7 +306,7 @@ func TestPlanningExpires(t *testing.T) {
 	if err := e.st.SetPlanned(ctx, e.agent, planned(id, "")); !errors.Is(err, ErrState) {
 		t.Errorf("late SetPlanned = %v, want ErrState", err)
 	}
-	if got, err := e.st.Interrupt(ctx, e.agent, nil); err != nil || len(got) != 0 {
+	if got, err := e.st.Interrupt(ctx, e.agent, nil, e.clock.Now()); err != nil || len(got) != 0 {
 		t.Errorf("Interrupt = %v, %v; an expired plan is not interrupted", got, err)
 	}
 	if r := e.get(t, id); r.State != StatePlanFailed {
@@ -314,21 +314,39 @@ func TestPlanningExpires(t *testing.T) {
 	}
 }
 
+// TestInterrupt: of the agent's unfinished restores, those it does not list
+// and that were created (planning) or started (running) before it
+// connected become interrupted. A restore planned or started on the new
+// connection may be missing from the agent's report, which it took before
+// that message arrived, so it is left alone.
 func TestInterrupt(t *testing.T) {
 	ctx := context.Background()
 	e := newStoreEnv(t)
-	planning, kept, lost, done, planned := e.create(t), e.create(t), e.create(t), e.create(t), e.create(t)
+	planning, kept, lost, done, planned, lateStart, atConnect :=
+		e.create(t), e.create(t), e.create(t), e.create(t), e.create(t), e.create(t), e.create(t)
 	e.run(t, kept)
 	e.run(t, lost)
 	e.run(t, done)
 	e.plan(t, planned)
+	e.plan(t, lateStart)
+	e.plan(t, atConnect)
 	if _, err := e.st.Finish(ctx, e.agent, result(done, true, "")); err != nil {
+		t.Fatal(err)
+	}
+	connectedAt := t0.Add(2 * time.Minute)
+	e.clock.Set(connectedAt)
+	if err := e.st.MarkRunning(ctx, atConnect); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Set(t0.Add(3 * time.Minute))
+	newPlan := e.create(t)
+	if err := e.st.MarkRunning(ctx, lateStart); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.Set(t0.Add(5 * time.Minute))
 
 	// done is listed although final: the listing leaves it untouched.
-	got, err := e.st.Interrupt(ctx, e.agent, []string{kept.String(), done.String()})
+	got, err := e.st.Interrupt(ctx, e.agent, []string{kept.String(), done.String()}, connectedAt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,19 +357,22 @@ func TestInterrupt(t *testing.T) {
 			t.Errorf("returned %+v, want interrupted now with the restart error", r)
 		}
 	}
-	slices.SortFunc(ids, func(a, b uuid.UUID) int { return compareUUID(a, b) })
+	slices.SortFunc(ids, compareUUID)
 	want := []uuid.UUID{planning, lost}
-	slices.SortFunc(want, func(a, b uuid.UUID) int { return compareUUID(a, b) })
+	slices.SortFunc(want, compareUUID)
 	if !slices.Equal(ids, want) {
 		t.Errorf("interrupted %v, want %v", ids, want)
 	}
-	states := map[uuid.UUID]State{planning: StateInterrupted, lost: StateInterrupted, kept: StateRunning, done: StateFinished, planned: StatePlanned}
+	states := map[uuid.UUID]State{
+		planning: StateInterrupted, lost: StateInterrupted, kept: StateRunning, done: StateFinished, planned: StatePlanned,
+		newPlan: StatePlanning, lateStart: StateRunning, atConnect: StateRunning,
+	}
 	for id, st := range states {
 		if r := e.get(t, id); r.State != st {
 			t.Errorf("%s is %s, want %s", id, r.State, st)
 		}
 	}
-	if again, err := e.st.Interrupt(ctx, e.agent, []string{kept.String()}); err != nil || len(again) != 0 {
+	if again, err := e.st.Interrupt(ctx, e.agent, []string{kept.String()}, connectedAt); err != nil || len(again) != 0 {
 		t.Errorf("second Interrupt = %v, %v; want nothing new", again, err)
 	}
 }

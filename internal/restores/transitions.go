@@ -134,17 +134,22 @@ func (s *Store) Finish(ctx context.Context, agentID uuid.UUID, m *agentpb.Restor
 }
 
 // Interrupt marks interrupted, with errInterrupted, the restores of
-// agentID that are running or planning (within the expiry) and not listed
-// in inFlight, the ids of the restores the agent still has. It returns the
-// changed rows. A listed or final restore is left as it is.
-func (s *Store) Interrupt(ctx context.Context, agentID uuid.UUID, inFlight []string) ([]Restore, error) {
+// agentID that are not listed in inFlight (the ids of the restores the
+// agent still has) and that are planning (within the expiry) since before
+// connectedAt or running since before connectedAt. connectedAt is when the
+// agent's current connection began: a restore planned or started on it
+// may be missing from the agent's report, which the agent took before that
+// message arrived. It returns the changed rows. A listed or final restore
+// is left as it is.
+func (s *Store) Interrupt(ctx context.Context, agentID uuid.UUID, inFlight []string, connectedAt time.Time) ([]Restore, error) {
 	keep := map[string]bool{}
 	for _, raw := range inFlight {
 		if id, err := uuid.Parse(raw); err == nil {
 			keep[id.String()] = true
 		}
 	}
-	candidates, err := s.unfinished(ctx, agentID)
+	conn := connectedAt.UnixMilli()
+	candidates, err := s.unfinishedBefore(ctx, agentID, conn)
 	if err != nil {
 		return nil, err
 	}
@@ -154,9 +159,11 @@ func (s *Store) Interrupt(ctx context.Context, agentID uuid.UUID, inFlight []str
 			continue
 		}
 		now := s.now().UnixMilli()
-		// The state CAS skips a restore whose result came in meanwhile.
+		// The CAS skips a restore whose result came in meanwhile, or that
+		// was started again on the new connection.
 		res, err := s.DB.ExecContext(ctx, `UPDATE restores SET state = 'interrupted', error = ?, finished_at = ?, updated_at = ?
-			WHERE id = ? AND state = ?`, errInterrupted, now, now, c.ID.String(), string(c.State))
+			WHERE id = ? AND state = ? AND `+beforeConnect,
+			errInterrupted, now, now, c.ID.String(), string(c.State), conn, conn)
 		if err != nil {
 			return nil, fmt.Errorf("interrupt restore %s: %w", c.ID, err)
 		}
@@ -172,11 +179,15 @@ func (s *Store) Interrupt(ctx context.Context, agentID uuid.UUID, inFlight []str
 	return out, nil
 }
 
-// unfinished returns the restores of agentID that are running or planning
-// within the expiry.
-func (s *Store) unfinished(ctx context.Context, agentID uuid.UUID) ([]Restore, error) {
-	rows, err := s.DB.QueryContext(ctx, selectRestore+` WHERE target_agent_id = ? AND (state = 'running' OR `+livePlanning+`)`,
-		agentID.String(), s.cutoff())
+// beforeConnect matches a restore planning since before the connection or
+// running since before it; both ? are the connection's start (unix ms).
+const beforeConnect = `((state = 'planning' AND created_at < ?) OR (state = 'running' AND started_at < ?))`
+
+// unfinishedBefore returns the restores of agentID that are planning
+// (within the expiry) or running since before conn (unix ms).
+func (s *Store) unfinishedBefore(ctx context.Context, agentID uuid.UUID, conn int64) ([]Restore, error) {
+	rows, err := s.DB.QueryContext(ctx, selectRestore+` WHERE target_agent_id = ? AND (state = 'running' OR `+livePlanning+`)
+		AND `+beforeConnect, agentID.String(), s.cutoff(), conn, conn)
 	if err != nil {
 		return nil, fmt.Errorf("list unfinished restores of %s: %w", agentID, err)
 	}
