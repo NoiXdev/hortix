@@ -97,6 +97,12 @@ first; the tests skip without it) and a real Docker daemon:
   and a restore, without a hub.
 - `TestHubAgentRoundTrip`: hub and agent, run now, a scheduled run while the
   hub is down, revoke.
+- `TestHubAgentRestoreRoundTrip`: hub, agent and an app with a labelled
+  volume; run now, change the volume, then plan and start a restore of the
+  run's archive through the REST API, as the web wizard does. It checks the
+  volume's old contents, the restarted app, the safety backup in the bucket
+  and in the archive listing, the `restore.start` audit entry, and that no
+  backup ran during the restore unless as `skipped_busy`.
 - `TestHubAgentSFTPRoundTrip`: hub, agent and an OpenSSH server
   (`linuxserver/openssh-server`, pinned by tag) on one network, with a
   managed SFTP target in the hub config; run now puts the archive under
@@ -140,8 +146,9 @@ of the body>`, plus `X-Hortix-Event` and `X-Hortix-Delivery`). The channel's
 `language` (`en`, `de`) picks the texts. Policies route their jobs' events
 (`run_failed`, `run_missed`, `run_recovered`) to their channels;
 `agent_offline` and `agent_online` go to every channel; a channel's `events`
-filters both. `restore_finished` and `restore_failed` can be selected but are
-not emitted yet.
+filters both. A restore that finishes raises `restore_finished`, one that
+fails or is interrupted `restore_failed` (a failed plan raises nothing: it
+changed nothing); both are routed like the job's run events.
 
 - **Delivery:** every event is written to an outbox in the hub's database
   and sent by a dispatcher with a 30 s send timeout. A failed send is retried
@@ -157,6 +164,72 @@ not emitted yet.
   day), and sends one `run_recovered` when a run is ok again.
 - **Send test** sends a `test` event at once, outside the outbox and the
   retries.
+
+## Restore from the web UI
+
+An admin restores from a job's page: "Restore" on an archive opens the
+wizard (archive, selection, target host, confirmation, progress). The hub
+orchestrates; the target host's agent does the work with the same engine as
+`hortix restore`. The hub never decrypts an archive.
+
+- **Archives** come from listing the job's storage targets (30 s per
+  target, all at once), cross-checked with the run history. An archive has
+  a known manifest (`has_manifest`) when its run reported one or it is the
+  safety backup of an earlier restore.
+- **Planning:** the hub stores the restore as `planning` and sends the plan
+  request to the target host, which maps the archive's entries onto its own
+  containers of the same job and answers with the plan's lines (what is
+  replaced or dropped and recreated, what is stopped, what is skipped):
+  `planned`, or `plan_failed` with the reason (for example "nothing to
+  restore" when no entry maps). A restore still `planning` after 15 min
+  reads as `plan_failed` ("the host did not answer"); one the host lost
+  across a reconnect ends `plan_failed` too. Planning changes nothing.
+- **Start:** the admin types the job name to confirm (the API rejects any
+  other text with 422). The hub refuses with 409 when the host is offline,
+  the job is running, another restore of the job on that host is active, no
+  policy applies to the job there, or the archive's storage target was
+  deleted. Otherwise the restore is `running` and the host downloads,
+  verifies, takes the safety backup, stops the job's containers, restores
+  entry by entry and starts the containers again, reporting each stage. It
+  ends `finished` or `failed`; a failure after containers were stopped says
+  so (`left_stopped`).
+- **One operation per job:** the host holds the job's lock for the whole
+  restore. A backup running at the start fails the restore with "job <job>
+  is busy; nothing was changed"; a backup scheduled during the restore is
+  recorded `skipped_busy`.
+- **Key:** when the hub keeps its private key, nothing is asked. Otherwise
+  the wizard asks for the key file when the restore starts (and already
+  when planning, if the hub does not know the archive's manifest). The key
+  goes to the host inside the one message that needs it and is held in
+  memory for that request only: it is never stored, logged, audited or
+  returned, on the hub or the host.
+- **Safety backup:** before it writes, the host backs up the whole job (not
+  only the chosen entries) to the targets of the job's policy on that host,
+  under `<agent-id>/<job>/pre-restore/`. These archives are outside GFS
+  retention; the job's next normal run deletes those older than 7 days. The
+  restore page links to its safety backup, which can itself be restored.
+- **Interrupted:** a host that restarts during a restore no longer has it
+  in flight when it reconnects; the hub then marks it `interrupted` ("the
+  host restarted during the restore; containers may be stopped, check the
+  host"). A result the host buffered before the reconnect wins over that.
+  When the agent itself shuts down mid-restore, it stops at once if no
+  container was stopped yet, and otherwise lets the restore finish for up
+  to 90 s before it cancels it (the error then starts with "the agent shut
+  down during the restore").
+- **Audit and notifications:** a start writes `restore.start` (object
+  `<target-agent-id>/<job>`) to the audit log; the end raises
+  `restore_finished` or `restore_failed`.
+
+Known limitations:
+
+- The target host must have a job of the same name; restoring into a
+  renamed job needs the CLI (`hortix restore --from-job`).
+- A started restore cannot be cancelled.
+- The pre-restore archive of a job that never runs again is not cleaned
+  up; delete it from the target by hand.
+- An archive the hub has no manifest for (made without the hub, or before
+  its run history) needs the key to plan, and the host downloads the whole
+  archive to read the manifest.
 
 ## Missed runs and offline hosts
 

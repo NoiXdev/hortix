@@ -291,6 +291,17 @@ later optimisation.
   on another host, the target container's own credentials are used for the import.
 - **CLI:** `hortix restore <archive> --key <file>` works on a host with only the Docker socket
   and the archive (no hub), for the hub-is-gone case.
+- **Builder calls (Plan 5, restore from the UI):** a restore is a hub record in its own
+  `restores` table (`planning → planned | plan_failed`, then `running → finished | failed |
+  interrupted`), not a run row. The target agent plans and runs it over the existing agent
+  stream; the hub never decrypts an archive. Manifests come from the run history, then from
+  earlier safety backups, else the agent reads the archive (a head read is impossible: the
+  manifest is the last tar member, behind age and zstd), which needs the key. The target host
+  must have the same job name (`--from-job` stays CLI-only). The safety backup covers the
+  whole job, a superset of the affected entries, as in the CLI. Pre-restore retention is
+  unchanged: outside GFS, deleted after 7 days by the job's next normal run. A started
+  restore cannot be cancelled in v1. Details: `docs/specs/2026-12-09-hortix-plan-5-restore-ui-design.md`,
+  `docs/plans/2026-12-09-hortix-plan-5-restore-ui.md`.
 
 ## 8. Hub web UI
 
@@ -431,3 +442,13 @@ UI type: JetBrains Mono for IDs/values, Inter for copy.
 | Notifications SMTP + webhook; SQLite default | Claude |
 | Repo rename to `hortix`, image `noixdev/hortix`, MIT | Claude |
 | Second target type: SFTP instead of rsync. Archives are whole encrypted files, so rsync's delta transfer brings nothing; SFTP keeps the single static binary (no `rsync`/`ssh` in the image); the remote host needs only SSH with the SFTP subsystem | Claude |
+| Restore from the UI: own `restores` table; the target agent plans and restores over the agent stream; the hub never decrypts | Claude |
+| Restore manifests from run history, then safety backups, else the agent reads the archive with the key (no head read: the manifest is the last tar member) | Claude |
+| Restore onto another host needs the same job name; `--from-job` stays CLI-only. No cancel of a started restore in v1 | Claude |
+| Safety backup covers the whole job (superset, as in the CLI); pre-restore archives deleted after 7 days by the job's next normal run | Claude |
+| A restore still planning whose host reconnects without it ends `plan_failed` ("nothing was changed"), not `interrupted`: a plan changes nothing | Claude |
+| Only restores created (planning) or started (running) before the agent's current connection may be marked lost on reconnect, so a restore sent right after a reconnect is not judged by the earlier snapshot | Claude |
+| Agent shutdown mid-restore: cancel at once before any container is stopped, otherwise let the restore run up to 90 s more, so an agent update does not leave a nearly finished restore half-written | Claude |
+| A safety backup's link opens the wizard on the target host and finds its storage target from the archive listing (it lands on the target host's policy targets, not the source's) | Claude |
+| "Include database roles" with chosen entries replays only the roles of services whose database is chosen, so roles never land in an unrelated database server (where they could overwrite role passwords) | Claude |
+| A refused restore start (409) shows as a banner next to the start button, keeping the hub's reason visible | Claude |

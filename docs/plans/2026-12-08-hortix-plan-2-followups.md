@@ -382,3 +382,57 @@ Known limitations of missed runs and offline hosts are documented in
 - Event kinds the UI doesn't know (a future hub) are dropped from a channel
   on its next save.
 - No test checks that "Send test" is disabled while its request is pending.
+
+## From Plan 5
+
+Minors and accepted costs from the Plan 5 (restore from the UI) task
+reviews, judged safe to defer. Known limitations of restores are documented
+in `docs/development.md`.
+
+### Planning
+
+- Planning an archive the hub has no manifest for downloads and decrypts the
+  whole archive on the host. A manifest sidecar file next to each archive
+  would avoid the full download.
+
+### Agent
+
+- A corrupt restore result file found at connect is skipped, and the set of
+  finished restores lives in memory only: a `RestoreRun` delivered again
+  after an agent restart would run the restore again. Both rely on the hub
+  never re-sending `RestoreRun` for a restore that is no longer active;
+  persist the finished restore ids to drop that reliance.
+- An agent shutdown during a restore can outlast the 2 min
+  `stop_grace_period` in the worst case (the 90 s drain expires while the
+  containers are being started, then the start is cancelled).
+
+### Hub
+
+- A restore marked `running` whose host reconnects before `RestoreRun` is
+  pushed is marked `interrupted` by the host's in-flight report from the new
+  connection, although the host then runs it; its result is only logged as
+  a warning. Mark interrupted only restores whose `RestoreRun` went out
+  before the connection, not those started before it.
+- A planning or running restore whose message was lost on a connection that
+  opened before the restore was created waits for the next reconnect (or,
+  when planning, the 15 min expiry).
+- The archive listing's cross-check decodes every ok and partial run of the
+  job on each listing; its cost grows with the run history.
+- A result overwrites the restore's `started_at` with the host's clock, so a
+  final row mixes the hub's and the host's clocks. Keep the hub's start time
+  if a later change compares final rows.
+- `HubKeyKept` decrypts the hub key on every restore read, i.e. every 2 s
+  per open restore page; cache the answer until the key changes.
+
+### API
+
+- The restore bodies bound only `key` with a `maxLength`; the other strings
+  rely on the body size cap and the orchestrator's validation.
+- `GET /jobs/{agent}/{job}/archives` answers 200 with empty lists for an
+  unknown agent id (archives of revoked hosts must stay listable), so a
+  mistyped id shows an empty listing instead of a 404.
+
+### Web UI
+
+- "Plan again" does not check whether planning is possible and relies on the
+  hub's 409 banner.
