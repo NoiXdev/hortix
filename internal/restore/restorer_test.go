@@ -563,3 +563,33 @@ func TestRestorerReportsProgress(t *testing.T) {
 		t.Errorf("progress = %v\nwant       %v", got, want)
 	}
 }
+
+func TestRestorerReportsProgressForDatabaseEntries(t *testing.T) {
+	items := []item{
+		{entry: archive.Entry{Kind: archive.KindDB, Service: "db", Name: "shop", Path: archive.DBPath("db", "shop", ".dump")}, file: "DUMP"},
+		{entry: archive.Entry{Kind: archive.KindDBGlobals, Service: "db", Name: "_globals", Path: archive.GlobalsPath("db")}, file: "CREATE ROLE shop;\n"},
+	}
+	fx := newFixture(t, items, appContainer(), dbContainer("postgres"))
+	fx.f.ExecFunc = func(_ string, cmd, _ []string, stdin io.Reader, stdout io.Writer) (dockerx.ExecResult, error) {
+		answerPrecheck(cmd, stdout, "t")
+		if stdin != nil {
+			_, _ = io.Copy(io.Discard, stdin)
+		}
+		return dockerx.ExecResult{}, nil
+	}
+	type ev struct{ stage, detail string }
+	var got []ev
+	r := restore.NewRestorer(fx.f, "noixdev/hortix:test", nil, fx.safety)
+	r.Progress = func(stage, detail string) { got = append(got, ev{stage, detail}) }
+	p := fx.plan(restore.Selection{All: true, IncludeGlobals: true})
+	must(t, r.Execute(context.Background(), p, fx.job, fx.path, fx.ids(), fx.m))
+	want := []ev{
+		{"verify", ""}, {"safety_backup", ""}, {"stop", ""},
+		{"restore_entry", archive.GlobalsPath("db")},
+		{"restore_entry", archive.DBPath("db", "shop", ".dump")},
+		{"start", ""},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("progress = %v\nwant       %v", got, want)
+	}
+}

@@ -36,8 +36,6 @@ func TestFromSpec(t *testing.T) {
 	}{
 		{name: "s3", spec: &agentpb.TargetSpec{Id: "box", Type: "s3", S3: &agentpb.S3Spec{
 			Endpoint: "s3.example.test", Region: "eu-1", Bucket: "bkt", AccessKey: "AK", SecretKey: "SK"}}},
-		{name: "s3", spec: &agentpb.TargetSpec{Id: "box", Type: "s3", S3: &agentpb.S3Spec{
-			Endpoint: "s3.example.test", Region: "eu-1", Bucket: "bkt", AccessKey: "AK", SecretKey: "SK"}}},
 		{name: "sftp", spec: sftp(func(*agentpb.SFTPSpec) {})},
 		{name: "sftp default port", spec: sftp(func(s *agentpb.SFTPSpec) { s.Port = 0 })},
 		{name: "sftp bad key", spec: sftp(func(s *agentpb.SFTPSpec) { s.PrivateKey = "PK-not-a-key" }),
