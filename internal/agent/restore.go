@@ -97,8 +97,9 @@ func (h *RestoreHandler) plan(ctx context.Context, m *agentpb.RestorePlan) (arch
 	if err != nil {
 		return archive.Manifest{}, restore.Plan{}, err
 	}
-	// A key sent along is checked even when the manifest is known, so a
-	// mistyped key fails the plan rather than the run.
+	// A key sent along is parsed even when the manifest is known, so a
+	// malformed key fails the plan rather than the run. A valid but wrong
+	// key only fails at verify, during Run.
 	var ids []age.Identity
 	if len(m.GetIdentity()) > 0 || len(src.GetManifestJson()) == 0 {
 		if ids, err = parseIdentity(m.GetIdentity()); err != nil {
@@ -162,6 +163,13 @@ func (h *RestoreHandler) run(ctx context.Context, m *agentpb.RestoreRun, progres
 	if err != nil {
 		return err
 	}
+	// The policy is resolved first, so a job without one fails before the
+	// download.
+	p := h.Policy()
+	pol, ok := ResolvePolicy(p, job.Name)
+	if !ok {
+		return fmt.Errorf("no policy applies to job %s; the safety backup needs a target", job.Name)
+	}
 	progress("download", "")
 	local, release, err := h.download(ctx, m.GetSource())
 	if err != nil {
@@ -188,11 +196,6 @@ func (h *RestoreHandler) run(ctx context.Context, m *agentpb.RestoreRun, progres
 	}
 	defer func() { _ = lock.Unlock() }()
 
-	p := h.Policy()
-	pol, ok := ResolvePolicy(p, job.Name)
-	if !ok {
-		return fmt.Errorf("no policy applies to job %s; the safety backup needs a target", job.Name)
-	}
 	safety, err := h.safety(p, pol, lock, res)
 	if err != nil {
 		return fmt.Errorf("prepare the safety backup: %w; nothing was changed", err)
@@ -234,7 +237,9 @@ func (h *RestoreHandler) safety(p *agentpb.EffectivePolicy, pol *agentpb.PolicyS
 			return err
 		}
 		res.SafetyArchiveKey = target.PreRestoreKey(h.AgentID, j.Name, out.Backup.ArchiveName)
-		if raw, err := json.Marshal(out.Backup.Manifest); err == nil {
+		if raw, err := json.Marshal(out.Backup.Manifest); err != nil {
+			h.log().Warn("restore: cannot encode the safety manifest", "restore_id", res.GetRestoreId(), "err", err)
+		} else {
 			res.SafetyManifestJson = raw
 		}
 		return nil

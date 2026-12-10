@@ -95,12 +95,16 @@ func TestRunBusyJob(t *testing.T) {
 func TestRunNoPolicy(t *testing.T) {
 	fx := newRestoreFixture(t, restoreJob)
 	fx.policy.DefaultPolicyId = ""
-	got, _ := fx.run(t, fx.runMsg())
+	got, events := fx.run(t, fx.runMsg())
 	if got.GetOk() || got.GetError() != "no policy applies to job app; the safety backup needs a target" {
 		t.Fatalf("result = %+v", got)
 	}
 	if len(fx.touched()) != 0 || got.GetContainersLeftStopped() {
 		t.Errorf("engine touched: %v", fx.touched())
+	}
+	// The policy is resolved before the download: nothing was fetched.
+	if len(events) != 0 || slices.ContainsFunc(fx.store.Calls(), func(c string) bool { return strings.HasPrefix(c, "get ") }) {
+		t.Errorf("downloaded without a policy: progress %v, target calls %v", events, fx.store.Calls())
 	}
 }
 
@@ -125,6 +129,8 @@ func TestRunFailures(t *testing.T) {
 		wantErr     string
 		leftStopped bool
 		touched     []string
+		// safety is true when the safety backup ran and must be recorded.
+		safety bool
 	}{
 		{
 			name:    "bad key",
@@ -159,7 +165,7 @@ func TestRunFailures(t *testing.T) {
 				}
 			},
 			wantErr: "containers left stopped: app-web", leftStopped: true,
-			touched: []string{"stop app-web", "helper w1"},
+			touched: []string{"stop app-web", "helper w1"}, safety: true,
 		},
 	}
 	for _, tt := range tests {
@@ -176,6 +182,9 @@ func TestRunFailures(t *testing.T) {
 			}
 			if !slices.Equal(fx.touched(), tt.touched) {
 				t.Errorf("engine = %v, want %v", fx.touched(), tt.touched)
+			}
+			if tt.safety && (got.GetSafetyArchiveKey() == "" || len(got.GetSafetyManifestJson()) == 0) {
+				t.Errorf("safety backup not recorded: key %q, manifest %d bytes", got.GetSafetyArchiveKey(), len(got.GetSafetyManifestJson()))
 			}
 			if strings.Contains(got.GetError(), "NOT-A-KEY") || strings.Contains(got.GetError(), fx.key.String()) {
 				t.Errorf("identity in error: %q", got.GetError())
