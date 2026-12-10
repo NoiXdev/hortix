@@ -10,6 +10,7 @@ import (
 	"github.com/noixdev/hortix/internal/hubkey"
 	"github.com/noixdev/hortix/internal/hubrpc"
 	"github.com/noixdev/hortix/internal/restores"
+	"github.com/noixdev/hortix/internal/runs"
 	"github.com/noixdev/hortix/internal/target"
 )
 
@@ -36,4 +37,27 @@ func (h *hubProc) newRestores() {
 		},
 		Notify: h.notify, Drain: h.drain, Now: h.d.Now, Log: h.log,
 	}
+}
+
+// restoreAPI is the restore service the API uses: the orchestrator plans
+// and starts, the store reads restores, the lister lists archives.
+type restoreAPI struct {
+	*restores.Orchestrator
+	store  *restores.Store
+	lister *restores.Lister
+}
+
+// Get returns one restore.
+func (a restoreAPI) Get(ctx context.Context, id uuid.UUID) (restores.Restore, error) {
+	return a.store.Get(ctx, id)
+}
+
+// List returns the restores that started, newest first.
+func (a restoreAPI) List(ctx context.Context, f restores.ListFilter) ([]restores.Restore, error) {
+	return a.store.List(ctx, f)
+}
+
+// ListArchives lists the job's archives on every target.
+func (a restoreAPI) ListArchives(ctx context.Context, key runs.JobKey) (restores.Listing, error) {
+	return a.lister.List(ctx, key)
 }

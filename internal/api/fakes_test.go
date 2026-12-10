@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/noixdev/hortix/internal/catalog"
 	"github.com/noixdev/hortix/internal/hubkey"
 	"github.com/noixdev/hortix/internal/notify"
+	"github.com/noixdev/hortix/internal/restores"
+	"github.com/noixdev/hortix/internal/runs"
 )
 
 type clock struct {
@@ -156,4 +159,109 @@ func (s *fakeSender) count() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.sends)
+}
+
+// fakeRestores is the restore service with stored rows and settable
+// errors; it records what the API asked.
+type fakeRestores struct {
+	mu       sync.Mutex
+	rows     map[uuid.UUID]restores.Restore
+	listing  restores.Listing
+	keyKept  bool
+	planErr  error
+	startErr error
+
+	plans    []restores.PlanRequest
+	starts   []string // "<id> <key>"
+	filter   restores.ListFilter
+	archived runs.JobKey
+}
+
+func newFakeRestores() *fakeRestores {
+	return &fakeRestores{rows: map[uuid.UUID]restores.Restore{}, keyKept: true}
+}
+
+func (f *fakeRestores) Plan(_ context.Context, r restores.PlanRequest) (restores.Restore, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.plans = append(f.plans, r)
+	if f.planErr != nil {
+		return restores.Restore{}, f.planErr
+	}
+	row := restores.Restore{
+		ID: uuid.New(), SourceAgentID: r.SourceAgentID, Job: r.Job, TargetID: r.TargetID, ArchiveKey: r.ArchiveKey,
+		TargetAgentID: r.TargetAgentID, Selection: r.Selection, State: restores.StatePlanning, CreatedBy: r.By, CreatedAt: t0,
+	}
+	f.rows[row.ID] = row
+	return row, nil
+}
+
+func (f *fakeRestores) Start(_ context.Context, id uuid.UUID, key string) (restores.Restore, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.starts = append(f.starts, id.String()+" "+key)
+	if f.startErr != nil {
+		return restores.Restore{}, f.startErr
+	}
+	row, ok := f.rows[id]
+	if !ok {
+		return restores.Restore{}, restores.ErrNotFound
+	}
+	started := t0.Add(time.Minute)
+	row.State, row.StartedAt = restores.StateRunning, &started
+	f.rows[id] = row
+	return row, nil
+}
+
+func (f *fakeRestores) HubKeyKept(context.Context) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.keyKept
+}
+
+func (f *fakeRestores) Get(_ context.Context, id uuid.UUID) (restores.Restore, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	row, ok := f.rows[id]
+	if !ok {
+		return restores.Restore{}, restores.ErrNotFound
+	}
+	return row, nil
+}
+
+func (f *fakeRestores) List(_ context.Context, filter restores.ListFilter) ([]restores.Restore, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.filter = filter
+	var out []restores.Restore
+	for _, r := range f.rows {
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func (f *fakeRestores) ListArchives(_ context.Context, key runs.JobKey) (restores.Listing, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.archived = key
+	return f.listing, nil
+}
+
+// put stores a restore row.
+func (f *fakeRestores) put(r restores.Restore) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rows[r.ID] = r
+}
+
+func (f *fakeRestores) setErrs(plan, start error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.planErr, f.startErr = plan, start
+}
+
+func (f *fakeRestores) calls() (plans []restores.PlanRequest, starts []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.plans), slices.Clone(f.starts)
 }

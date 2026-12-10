@@ -72,6 +72,7 @@ type Deps struct {
 	Registry Registry
 	Pusher   Pusher
 	HubKey   HubKeyAPI
+	Restores Restores
 	// Reload re-reads the config file and returns the reconcile warnings.
 	// Its error is shown to the caller as a 422 listing its lines, so it
 	// must hold config errors only, which are secret-free.
@@ -181,6 +182,7 @@ func (s *server) registerRoutes() {
 	s.channelRoutes()
 	s.credentialRoutes()
 	s.userRoutes()
+	s.restoreRoutes()
 }
 
 // route registers one operation under prefix. Every operation states who may

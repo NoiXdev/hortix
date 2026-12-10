@@ -51,6 +51,8 @@ func adminMutations(s seeded) []routeCase {
 		{http.MethodPut, "/api/v1/users/{id}", "/api/v1/users/" + anyUserID, map[string]any{"role": "viewer"}},
 		{http.MethodDelete, "/api/v1/users/{id}", "/api/v1/users/" + anyUserID, nil},
 		{http.MethodDelete, "/api/v1/users/{id}/totp", "/api/v1/users/" + anyUserID + "/totp", nil},
+		{http.MethodPost, "/api/v1/restores", "/api/v1/restores", planBody()},
+		{http.MethodPost, "/api/v1/restores/{id}/start", "/api/v1/restores/" + s.restore.String() + "/start", map[string]any{"confirm": s.present}},
 	}
 }
 
@@ -96,6 +98,9 @@ func readRoutes(s seeded) []routeCase {
 		{http.MethodGet, "/api/v1/notifications/{id}", "/api/v1/notifications/" + s.channel.ID, nil},
 		{http.MethodGet, "/api/v1/credentials", "/api/v1/credentials", nil},
 		{http.MethodGet, "/api/v1/users", "/api/v1/users", nil},
+		{http.MethodGet, "/api/v1/jobs/{agent}/{job}/archives", job + "/archives", nil},
+		{http.MethodGet, "/api/v1/restores", "/api/v1/restores", nil},
+		{http.MethodGet, "/api/v1/restores/{id}", "/api/v1/restores/" + s.restore.String(), nil},
 	}
 }
 
@@ -156,7 +161,7 @@ func TestViewerCannotMutate(t *testing.T) {
 	t.Run("user list is admin-only", func(t *testing.T) {
 		wantProblem(t, f.do(request{method: http.MethodGet, path: "/api/v1/users", cookie: viewerC}), http.StatusForbidden, "forbidden")
 	})
-	if n := len(f.auditRows("agent.revoke")) + len(f.auditRows("token.create")); n != 0 {
+	if n := len(f.auditRows("agent.revoke")) + len(f.auditRows("token.create")) + len(f.auditRows("restore.start")); n != 0 {
 		t.Errorf("refused requests wrote %d audit rows", n)
 	}
 }
@@ -220,6 +225,7 @@ func TestAuditWritten(t *testing.T) {
 		{"job.run", request{method: http.MethodPost, path: job + "/run"}, "admin job.run " + jobObj + " "},
 		{"encryption.reveal", request{method: http.MethodPost, path: "/api/v1/encryption/reveal"}, "admin encryption.reveal hub-key "},
 		{"config.reload", request{method: http.MethodPost, path: "/api/v1/config/reload"}, "admin config.reload config "},
+		{"restore.start", request{method: http.MethodPost, path: "/api/v1/restores/" + s.restore.String() + "/start", body: map[string]any{"confirm": s.present}}, "admin restore.start " + jobObj + " "},
 		{"agent.rename", request{method: http.MethodPut, path: "/api/v1/agents/" + s.agent.String(), body: map[string]any{"name": "web2"}}, "admin agent.rename " + s.agent.String() + " "},
 		{"agent.revoke", request{method: http.MethodDelete, path: "/api/v1/agents/" + s.agent.String()}, "admin agent.revoke " + s.agent.String() + " "},
 		{"user.create", request{method: http.MethodPost, path: "/api/v1/users", body: map[string]any{"username": "erin", "password": newUserPW, "role": "viewer"}}, "admin user.create erin "},

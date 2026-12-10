@@ -195,6 +195,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{agent}/{job}/archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The job's archives on every storage target */
+        get: operations["list-archives"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{agent}/{job}/policy": {
         parameters: {
             query?: never;
@@ -368,6 +385,58 @@ export interface paths {
         put?: never;
         /** Copy a policy, a managed one included, into a new API-owned policy */
         post: operations["duplicate-policy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Restores that started, newest first */
+        get: operations["list-restores"];
+        put?: never;
+        /** Ask the target agent to plan restoring an archive */
+        post: operations["plan-restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restores/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One restore with its plan, progress and the archive's entries */
+        get: operations["get-restore"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restores/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a planned restore */
+        post: operations["start-restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -702,6 +771,40 @@ export interface components {
             readonly $schema?: string;
             agents: components["schemas"]["AgentView"][] | null;
         };
+        ArchiveView: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description The hub knows the archive's contents; without them the target host reads them, which needs the key */
+            has_manifest: boolean;
+            /** @description The object key, relative to the target's prefix */
+            key: string;
+            /**
+             * @description pre-restore is the safety backup a restore made before it wrote
+             * @enum {string}
+             */
+            kind: "backup" | "pre-restore";
+            name: string;
+            /** @description The run that made the archive; null when the run history does not know it */
+            run_id: string | null;
+            /** Format: int64 */
+            size_bytes: number;
+            target_id: string;
+            target_name: string;
+        };
+        ArchivesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/ArchivesOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Newest first */
+            archives: components["schemas"]["ArchiveView"][] | null;
+            /** @description The hub keeps its private key, so a restore needs no uploaded key */
+            hub_key_kept: boolean;
+            /** @description The targets that could not be listed */
+            target_errors: components["schemas"]["TargetErrorView"][] | null;
+        };
         AssignPolicyInputBody: {
             /**
              * Format: uri
@@ -935,6 +1038,15 @@ export interface components {
             /** @description Empty when the server takes mail without a login */
             username: string;
         } | null;
+        EntryView: {
+            /** @enum {string} */
+            kind: "db" | "db-globals" | "volume" | "path";
+            name: string;
+            path: string;
+            service: string;
+            /** Format: int64 */
+            size: number;
+        };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
             location?: string;
@@ -981,6 +1093,16 @@ export interface components {
              * @example https://example.com/errors/example
              */
             type: string;
+        };
+        IdOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/IdOutputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: uuid */
+            id: string;
         };
         JobView: {
             /**
@@ -1058,6 +1180,16 @@ export interface components {
             /** @enum {string} */
             trigger: "schedule" | "manual";
         } | null;
+        ListRestoresOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/ListRestoresOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Restores that started, newest first */
+            restores: components["schemas"]["RestoreSummary"][] | null;
+        };
         ListRunsOutputBody: {
             /**
              * Format: uri
@@ -1101,6 +1233,40 @@ export interface components {
             service: string;
             what: string[] | null;
         };
+        PlanRestoreInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/PlanRestoreInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The archive's key as the archive listing gives it */
+            archive_key: string;
+            job: string;
+            /** @description Write-only: the age identity (key file content) when the hub does not keep its private key and the hub does not know the archive's contents; passed to the host for this request only, never stored or returned */
+            key?: string;
+            selection: components["schemas"]["SelectionInput"];
+            /**
+             * Format: uuid
+             * @description The agent whose job made the archive
+             */
+            source_agent: string;
+            /**
+             * Format: uuid
+             * @description The agent that restores; it must have the job
+             */
+            target_agent: string;
+            /** @description The storage target holding the archive */
+            target_id: string;
+        };
+        PlanView: {
+            /** @description What the restore restores, one line each */
+            lines: string[] | null;
+            /** @description The containers it stops */
+            stop: string[] | null;
+            /** @description Archive entries the target host has no place for; they are skipped */
+            unmapped: string[] | null;
+        } | null;
         PoliciesOutputBody: {
             /**
              * Format: uri
@@ -1182,6 +1348,84 @@ export interface components {
             readonly $schema?: string;
             /** @description The new display name, 1-64 characters */
             name: string;
+        };
+        RestoreStepView: {
+            /** Format: date-time */
+            at: string;
+            /** @description The entry path for restore_entry */
+            detail: string;
+            /** @enum {string} */
+            stage: "download" | "verify" | "safety_backup" | "stop" | "restore_entry" | "start";
+        };
+        RestoreSummary: {
+            archive_key: string;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            error: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** @description The hub keeps its private key, so starting needs no uploaded key */
+            hub_key_kept: boolean;
+            /** Format: uuid */
+            id: string;
+            job: string;
+            /** @description The restore failed and left containers stopped */
+            left_stopped: boolean;
+            /** @description Null until the target host planned the restore */
+            plan: components["schemas"]["PlanView"];
+            /** @description The safety backup taken before the restore wrote, empty for none */
+            safety_archive_key: string;
+            selection: components["schemas"]["SelectionView"];
+            /** Format: uuid */
+            source_agent_id: string;
+            /** Format: date-time */
+            started_at: string | null;
+            /** @enum {string} */
+            state: "planning" | "planned" | "plan_failed" | "running" | "finished" | "failed" | "interrupted";
+            steps: components["schemas"]["RestoreStepView"][] | null;
+            /** Format: uuid */
+            target_agent_id: string;
+            target_id: string;
+        };
+        RestoreView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/RestoreView.json
+             */
+            readonly $schema?: string;
+            archive_key: string;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            /** @description The archive's entries from its manifest; empty while the hub does not know it */
+            entries: components["schemas"]["EntryView"][] | null;
+            error: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** @description The hub keeps its private key, so starting needs no uploaded key */
+            hub_key_kept: boolean;
+            /** Format: uuid */
+            id: string;
+            job: string;
+            /** @description The restore failed and left containers stopped */
+            left_stopped: boolean;
+            /** @description Null until the target host planned the restore */
+            plan: components["schemas"]["PlanView"];
+            /** @description The safety backup taken before the restore wrote, empty for none */
+            safety_archive_key: string;
+            selection: components["schemas"]["SelectionView"];
+            /** Format: uuid */
+            source_agent_id: string;
+            /** Format: date-time */
+            started_at: string | null;
+            /** @enum {string} */
+            state: "planning" | "planned" | "plan_failed" | "running" | "finished" | "failed" | "interrupted";
+            steps: components["schemas"]["RestoreStepView"][] | null;
+            /** Format: uuid */
+            target_agent_id: string;
+            target_id: string;
         };
         ResultView: {
             error: string;
@@ -1272,6 +1516,19 @@ export interface components {
             region: string;
             secret_key_set: boolean;
         } | null;
+        SelectionInput: {
+            /** @description Restore every entry; exclusive with paths */
+            all?: boolean;
+            /** @description Also restore the database globals (roles) */
+            include_globals?: boolean;
+            /** @description The entry paths to restore; exclusive with all */
+            paths?: string[] | null;
+        };
+        SelectionView: {
+            all: boolean;
+            include_globals: boolean;
+            paths: string[] | null;
+        };
         SessionView: {
             /**
              * Format: uri
@@ -1324,6 +1581,18 @@ export interface components {
             private_key_set: boolean;
             user: string;
         } | null;
+        StartRestoreInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/StartRestoreInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The job name, typed to confirm */
+            confirm: string;
+            /** @description Write-only: the age identity (key file content) when the hub does not keep its private key; passed to the host for this request only, never stored or returned */
+            key?: string;
+        };
         StatusOutputBody: {
             /**
              * Format: uri
@@ -1386,6 +1655,11 @@ export interface components {
             /** @description Write-only; an unencrypted OpenSSH or PEM private key */
             private_key?: string;
             user?: string;
+        };
+        TargetErrorView: {
+            error: string;
+            target_id: string;
+            target_name: string;
         };
         TargetOutcome: {
             /** Format: int32 */
@@ -2029,6 +2303,39 @@ export interface operations {
             };
         };
     };
+    "list-archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent id */
+                agent: string;
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchivesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "assign-job-policy": {
         parameters: {
             query?: never;
@@ -2549,6 +2856,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreatedOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-restores": {
+        parameters: {
+            query?: {
+                /** @description Only restores onto this agent id */
+                agent?: string;
+                /** @description Only restores of this job */
+                job?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListRestoresOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "plan-restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRestoreInputBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "start-restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartRestoreInputBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreView"];
                 };
             };
             /** @description Error */

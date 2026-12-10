@@ -21,6 +21,7 @@ type seeded struct {
 	present string // a job in the agent's latest inventory
 	absent  string // a job that dropped out of it
 	run     uuid.UUID
+	restore uuid.UUID // a planned restore of the present job
 }
 
 // seed creates an enrolled agent with one present and one absent job, a
@@ -81,5 +82,9 @@ func (f *fixture) seed() seeded {
 	}); err != nil {
 		f.t.Fatal(err)
 	}
-	return seeded{agent: agent, policy: p, target: tg, channel: ch, present: "shop", absent: "blog", run: run}
+	r := plannedRestore()
+	r.SourceAgentID, r.TargetAgentID, r.TargetID = agent, agent, tg.ID
+	r.ArchiveKey = agent.String() + "/shop/shop-20261208T090000Z.tar.zst.age"
+	f.rest.put(r)
+	return seeded{agent: agent, policy: p, target: tg, channel: ch, present: "shop", absent: "blog", run: run, restore: r.ID}
 }

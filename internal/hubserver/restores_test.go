@@ -2,6 +2,7 @@ package hubserver
 
 import (
 	"context"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -107,5 +108,46 @@ func TestHubWiresRestores(t *testing.T) {
 	}
 	if key != "restore:"+lost.ID.String() || !strings.Contains(event, `"kind":"restore_failed"`) {
 		t.Errorf("queued %s: %s", key, event)
+	}
+}
+
+// TestHubWiresRestoreAPI serves the restore routes from the hub's restore
+// store, archive lister and orchestrator.
+func TestHubWiresRestoreAPI(t *testing.T) {
+	f := testConfig(t)
+	f.Users = []config.User{{Username: "admin", Role: "admin", Password: adminPassword}}
+	h := startHub(t, f, Deps{})
+	st, err := store.Open(context.Background(), filepath.Join(f.Hub.DataDir, "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	agentID := uuid.New()
+	done := time.Now().Add(-time.Hour)
+	r := restores.Restore{
+		ID: uuid.New(), SourceAgentID: agentID, Job: "app", TargetID: "main", ArchiveKey: agentID.String() + "/app/x",
+		TargetAgentID: agentID, State: restores.StateFinished, CreatedBy: "admin", CreatedAt: done, StartedAt: &done, FinishedAt: &done,
+	}
+	if err := (&restores.Store{DB: st.DB()}).Create(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	plan := `{"source_agent":"` + agentID.String() + `","job":"app","archive_key":"` + r.ArchiveKey +
+		`","target_id":"main","target_agent":"` + agentID.String() + `","selection":{"all":true}}`
+	c := login(t, h, "admin", adminPassword)
+	tests := []struct {
+		method, path, body string
+		want               int
+	}{
+		{http.MethodGet, "/api/v1/restores/" + r.ID.String(), "", http.StatusOK},
+		{http.MethodGet, "/api/v1/restores/" + uuid.NewString(), "", http.StatusNotFound},
+		{http.MethodGet, "/api/v1/restores?agent=" + agentID.String(), "", http.StatusOK},
+		{http.MethodGet, "/api/v1/jobs/" + agentID.String() + "/app/archives", "", http.StatusOK},
+		// The orchestrator refuses an agent the catalogue does not know.
+		{http.MethodPost, "/api/v1/restores", plan, http.StatusUnprocessableEntity},
+	}
+	for _, tc := range tests {
+		if resp := c.do(t, tc.method, tc.path, tc.body); resp.StatusCode != tc.want {
+			t.Errorf("%s %s = %d, want %d\n%s", tc.method, tc.path, resp.StatusCode, tc.want, h.logs)
+		}
 	}
 }

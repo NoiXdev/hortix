@@ -63,6 +63,7 @@ type fixture struct {
 	reg    *fakeRegistry
 	pusher *fakePusher
 	key    *fakeHubKey
+	rest   *fakeRestores
 	logs   *syncBuf
 	srv    *server
 
@@ -77,6 +78,8 @@ func withHubURL(u string) option { return func(d *Deps) { d.HubURL = u } }
 func withConfigPath(p string) option { return func(d *Deps) { d.ConfigPath = p } }
 
 func withPublicURL(u string) option { return func(d *Deps) { d.PublicURL = u } }
+
+func withLog(l *slog.Logger) option { return func(d *Deps) { d.Log = l } }
 
 // newFixture builds the API over a fresh hub database with real services and
 // fake registry, pusher and hub key.
@@ -95,6 +98,7 @@ func newFixture(t *testing.T, opts ...option) *fixture {
 		reg:    &fakeRegistry{online: map[uuid.UUID]bool{}},
 		pusher: &fakePusher{calls: make(chan string, 16)},
 		key:    &fakeHubKey{},
+		rest:   newFakeRestores(),
 		logs:   &syncBuf{},
 		sender: &fakeSender{},
 	}
@@ -108,7 +112,7 @@ func newFixture(t *testing.T, opts ...option) *fixture {
 		Senders: map[string]notify.Sender{"email": f.sender, "webhook": f.sender}}
 	d := Deps{
 		Auth: f.auth, Setup: f.setup, Enroll: f.enroll, Catalog: f.cat, Runs: f.runs, Notify: f.notify,
-		Registry: f.reg, Pusher: f.pusher, HubKey: f.key,
+		Registry: f.reg, Pusher: f.pusher, HubKey: f.key, Restores: f.rest,
 		Reload: func(ctx context.Context) ([]string, error) {
 			f.reloadMu.Lock()
 			fn := f.reload
