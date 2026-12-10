@@ -60,15 +60,20 @@ func runConnected(ctx context.Context, d Deps, f config.File, c connection, log 
 		log.WarnContext(ctx, "cached policy unusable; waiting for the hub", "error", err)
 	}
 	sched := newScheduler(f, eng, log)
+	g, gctx := errgroup.WithContext(ctx)
 	sess := &agent.Session{
 		Scheduler: sched, Executor: exec, Outbox: &agent.Outbox{Dir: c.dataDir, Log: log},
-		Cache: cache, Current: current, Timezone: f.Agent.Timezone, Log: log,
+		Cache: cache, Current: current, Timezone: f.Agent.Timezone,
+		Restores:      newRestoreHandler(exec, sched, current.Load, log),
+		RestoreOutbox: &agent.RestoreOutbox{Dir: c.dataDir, Log: log},
+		// Agent shutdown cancels a running restore; Wait below lets it
+		// buffer its result first.
+		Context: gctx, Log: log,
 	}
 	sched.Exec, sched.OnDiscover, sched.Policy = sess.Exec, sess.OnDiscover, current.Load
 	exec.OnStart = sess.OnStart
 	log.InfoContext(ctx, "agent starting", "agent_id", c.id.AgentID().String(), "name", c.id.Name(), "hub", c.hubAddr)
 
-	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return sched.Run(gctx) })
 	g.Go(func() error {
 		return agent.RunStream(gctx, c.dial, sess, agent.StreamOptions{Version: buildinfo.Version, Now: d.Now, Log: log})
@@ -88,7 +93,9 @@ func runConnected(ctx context.Context, d Deps, f config.File, c connection, log 
 		onSignal(gctx, signals, func() { log.InfoContext(gctx, "SIGHUP ignored: policy comes from the hub") })
 		return nil
 	})
-	return ignoreCancel(ctx, g.Wait())
+	err = g.Wait()
+	sess.Wait()
+	return ignoreCancel(ctx, err)
 }
 
 // runStandalone runs the config file's policies without a hub; results go
@@ -162,6 +169,22 @@ func newExecutor(ctx context.Context, d Deps, f config.File, dataDir, agentID, n
 		Engine: eng, ScratchDir: scratch, AgentID: agentID, AgentName: name, HelperImage: helper,
 		Version: buildinfo.Version, Targets: target.FromSpec, Now: d.Now, Log: log,
 	}, eng, nil
+}
+
+// newRestoreHandler builds the handler of the hub's restore requests: it
+// works like exec (same engine, scratch dir, identity, helper image,
+// version and clock), finds jobs with sched's discovery and reads the
+// current effective policy through policy.
+func newRestoreHandler(exec *agent.Executor, sched *agent.Scheduler, policy func() *agentpb.EffectivePolicy, log *slog.Logger) *agent.RestoreHandler {
+	return &agent.RestoreHandler{
+		Engine: exec.Engine, ScratchDir: exec.ScratchDir, AgentID: exec.AgentID, AgentName: exec.AgentName,
+		Version: exec.Version, HelperImage: exec.HelperImage, Targets: target.FromSpec, Now: exec.Now,
+		Discover: func(ctx context.Context) ([]discovery.Job, error) {
+			jobs, _, err := sched.Discover(ctx)
+			return jobs, err
+		},
+		Policy: policy, Log: log,
+	}
 }
 
 func newScheduler(f config.File, eng dockerx.Engine, log *slog.Logger) *agent.Scheduler {

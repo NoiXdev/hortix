@@ -74,14 +74,24 @@ type policyStore interface {
 // while the hub was unreachable is not taken for a missed one. An inventory carries the zone schedules are
 // evaluated in (the Scheduler's rule: the policy's zone, else Timezone); a
 // pushed policy that changes it is reported with the next discovery.
+//
+// Restores (nil ignores restore requests with a warning) plans and runs the
+// restores the hub asks for, each on its own goroutine, never on the
+// receive goroutine; RestoreOutbox buffers their results like Outbox does
+// for runs (see session_restore.go). Context bounds them: when it ends (agent
+// shutdown) a running restore is cancelled, and its result is still
+// buffered. nil means context.Background(). Wait waits for them to end.
 type Session struct {
-	Scheduler sessionScheduler
-	Executor  jobRunner
-	Outbox    resultOutbox
-	Cache     policyStore
-	Current   *atomic.Pointer[agentpb.EffectivePolicy]
-	Timezone  string
-	Log       *slog.Logger
+	Scheduler     sessionScheduler
+	Executor      jobRunner
+	Outbox        resultOutbox
+	Cache         policyStore
+	Current       *atomic.Pointer[agentpb.EffectivePolicy]
+	Timezone      string
+	Restores      *RestoreHandler
+	RestoreOutbox *RestoreOutbox
+	Context       context.Context // the agent's lifetime; restores outlive a hub session
+	Log           *slog.Logger
 
 	mu sync.Mutex
 	// send is the current session's send; nil when not connected.
@@ -91,6 +101,11 @@ type Session struct {
 	// running holds the start of every run in flight, by run id: OnStart
 	// adds it, deliver removes it.
 	running map[string]*agentpb.RunStarted
+	// restoring holds the id of every restore in flight: from its
+	// RestoreRun until its result is buffered.
+	restoring map[string]bool
+	// restores counts the restore goroutines, for Wait.
+	restores sync.WaitGroup
 
 	// invMu serialises inventory reports, so they reach the hub in the order
 	// they were built; it is held across the (bounded) send.
@@ -104,9 +119,10 @@ type Session struct {
 
 // OnConnect starts a session: it sends the current inventory (once there
 // has been a discovery), then the start of every run in flight, oldest
-// first, then every buffered result, oldest first, without waiting for acks
-// in between. A start sent again, or after its result, changes nothing on
-// the hub.
+// first, then every buffered run result, oldest first, then every buffered
+// restore result and last RestoresInFlight, without waiting for acks in
+// between. A start sent again, or after its result, changes nothing on the
+// hub.
 func (s *Session) OnConnect(send func(*agentpb.AgentMessage) error) error {
 	s.invMu.Lock()
 	s.mu.Lock()
@@ -129,18 +145,21 @@ func (s *Session) OnConnect(send func(*agentpb.AgentMessage) error) error {
 		}
 	}
 
+	// Taken before the restore results are read: a restore that ends in
+	// between is then listed here or read there, never in neither.
+	restoring := s.restoresInFlight()
+
 	pending, err := s.Outbox.Pending()
 	if err != nil {
 		// Keep the session: the results stay buffered for the next one.
 		s.log().Error("session: read buffered results", "err", err)
-		return nil
 	}
 	for _, r := range pending {
 		if err := send(resultMessage(r)); err != nil {
 			return fmt.Errorf("send buffered result %s: %w", r.GetRunId(), err)
 		}
 	}
-	return nil
+	return s.reportRestores(send, restoring)
 }
 
 // OnMessage handles one hub message. It never ends the session: a message
@@ -158,6 +177,12 @@ func (s *Session) OnMessage(m *agentpb.HubMessage) error {
 		if err := s.Outbox.Ack(b.ResultAck.GetRunId()); err != nil {
 			s.log().Warn("session: drop acknowledged result", "err", err)
 		}
+	case *agentpb.HubMessage_RestorePlan:
+		s.planRestore(b.RestorePlan)
+	case *agentpb.HubMessage_RestoreRun:
+		s.runRestore(b.RestoreRun)
+	case *agentpb.HubMessage_RestoreAck:
+		s.ackRestore(b.RestoreAck.GetRestoreId())
 	}
 	return nil
 }

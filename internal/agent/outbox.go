@@ -42,10 +42,13 @@ func (o *Outbox) log() *slog.Logger {
 
 // checkRunID accepts only the canonical lowercase UUID form, so a run id
 // can never name a path outside the outbox.
-func checkRunID(id string) error {
+func checkRunID(id string) error { return checkUUID("run", id) }
+
+// checkUUID accepts only the canonical lowercase UUID form of a kind id.
+func checkUUID(kind, id string) error {
 	u, err := uuid.Parse(id)
 	if err != nil || u.String() != id {
-		return fmt.Errorf("invalid run id %q", id)
+		return fmt.Errorf("invalid %s id %q", kind, id)
 	}
 	return nil
 }
@@ -69,25 +72,9 @@ func (o *Outbox) Put(r *agentpb.RunResult) error {
 // file that does not decode is renamed to <name>.corrupt, logged and skipped
 // so it never blocks the delivery of the others.
 func (o *Outbox) Pending() ([]*agentpb.RunResult, error) {
-	entries, err := os.ReadDir(o.dir())
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
+	out, err := readBuffered(o.dir(), o.log(), func() *agentpb.RunResult { return &agentpb.RunResult{} })
 	if err != nil {
-		return nil, fmt.Errorf("read outbox: %w", err)
-	}
-	var out []*agentpb.RunResult
-	for _, e := range entries {
-		name := e.Name()
-		if !e.Type().IsRegular() || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, outboxExt) {
-			continue
-		}
-		r, err := o.read(name)
-		if err != nil {
-			o.quarantine(name, err)
-			continue
-		}
-		out = append(out, r)
+		return nil, err
 	}
 	slices.SortFunc(out, func(a, b *agentpb.RunResult) int {
 		return cmp.Or(
@@ -98,25 +85,51 @@ func (o *Outbox) Pending() ([]*agentpb.RunResult, error) {
 	return out, nil
 }
 
-func (o *Outbox) read(name string) (*agentpb.RunResult, error) {
-	raw, err := os.ReadFile(filepath.Join(o.dir(), name)) //nolint:gosec // name comes from listing the outbox directory
+// readBuffered decodes every <id>.pb file in dir, in no particular order. A
+// missing dir holds nothing; a file that does not decode is quarantined.
+func readBuffered[T proto.Message](dir string, log *slog.Logger, newT func() T) ([]T, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", name, err)
+		return nil, fmt.Errorf("read outbox: %w", err)
 	}
-	r := &agentpb.RunResult{}
-	if err := proto.Unmarshal(raw, r); err != nil {
-		return nil, fmt.Errorf("decode %s: %w", name, err)
+	var out []T
+	for _, e := range entries {
+		name := e.Name()
+		if !e.Type().IsRegular() || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, outboxExt) {
+			continue
+		}
+		m := newT()
+		if err := readMessage(filepath.Join(dir, name), m); err != nil {
+			quarantine(log, dir, name, err)
+			continue
+		}
+		out = append(out, m)
 	}
-	return r, nil
+	return out, nil
 }
 
-func (o *Outbox) quarantine(name string, cause error) {
-	from := filepath.Join(o.dir(), name)
+// readMessage decodes the file at path into m.
+func readMessage(path string, m proto.Message) error {
+	raw, err := os.ReadFile(path) //nolint:gosec // path is an outbox file named by a checked id or a directory listing
+	if err != nil {
+		return fmt.Errorf("read %s: %w", filepath.Base(path), err)
+	}
+	if err := proto.Unmarshal(raw, m); err != nil {
+		return fmt.Errorf("decode %s: %w", filepath.Base(path), err)
+	}
+	return nil
+}
+
+func quarantine(log *slog.Logger, dir, name string, cause error) {
+	from := filepath.Join(dir, name)
 	if err := os.Rename(from, from+corruptSuffix); err != nil {
-		o.log().Error("outbox: cannot quarantine unreadable result", "file", name, "cause", cause, "err", err)
+		log.Error("outbox: cannot quarantine unreadable result", "file", name, "cause", cause, "err", err)
 		return
 	}
-	o.log().Warn("outbox: quarantined unreadable result", "file", name+corruptSuffix, "cause", cause)
+	log.Warn("outbox: quarantined unreadable result", "file", name+corruptSuffix, "cause", cause)
 }
 
 // Ack removes the result of runID. Acknowledging an unknown run is a no-op.
