@@ -38,6 +38,12 @@ func TestRunning(t *testing.T) {
 			mustStarted(t, svc, agent, started(uuid.NewString(), "shop", t0))
 			mustResult(t, svc, agent, result(uuid.NewString(), "shop", agentpb.Status_STATUS_OK, t0.Add(time.Minute)))
 		}, false},
+		{"only skipped_busy and missed runs", func(t *testing.T, svc *Service, agent uuid.UUID) {
+			mustResult(t, svc, agent, result(uuid.NewString(), "shop", agentpb.Status_STATUS_SKIPPED_BUSY, t0))
+			if _, err := svc.RecordMissed(ctx, JobKey{AgentID: agent, Job: "shop"}, t0.Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
 		{"another job running", func(t *testing.T, svc *Service, agent uuid.UUID) {
 			mustStarted(t, svc, agent, started(uuid.NewString(), "blog", t0))
 		}, false},
