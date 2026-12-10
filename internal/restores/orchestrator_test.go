@@ -4,194 +4,17 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"filippo.io/age"
 	"github.com/google/uuid"
 
-	"github.com/noixdev/hortix/internal/agentpb"
 	"github.com/noixdev/hortix/internal/catalog"
 	"github.com/noixdev/hortix/internal/delivery"
-	"github.com/noixdev/hortix/internal/hubkey"
-	"github.com/noixdev/hortix/internal/notify"
-	"github.com/noixdev/hortix/internal/runs"
 )
-
-// orchCatalog is the catalogue of the orchestrator tests: the jobs it
-// knows, the target "s3-main" and whether a policy applies.
-type orchCatalog struct {
-	jobs     map[string]catalog.Job // "<agent>/<job>"
-	noPolicy bool
-}
-
-func (c *orchCatalog) GetJob(_ context.Context, agentID uuid.UUID, job string) (catalog.Job, error) {
-	if j, ok := c.jobs[agentID.String()+"/"+job]; ok {
-		return j, nil
-	}
-	return catalog.Job{}, catalog.ErrNotFound
-}
-
-func (c *orchCatalog) TargetSpec(_ context.Context, id string) (*agentpb.TargetSpec, error) {
-	if id != "s3-main" {
-		return nil, catalog.ErrNotFound
-	}
-	return &agentpb.TargetSpec{Id: id, Type: "s3", Name: "main"}, nil
-}
-
-func (c *orchCatalog) PolicyApplies(context.Context, catalog.Job) (bool, error) {
-	return !c.noPolicy, nil
-}
-
-// fakePush records every push and answers with err.
-type fakePush struct {
-	mu   sync.Mutex
-	msgs []*agentpb.HubMessage
-	err  error
-}
-
-func (p *fakePush) push(_ uuid.UUID, m *agentpb.HubMessage) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.msgs = append(p.msgs, m)
-	return p.err
-}
-
-func (p *fakePush) sent() []*agentpb.HubMessage {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]*agentpb.HubMessage(nil), p.msgs...)
-}
-
-// fakeNotify records the emitted events with their dedupe keys.
-type fakeNotify struct {
-	mu   sync.Mutex
-	evs  []notify.Event
-	keys []string
-}
-
-func (n *fakeNotify) Emit(_ context.Context, ev notify.Event, key string) error {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.evs, n.keys = append(n.evs, ev), append(n.keys, key)
-	return nil
-}
-
-type orchEnv struct {
-	*listerEnv
-	o           *Orchestrator
-	cat         *orchCatalog
-	push        *fakePush
-	notify      *fakeNotify
-	online      bool
-	running     bool
-	hubKey      *age.X25519Identity // nil: the hub does not keep its key
-	logs        *bytes.Buffer
-	connectedAt time.Time
-	known       string // an archive key whose manifest the run history knows
-	unknown     string // an archive key whose manifest nobody knows
-}
-
-func newOrchEnv(t *testing.T) *orchEnv {
-	t.Helper()
-	le := newListerEnv(t)
-	e := &orchEnv{
-		listerEnv: le, push: &fakePush{}, notify: &fakeNotify{}, online: true, logs: &bytes.Buffer{},
-		cat: &orchCatalog{jobs: map[string]catalog.Job{
-			le.agent.String() + "/shop": {AgentID: le.agent, Name: "shop", Present: true},
-		}},
-	}
-	e.storeRun(t, archiveName("shop", 2), agentpb.Status_STATUS_OK, `{"job":"shop"}`)
-	prefix := le.agent.String() + "/shop/"
-	e.known, e.unknown = prefix+archiveName("shop", 2), prefix+archiveName("shop", 5)
-	e.o = &Orchestrator{
-		Store: le.st, Lister: le.lister, Catalog: e.cat, Push: e.push.push,
-		Online:  func(uuid.UUID) bool { return e.online },
-		Running: func(context.Context, runs.JobKey) (bool, error) { return e.running, nil },
-		HubKey: func(context.Context) (age.Identity, error) {
-			if e.hubKey == nil {
-				return nil, hubkey.ErrNotKept
-			}
-			return e.hubKey, nil
-		},
-		ConnectedAt: func(context.Context, uuid.UUID) (time.Time, bool) { return e.connectedAt, !e.connectedAt.IsZero() },
-		Notify:      e.notify,
-		Now:         le.clock.Now,
-		Log:         slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-	}
-	return e
-}
-
-func (e *orchEnv) request(archiveKey, key string) PlanRequest {
-	return PlanRequest{
-		SourceAgentID: e.agent, Job: "shop", ArchiveKey: archiveKey, TargetID: "s3-main", TargetAgentID: e.agent,
-		Selection: Selection{All: true, IncludeGlobals: true}, Key: key, By: "admin",
-	}
-}
-
-// planned plans a restore of the known archive and answers it as the
-// agent would.
-func (e *orchEnv) planned(t *testing.T) Restore {
-	t.Helper()
-	ctx := context.Background()
-	r, err := e.o.Plan(ctx, e.request(e.known, ""))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := e.o.Planned(ctx, e.agent, planned(r.ID, "")); err != nil {
-		t.Fatal(err)
-	}
-	return e.get(t, r.ID)
-}
-
-// started plans and starts a restore with the hub key.
-func (e *orchEnv) started(t *testing.T) Restore {
-	t.Helper()
-	if e.hubKey == nil {
-		e.hubKey = newIdentity(t)
-	}
-	r := e.planned(t)
-	got, err := e.o.Start(context.Background(), r.ID, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return got
-}
-
-func newIdentity(t *testing.T) *age.X25519Identity {
-	t.Helper()
-	id, err := age.GenerateX25519Identity() //nolint:staticcheck // the hub key is X25519 (spec 6.3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id
-}
-
-// lastPlan returns the last pushed RestorePlan.
-func (e *orchEnv) lastPlan(t *testing.T) *agentpb.RestorePlan {
-	t.Helper()
-	msgs := e.push.sent()
-	for i := len(msgs) - 1; i >= 0; i-- {
-		if p := msgs[i].GetRestorePlan(); p != nil {
-			return p
-		}
-	}
-	t.Fatal("no RestorePlan pushed")
-	return nil
-}
-
-func (e *orchEnv) runs() []*agentpb.RestoreRun {
-	var out []*agentpb.RestoreRun
-	for _, m := range e.push.sent() {
-		if r := m.GetRestoreRun(); r != nil {
-			out = append(out, r)
-		}
-	}
-	return out
-}
 
 func TestPlanPushesRestorePlan(t *testing.T) {
 	e := newOrchEnv(t)
@@ -312,17 +135,21 @@ func TestPlanChecks(t *testing.T) {
 	}
 }
 
-// TestPlanPushFails: a plan that never reached the agent ends plan_failed
-// "agent offline"; one whose delivery is unknown stays planning.
+// TestPlanPushFails: a plan that never reached the agent ends plan_failed,
+// "agent offline" without a stream and "the request could not be sent to
+// the host" when the send failed; one whose delivery is unknown stays
+// planning.
 func TestPlanPushFails(t *testing.T) {
 	tests := []struct {
 		name      string
 		pushErr   error
 		wantErr   error
 		wantState State
+		wantText  string
 	}{
-		{"offline", delivery.ErrAgentOffline, ErrAgentOffline, StatePlanFailed},
-		{"timeout", delivery.ErrPushTimeout, nil, StatePlanning},
+		{"offline", delivery.ErrAgentOffline, ErrAgentOffline, StatePlanFailed, "agent offline"},
+		{"timeout", delivery.ErrPushTimeout, nil, StatePlanning, ""},
+		{"send failed", errSendFailed, errSendFailed, StatePlanFailed, "the request could not be sent to the host"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -336,8 +163,8 @@ func TestPlanPushFails(t *testing.T) {
 			if r.State != tc.wantState {
 				t.Errorf("state = %s, want %s", r.State, tc.wantState)
 			}
-			if tc.wantState == StatePlanFailed && r.Error != "agent offline" {
-				t.Errorf("error = %q, want agent offline", r.Error)
+			if r.Error != tc.wantText {
+				t.Errorf("error = %q, want %q", r.Error, tc.wantText)
 			}
 		})
 	}
@@ -420,5 +247,27 @@ func TestHubKeyKept(t *testing.T) {
 	e.hubKey = newIdentity(t)
 	if !e.o.HubKeyKept(context.Background()) {
 		t.Error("HubKeyKept = false with a kept key")
+	}
+}
+
+// TestPlanRequestRedactsKey: printing or logging a plan request never shows
+// its key.
+func TestPlanRequestRedactsKey(t *testing.T) {
+	e := newOrchEnv(t)
+	key := newIdentity(t).String()
+	r := e.request(e.known, key)
+	var logged bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&logged, nil))
+	log.Info("plan", "request", r, "pointer", &r)
+	log.Info("plan", slog.Any("request", r))
+	out := logged.String() + fmt.Sprintf("%v %+v %#v %v", r, r, r, &r)
+	if strings.Contains(out, key) || strings.Contains(out, "AGE-SECRET") {
+		t.Errorf("the key was printed:\n%s", out)
+	}
+	if !strings.Contains(out, "redacted") || !strings.Contains(out, r.ArchiveKey) {
+		t.Errorf("the request was not printed with its key redacted:\n%s", out)
+	}
+	if noKey := e.request(e.known, ""); strings.Contains(fmt.Sprint(noKey), "redacted") {
+		t.Errorf("a request without a key prints %v", noKey)
 	}
 }

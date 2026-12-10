@@ -12,17 +12,6 @@ import (
 	"github.com/noixdev/hortix/internal/notify"
 )
 
-// acks returns the restore ids of the pushed RestoreAcks.
-func (e *orchEnv) acks() []string {
-	var out []string
-	for _, m := range e.push.sent() {
-		if a := m.GetRestoreAck(); a != nil {
-			out = append(out, a.GetRestoreId())
-		}
-	}
-	return out
-}
-
 func TestPlannedAndProgress(t *testing.T) {
 	ctx := context.Background()
 	e := newOrchEnv(t)
@@ -226,5 +215,39 @@ func TestEmitOutlivesTheStream(t *testing.T) {
 	e.o.emit(context.Background(), r)
 	if len(n.errs) != 2 || n.errs[0] != nil || !n.deadlines[0] || n.errs[1] == nil {
 		t.Errorf("emit contexts: errs %v, deadlines %v; want live with a deadline, then cut by the drain", n.errs, n.deadlines)
+	}
+}
+
+// TestResultAfterInterrupt: a result for a restore already marked
+// interrupted is acknowledged (it changes nothing) but logged as a
+// warning with the agent's outcome, so the operator learns the host did
+// finish.
+func TestResultAfterInterrupt(t *testing.T) {
+	ctx := context.Background()
+	e := newOrchEnv(t)
+	r := e.started(t)
+	e.connectedAt = t0.Add(time.Minute)
+	e.clock.Set(t0.Add(2 * time.Minute))
+	if err := e.o.InFlight(ctx, e.agent, &agentpb.RestoresInFlight{}); err != nil {
+		t.Fatal(err)
+	}
+	e.logs.Reset()
+	if err := e.o.Result(ctx, e.agent, result(r.ID, false, "disk full")); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.get(t, r.ID); got.State != StateInterrupted {
+		t.Errorf("state = %s, want interrupted", got.State)
+	}
+	if acks := e.acks(); len(acks) != 1 || acks[0] != r.ID.String() {
+		t.Errorf("acks = %v, want the result acknowledged", acks)
+	}
+	logged := e.logs.String()
+	for _, want := range []string{"level=WARN", "restore_id=" + r.ID.String(), "ok=false", `"disk full"`} {
+		if !strings.Contains(logged, want) {
+			t.Errorf("log lacks %s:\n%s", want, logged)
+		}
+	}
+	if len(e.notify.evs) != 1 {
+		t.Errorf("emitted %d events, want only the interruption's", len(e.notify.evs))
 	}
 }

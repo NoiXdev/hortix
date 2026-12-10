@@ -43,6 +43,7 @@ func (o *Orchestrator) Progress(ctx context.Context, agentID uuid.UUID, m *agent
 // Result stores the agent's result of a running restore and acknowledges
 // it, also when the restore was final already (the agent's resend), so the
 // agent drops it; the call that ended the restore notifies. A result for a
+// restore marked interrupted is logged as a warning with its outcome. A result for a
 // restore that is not running yet is left with the agent, which resends
 // it on its next connect; one for a restore the hub does not know is
 // acknowledged, as nothing could ever take it.
@@ -62,6 +63,12 @@ func (o *Orchestrator) Result(ctx context.Context, agentID uuid.UUID, m *agentpb
 		o.log().InfoContext(ctx, "restore ended", "restore_id", fin.Restore.ID.String(), "agent_id", agentID.String(),
 			"job", fin.Restore.Job, "state", string(fin.Restore.State))
 		o.emit(ctx, fin.Restore)
+	case fin.Restore.State == StateInterrupted:
+		// The hub gave the restore up on a reconnect, but the host went on
+		// and ended it: the operator should know how.
+		o.log().WarnContext(ctx, "restore result for a restore marked interrupted; the host did end it",
+			"restore_id", fin.Restore.ID.String(), "agent_id", agentID.String(), "job", fin.Restore.Job,
+			"ok", m.GetOk(), "error", m.GetError(), "containers_left_stopped", m.GetContainersLeftStopped())
 	}
 	o.ack(ctx, agentID, m.GetRestoreId())
 	return nil

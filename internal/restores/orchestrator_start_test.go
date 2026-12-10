@@ -9,23 +9,30 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/noixdev/hortix/internal/catalog"
 	"github.com/noixdev/hortix/internal/delivery"
 	"github.com/noixdev/hortix/internal/runs"
 )
 
 func TestStartChecks(t *testing.T) {
 	tests := []struct {
-		name    string
-		setup   func(t *testing.T, e *orchEnv, r Restore) uuid.UUID
-		wantErr error
+		name      string
+		setup     func(t *testing.T, e *orchEnv, r Restore) uuid.UUID
+		wantErr   error
+		wantField string // an InvalidError on this field instead of wantErr
 	}{
-		{"offline", func(_ *testing.T, e *orchEnv, r Restore) uuid.UUID { e.online = false; return r.ID }, ErrAgentOffline},
-		{"busy", func(t *testing.T, e *orchEnv, r Restore) uuid.UUID { e.create(t); return r.ID }, ErrBusy},
-		{"job running", func(_ *testing.T, e *orchEnv, r Restore) uuid.UUID { e.running = true; return r.ID }, ErrJobRunning},
-		{"no policy", func(_ *testing.T, e *orchEnv, r Restore) uuid.UUID { e.cat.noPolicy = true; return r.ID }, ErrNoPolicy},
-		{"key required", func(_ *testing.T, e *orchEnv, r Restore) uuid.UUID { e.hubKey = nil; return r.ID }, ErrKeyRequired},
-		{"not planned", func(t *testing.T, e *orchEnv, _ Restore) uuid.UUID { return e.create(t) }, ErrNotReady},
-		{"unknown", func(*testing.T, *orchEnv, Restore) uuid.UUID { return uuid.New() }, ErrNotFound},
+		{"offline", func(_ *testing.T, e *orchEnv, r Restore) uuid.UUID { e.online = false; return r.ID }, ErrAgentOffline, ""},
+		{"busy", func(t *testing.T, e *orchEnv, r Restore) uuid.UUID { e.create(t); return r.ID }, ErrBusy, ""},
+		{"job running", func(_ *testing.T, e *orchEnv, r Restore) uuid.UUID { e.running = true; return r.ID }, ErrJobRunning, ""},
+		{"no policy", func(_ *testing.T, e *orchEnv, r Restore) uuid.UUID { e.cat.noPolicy = true; return r.ID }, ErrNoPolicy, ""},
+		{"key required", func(_ *testing.T, e *orchEnv, r Restore) uuid.UUID { e.hubKey = nil; return r.ID }, ErrKeyRequired, ""},
+		{"not planned", func(t *testing.T, e *orchEnv, _ Restore) uuid.UUID { return e.create(t) }, ErrNotReady, ""},
+		{"unknown", func(*testing.T, *orchEnv, Restore) uuid.UUID { return uuid.New() }, ErrNotFound, ""},
+		{"target gone", func(_ *testing.T, e *orchEnv, r Restore) uuid.UUID { e.cat.targetGone = true; return r.ID }, ErrTargetGone, ""},
+		{"job gone from the host", func(_ *testing.T, e *orchEnv, r Restore) uuid.UUID {
+			e.cat.jobs[e.agent.String()+"/shop"] = catalog.Job{AgentID: e.agent, Name: "shop"}
+			return r.ID
+		}, nil, "job"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -33,7 +40,13 @@ func TestStartChecks(t *testing.T) {
 			e.hubKey = newIdentity(t)
 			r := e.planned(t)
 			id := tc.setup(t, e, r)
-			if _, err := e.o.Start(context.Background(), id, ""); !errors.Is(err, tc.wantErr) {
+			_, err := e.o.Start(context.Background(), id, "")
+			if tc.wantField != "" {
+				var inv *InvalidError
+				if !errors.As(err, &inv) || inv.Field != tc.wantField {
+					t.Fatalf("Start = %v, want an InvalidError on %s", err, tc.wantField)
+				}
+			} else if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("Start = %v, want %v", err, tc.wantErr)
 			}
 			if got := e.get(t, r.ID); got.State != StatePlanned {
@@ -69,9 +82,10 @@ func TestStartPushesRestoreRun(t *testing.T) {
 	}
 }
 
-// TestStartOfflineReverts: a RestoreRun that never reached the agent puts
-// the restore back to planned; one whose delivery is unknown keeps it
-// running (the agent's in-flight report settles it).
+// TestStartOfflineReverts: a RestoreRun that never reached the agent (no
+// stream, or the send failed) puts the restore back to planned; one whose
+// delivery is unknown keeps it running (the agent's in-flight report
+// settles it).
 func TestStartOfflineReverts(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -81,6 +95,7 @@ func TestStartOfflineReverts(t *testing.T) {
 	}{
 		{"offline", delivery.ErrAgentOffline, ErrAgentOffline, StatePlanned},
 		{"timeout", delivery.ErrPushTimeout, nil, StateRunning},
+		{"send failed", errSendFailed, errSendFailed, StatePlanned},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

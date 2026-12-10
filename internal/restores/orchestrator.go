@@ -15,7 +15,6 @@ import (
 	"github.com/noixdev/hortix/internal/agentpb"
 	"github.com/noixdev/hortix/internal/catalog"
 	"github.com/noixdev/hortix/internal/delivery"
-	"github.com/noixdev/hortix/internal/hubkey"
 	"github.com/noixdev/hortix/internal/notify"
 	"github.com/noixdev/hortix/internal/runs"
 )
@@ -39,11 +38,15 @@ var (
 	// ErrBadKey means the uploaded key is not an age identity. It never
 	// carries the key.
 	ErrBadKey = errors.New("the key could not be read")
+	// ErrTargetGone means the storage target of a planned restore's
+	// archive was deleted since planning.
+	ErrTargetGone = errors.New("the archive's storage target no longer exists")
 )
 
-// InvalidError is a plan request whose Field names nothing restorable.
+// InvalidError is a request whose Field names nothing restorable.
 type InvalidError struct {
-	// Field is the request field: target_agent, archive_key or target_id.
+	// Field is the request field: target_agent, archive_key or target_id
+	// (Plan), or job (Start: the job left the host since planning).
 	Field  string
 	Detail string
 }
@@ -98,20 +101,6 @@ type Orchestrator struct {
 	// mu serialises the active check with Create (Plan) and with
 	// MarkRunning (Start), so two requests never both pass it.
 	mu sync.Mutex
-}
-
-// PlanRequest asks to plan restoring ArchiveKey (an archive of Job of
-// SourceAgentID on target TargetID) onto the same job of TargetAgentID.
-// Key is an uploaded age identity ("" for none); By is the user asking.
-type PlanRequest struct {
-	SourceAgentID uuid.UUID
-	Job           string
-	ArchiveKey    string
-	TargetID      string
-	TargetAgentID uuid.UUID
-	Selection     Selection
-	Key           string
-	By            string
 }
 
 // Plan stores a planning restore and asks the target agent to plan it.
@@ -229,10 +218,12 @@ func (o *Orchestrator) planNotSent(ctx context.Context, row Restore, pushErr err
 
 // Start starts a planned restore: the hub's compare-and-set to running,
 // then RestoreRun to the target agent with the identity (the request's
-// key, else the hub key, else ErrKeyRequired). A RestoreRun that never
-// reached the agent puts the restore back to planned and is
-// ErrAgentOffline; one whose delivery is unknown keeps it running, and the
-// agent's in-flight report on its next connect settles it.
+// key, else the hub key, else ErrKeyRequired). key is an uploaded age
+// identity ("" for none): a secret, never stored, logged or echoed. A
+// RestoreRun that never reached the agent puts the restore back to
+// planned and is ErrAgentOffline; one whose delivery is unknown keeps it
+// running, and the agent's in-flight report on its next connect settles
+// it.
 func (o *Orchestrator) Start(ctx context.Context, id uuid.UUID, key string) (Restore, error) {
 	r, spec, identity, err := o.claim(ctx, id, key)
 	if err != nil {
@@ -277,6 +268,9 @@ func (o *Orchestrator) claim(ctx context.Context, id uuid.UUID, key string) (Res
 		return Restore{}, nil, nil, err
 	}
 	spec, err := o.Catalog.TargetSpec(ctx, r.TargetID)
+	if errors.Is(err, catalog.ErrNotFound) {
+		return Restore{}, nil, nil, ErrTargetGone
+	}
 	if err != nil {
 		return Restore{}, nil, nil, fmt.Errorf("start restore: load target %s: %w", r.TargetID, err)
 	}
@@ -319,6 +313,9 @@ func (o *Orchestrator) checkStart(ctx context.Context, r Restore) error {
 	if err != nil {
 		return fmt.Errorf("start restore: %w", err)
 	}
+	if !j.Present {
+		return &InvalidError{Field: "job", Detail: "the job is no longer on the host"}
+	}
 	ok, err := o.Catalog.PolicyApplies(ctx, j)
 	if err != nil {
 		return fmt.Errorf("start restore: %w", err)
@@ -327,48 +324,6 @@ func (o *Orchestrator) checkStart(ctx context.Context, r Restore) error {
 		return ErrNoPolicy
 	}
 	return nil
-}
-
-// HubKeyKept reports whether the hub keeps its private key, so a request
-// needs no uploaded key.
-func (o *Orchestrator) HubKeyKept(ctx context.Context) bool {
-	_, err := o.HubKey(ctx)
-	if err != nil && !errors.Is(err, hubkey.ErrNotKept) {
-		o.log().WarnContext(ctx, "read the hub key", "error", err)
-	}
-	return err == nil
-}
-
-// identity returns the age identity for the agent: the uploaded key as the
-// trimmed text given, else the hub key, else ErrKeyRequired.
-func (o *Orchestrator) identity(ctx context.Context, key string) ([]byte, error) {
-	if strings.TrimSpace(key) != "" {
-		return uploadedKey(key)
-	}
-	id, err := o.HubKey(ctx)
-	if errors.Is(err, hubkey.ErrNotKept) {
-		return nil, ErrKeyRequired
-	}
-	if err != nil {
-		// hubkey's errors never carry key material.
-		return nil, fmt.Errorf("load the hub key: %w", err)
-	}
-	x, ok := id.(*age.X25519Identity)
-	if !ok {
-		return nil, fmt.Errorf("load the hub key: unexpected identity type %T", id)
-	}
-	return []byte(x.String()), nil
-}
-
-// uploadedKey returns key trimmed, with CRLF line ends made LF (a key
-// file saved on Windows), or ErrBadKey when it holds no age identity.
-func uploadedKey(key string) ([]byte, error) {
-	k := strings.TrimSpace(strings.ReplaceAll(key, "\r\n", "\n"))
-	ids, err := age.ParseIdentities(strings.NewReader(k))
-	if err != nil || len(ids) == 0 {
-		return nil, ErrBadKey
-	}
-	return []byte(k), nil
 }
 
 func selectionPB(s Selection) *agentpb.RestoreSelection {
