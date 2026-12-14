@@ -53,6 +53,7 @@ export const deRestores: Catalogue['restores'] = {
     next: 'Weiter',
     previous: 'Zurück',
     plan: 'Wiederherstellung planen',
+    archivePlaceholder: 'Archiv wählen',
     archive: {
       label: 'Archiv',
       chosen: 'Gewähltes Archiv',

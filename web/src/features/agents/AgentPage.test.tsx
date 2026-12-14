@@ -41,6 +41,20 @@ describe('AgentPage', () => {
     expect(new URL(requestsTo(fetchMock, 'GET /api/v1/jobs')[0].url).searchParams.get('agent')).toBe('a-web');
   });
 
+  it('shows the details as a description list and goes back to the overview from the page header', async () => {
+    const user = userEvent.setup();
+    mockApi({ ...routes('viewer'), 'GET /api/v1/agents': () => json({ agents: [] }), 'GET /api/v1/targets': () => json({ targets: [] }) });
+    const { history } = renderApp('/agents/a-web');
+    await screen.findByRole('heading', { name: 'web-1' });
+    const facts = document.querySelector('[data-slot="description-list"]') as HTMLElement;
+    expect(within(facts).getAllByRole('term').map((dt) => dt.textContent)).toEqual(['ID', 'Version', 'State', 'Last seen', 'Time zone', 'Enrolled']);
+    const back = within(screen.getByRole('main')).getByRole('link', { name: 'Overview' });
+    expect(back).toHaveAttribute('data-slot', 'page-header-back');
+    expect(back).toHaveAttribute('href', '/');
+    await user.click(back);
+    await waitFor(() => expect(history.location.pathname).toBe('/'));
+  });
+
   it('lets an admin rename the host inline', async () => {
     const fetchMock = mockApi(routes('admin', { 'PUT /api/v1/agents/a-web': () => json({ ...detail, name: 'web-2' }) }));
     renderApp('/agents/a-web');

@@ -8,10 +8,12 @@ import { chooseOption } from '../../test/select.ts';
 import { secretPlaces } from '../../test/secrets.ts';
 import { ARCHIVE, KEY, PLAN, SOURCE, walkToConfirm, wizardPath, wizardRoutes } from '../../test/restoreWizard.ts';
 
+// Each step as its label reads (Brix's Stepper starts it with the state as
+// hidden text) and its aria-current.
 const stepNames = () =>
   within(screen.getByRole('list', { name: 'Restore steps' }))
     .getAllByRole('listitem')
-    .map((li) => [li.textContent, li.getAttribute('aria-current')]);
+    .map((li) => [li.querySelector('[data-slot="stepper-label"]')?.textContent, li.getAttribute('aria-current')]);
 
 describe('RestoreWizard', () => {
   it('walks archive, selection, target host and confirm, then starts and opens the restore', async () => {
@@ -27,10 +29,10 @@ describe('RestoreWizard', () => {
     expect(screen.getByText('offsite')).toBeInTheDocument();
     expect(screen.getByText('3.0 MiB')).toBeInTheDocument();
     expect(stepNames()).toEqual([
-      ['1. Archive', 'step'],
-      ['2. Selection', null],
-      ['3. Target host', null],
-      ['4. Confirm', null],
+      ['Current: Archive', 'step'],
+      ['Upcoming: Selection', null],
+      ['Upcoming: Target host', null],
+      ['Upcoming: Confirm', null],
     ]);
 
     await user.click(screen.getByRole('button', { name: 'Next' }));
@@ -56,6 +58,53 @@ describe('RestoreWizard', () => {
     await waitFor(() => expect(history.location.pathname).toBe(`/restores/${RESTORE_ID}`));
     const start = await requestsTo(fetchMock, `POST /api/v1/restores/${RESTORE_ID}/start`)[0].clone().json();
     expect(start).toEqual({ confirm: 'db' });
+  });
+
+  it('marks the current wizard step', async () => {
+    const user = userEvent.setup();
+    mockApi(wizardRoutes());
+    renderApp(wizardPath());
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await screen.findByRole('radio', { name: 'Everything' });
+    expect(stepNames()).toEqual([
+      ['Done: Archive', null],
+      ['Current: Selection', 'step'],
+      ['Upcoming: Target host', null],
+      ['Upcoming: Confirm', null],
+    ]);
+    const states = within(screen.getByRole('list', { name: 'Restore steps' }))
+      .getAllByRole('listitem')
+      .map((li) => li.getAttribute('data-state'));
+    expect(states).toEqual(['done', 'current', 'upcoming', 'upcoming']);
+  });
+
+  it.each([
+    ['en', 'Choose an archive'],
+    ['de', 'Archiv wählen'],
+  ] as const)('shows a placeholder in the archive select (%s)', async (lang, placeholder) => {
+    mockApi(wizardRoutes({ archives: [archive({ key: 'db/y', name: 'y' })] }));
+    renderApp(wizardPath('target=t1'), { lang });
+    const select = await screen.findByRole('combobox', { name: lang === 'en' ? 'Archive' : 'Archiv' });
+    expect(select).toHaveTextContent(placeholder);
+  });
+
+  it('leaves no key material in storage after a full wizard run', async () => {
+    const user = userEvent.setup();
+    mockApi(wizardRoutes({ hubKeyKept: false, archives: [archive({ has_manifest: false, run_id: null })] }));
+    const ctx = renderApp(wizardPath());
+    await user.click(await screen.findByLabelText('Key file'));
+    await user.paste(KEY);
+    await walkToConfirm(user);
+    await screen.findByText(PLAN.lines[0]);
+    await user.type(screen.getByLabelText('Type the job name to confirm'), 'db');
+    await user.click(screen.getByRole('button', { name: 'Start restore' }));
+    await waitFor(() => expect(ctx.history.location.pathname).toBe(`/restores/${RESTORE_ID}`));
+
+    for (const storage of [localStorage, sessionStorage]) {
+      const entries = Object.keys(storage).map((k) => [k, storage.getItem(k) ?? ''] as const);
+      expect(entries.filter(([k]) => !k.startsWith('hortix.'))).toEqual([]);
+      expect(entries.filter(([, v]) => v.includes(KEY) || v.includes(KEY.slice(0, 24)))).toEqual([]);
+    }
   });
 
   it.each([

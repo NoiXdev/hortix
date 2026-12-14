@@ -47,6 +47,20 @@ describe('JobPage', () => {
     expect(screen.getByText('unknown label')).toBeInTheDocument();
   });
 
+  it('shows the policy facts as a description list and links back to the host from the page header', async () => {
+    const user = userEvent.setup();
+    mockApi(routes('viewer', { [`GET /api/v1/agents/${AGENT}`]: () => json({ id: AGENT, name: 'web-1', version: '1', online: true, revoked: false, last_seen_at: null, created_at: '2026-12-01T10:00:00Z', timezone: '', orphans: [] }), 'GET /api/v1/jobs': () => json({ jobs: [] }) }));
+    const { history } = renderApp(PATH);
+    const policy = await screen.findByRole('region', { name: 'Policy' });
+    await within(policy).findByText('offsite');
+    const facts = policy.querySelector('[data-slot="description-list"]') as HTMLElement;
+    expect(within(facts).getAllByRole('term').map((dt) => dt.textContent)).toEqual(['Policy', 'Schedule', 'Next run', 'Targets', 'Retention']);
+    const back = screen.getByRole('link', { name: 'web-1' });
+    expect(back).toHaveAttribute('data-slot', 'page-header-back');
+    await user.click(back);
+    await waitFor(() => expect(history.location.pathname).toBe(`/agents/${AGENT}`));
+  });
+
   it('shows an assigned policy without the default marker', async () => {
     mockApi(
       routes('viewer', {
@@ -95,7 +109,7 @@ describe('JobPage', () => {
     renderApp(PATH);
     const select = await screen.findByRole('combobox', { name: 'Policy' });
     expect(select).toBeDisabled();
-    const card = select.closest('section') as HTMLElement;
+    const card = select.closest('[data-slot="section"]') as HTMLElement;
     expect(await within(card).findByRole('alert')).toHaveTextContent('policy store unavailable');
   });
 

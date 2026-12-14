@@ -101,7 +101,10 @@ export function Shell() {
         ))}
       </NavSidebar>
       <main className="min-w-0 flex-1 px-8 py-8">
-        <div className="mx-auto max-w-6xl">
+        {/* Brix's PageHeader insets its head for heading a card; here it heads
+            the page, so the head drops its inline padding and the title, the
+            actions and the content below share one edge. */}
+        <div className="mx-auto max-w-6xl [&_[data-slot=page-head]]:px-0">
           <Outlet />
         </div>
       </main>

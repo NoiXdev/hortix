@@ -1,16 +1,9 @@
-import { Badge, type StateTone } from '@noix-dev/brix-react';
+import { Badge } from '@noix-dev/brix-react';
 import type { components } from '../api/schema';
 import { useT } from '../i18n/useT.ts';
+import { HEALTH_TONE, type Health } from './healthTone.ts';
 
-export type Health = 'ok' | 'warning' | 'failed' | 'unknown';
-
-// Brix's own state tones. Gold (the brand) is never a status tone.
-const TONE: Record<Health, StateTone> = {
-  ok: 'success',
-  warning: 'warning',
-  failed: 'danger',
-  unknown: 'neutral',
-};
+export type { Health } from './healthTone.ts';
 
 /** StatusBadge shows a job's health as a Brix Badge with a state tone and
  *  its dot. `label` replaces the health word where a status has its own (a
@@ -18,7 +11,7 @@ const TONE: Record<Health, StateTone> = {
 export function StatusBadge({ health, label }: { health: Health; label?: string }) {
   const t = useT();
   return (
-    <Badge tone={TONE[health]} dot>
+    <Badge tone={HEALTH_TONE[health]} dot>
       {label ?? t(`status.${health}`)}
     </Badge>
   );

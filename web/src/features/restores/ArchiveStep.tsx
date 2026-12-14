@@ -1,17 +1,8 @@
 import type { ReactNode } from 'react';
 import { formatDateTime, useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Badge, Card, FormField, SelectField, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
+import { Badge, Callout, Card, DescriptionList, FormField, SelectField, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { archiveId, type Archive, type Entry } from './wizardModel.ts';
-
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
-      <dd className="text-sm">{children}</dd>
-    </div>
-  );
-}
 
 /** EntriesTable lists an archive's entries: service, kind, path and size. */
 function EntriesTable({ entries }: { entries: readonly Entry[] }) {
@@ -80,14 +71,13 @@ export function ArchiveStep({
 
   return (
     <div className="flex flex-col gap-4">
-      {notFound && (
-        <p className="rounded-md border border-warning/40 bg-warning/10 px-4 py-2 text-sm">{t('restores.wizard.archive.notFound', { archive: requested ?? '' })}</p>
-      )}
+      {notFound && <Callout tone="warning">{t('restores.wizard.archive.notFound', { archive: requested ?? '' })}</Callout>}
       <FormField id="restore-archive" label={t('restores.wizard.archive.label')}>
         {(field) => (
           <SelectField
             {...field.attrs}
             value={archive ? archiveId(archive) : ''}
+            placeholder={t('restores.wizard.archivePlaceholder')}
             onValueChange={onChoose}
             options={archives.map((a) => ({
               value: archiveId(a),
@@ -98,17 +88,22 @@ export function ArchiveStep({
       </FormField>
       {archive && (
         <>
-          <dl role="group" aria-label={t('restores.wizard.archive.chosen')} className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Detail label={t('restores.wizard.archive.name')}>
-              <span className="break-all font-mono">{archive.name}</span>
-            </Detail>
-            <Detail label={t('restores.wizard.archive.target')}>{archive.target_name}</Detail>
-            <Detail label={t('restores.wizard.archive.size')}>{format.bytes(archive.size_bytes)}</Detail>
-            <Detail label={t('restores.wizard.archive.kind')}>
-              <Badge>{t(archive.kind === 'pre-restore' ? 'restores.archives.preRestore' : 'restores.archives.backup')}</Badge>
-            </Detail>
-            <Detail label={t('restores.wizard.archive.created')}>{formatDateTime(archive.created_at)}</Detail>
-          </dl>
+          <Card role="group" aria-label={t('restores.wizard.archive.chosen')}>
+            <DescriptionList
+              className="px-4"
+              columns={3}
+              items={[
+                { key: 'name', label: t('restores.wizard.archive.name'), value: archive.name },
+                { key: 'target', label: t('restores.wizard.archive.target'), value: archive.target_name },
+                { key: 'size', label: t('restores.wizard.archive.size'), value: format.bytes(archive.size_bytes) },
+                { key: 'kind', label: t('restores.wizard.archive.kind') },
+                { key: 'created', label: t('restores.wizard.archive.created'), value: formatDateTime(archive.created_at) },
+              ]}
+              value={(item) =>
+                item.key === 'kind' ? <Badge>{t(archive.kind === 'pre-restore' ? 'restores.archives.preRestore' : 'restores.archives.backup')}</Badge> : undefined
+              }
+            />
+          </Card>
           <section className="flex flex-col gap-2">
             <h2 className="text-base font-semibold">{t('restores.wizard.archive.contents')}</h2>
             {entries ? (

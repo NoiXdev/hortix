@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { Button, PageHeader } from '@noix-dev/brix-react';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { Button, Callout, PageHeader, Stepper, type StepperState } from '@noix-dev/brix-react';
 import { api, unwrap } from '../../api/client.ts';
 import { agentsQuery, archivesQuery, jobsQuery, restoreQuery, runQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
-import { cn } from '../../lib/cn.ts';
+import { useRouteNavigate } from '../../lib/routeNavigate.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { ArchiveStep } from './ArchiveStep.tsx';
@@ -32,6 +32,9 @@ import {
 
 const ROUTE = '/app/admin/jobs/$agent/$job/restore';
 
+// A step before the current one is done, the rest are still to come.
+const wizardStepState = (index: number, current: number): StepperState => (index < current ? 'done' : index === current ? 'current' : 'upcoming');
+
 /**
  * RestoreWizard restores one of a job's archives, for admins, at
  * /jobs/$agent/$job/restore?archive&target: Archive → Selection → Target
@@ -51,6 +54,7 @@ export function RestoreWizard() {
   const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
+  const onNavigate = useRouteNavigate();
   const queryClient = useQueryClient();
 
   const [step, setStep] = useState<Step>('archive');
@@ -140,31 +144,24 @@ export function RestoreWizard() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <PageHeader title={t('restores.wizard.title', { job })} />
-        <Link to="/jobs/$agent/$job" params={{ agent, job }} className="-mt-4 text-sm text-muted-foreground hover:text-primary">
-          ← {t('restores.wizard.back', { job })}
-        </Link>
-      </div>
+      <PageHeader
+        title={t('restores.wizard.title', { job })}
+        backTo={`/jobs/${encodeURIComponent(agent)}/${encodeURIComponent(job)}`}
+        backLabel={t('restores.wizard.back', { job })}
+        onNavigate={onNavigate}
+      />
 
-      <ol aria-label={t('restores.wizard.steps')} className="flex flex-wrap gap-2 text-sm">
-        {STEPS.map((s, i) => (
-          <li
-            key={s}
-            aria-current={s === step ? 'step' : undefined}
-            className={cn('rounded-full border px-3 py-1', s === step ? 'border-primary text-foreground' : 'border-border text-muted-foreground')}
-          >
-            <span aria-hidden="true">{i + 1}. </span>
-            {t(`restores.wizard.step.${s}`)}
-          </li>
-        ))}
-      </ol>
+      <Stepper
+        layout="horizontal"
+        label={t('restores.wizard.steps')}
+        steps={STEPS.map((s, i) => ({ id: s, label: t(`restores.wizard.step.${s}`), state: wizardStepState(i, STEPS.indexOf(step)) }))}
+      />
 
       <ErrorBanner error={archives.error} />
       {(archives.data?.target_errors ?? []).map((f) => (
-        <p key={f.target_id} className="rounded-md border border-warning/40 bg-warning/10 px-4 py-2 text-sm">
+        <Callout key={f.target_id} tone="warning">
           {t('restores.archives.targetError', { target: f.target_name, error: f.error })}
-        </p>
+        </Callout>
       ))}
 
       {!archives.data ? (

@@ -3,7 +3,7 @@ import { archivesQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
-import { Badge, Card, RelativeTime, Table, TableBody, TableCaption, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
+import { Badge, Callout, Card, RelativeTime, Table, TableBody, TableCaption, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RestoreLink } from './RestoreLink.tsx';
 
@@ -27,9 +27,9 @@ export function ArchivesCard({ agent, job }: { agent: string; job: string }) {
       <h2 className="text-base font-semibold">{t('restores.archives.title')}</h2>
       <ErrorBanner error={archives.error} />
       {failed.map((f) => (
-        <p key={f.target_id} className="rounded-md border border-warning/40 bg-warning/10 px-4 py-2 text-sm">
+        <Callout key={f.target_id} tone="warning">
           {t('restores.archives.targetError', { target: f.target_name, error: f.error })}
-        </p>
+        </Callout>
       ))}
       {archives.data ? (
         <Card className="py-1">

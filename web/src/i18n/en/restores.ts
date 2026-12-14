@@ -51,6 +51,7 @@ export const enRestores = {
     next: 'Next',
     previous: 'Back',
     plan: 'Plan the restore',
+    archivePlaceholder: 'Choose an archive',
     archive: {
       label: 'Archive',
       chosen: 'Chosen archive',

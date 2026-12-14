@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
-import { Button, FormField, Input } from '@noix-dev/brix-react';
+import { Button, Callout, FormField, Input } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RestoreStateBadge } from '../../ui/status.tsx';
 import { KeyField } from './KeyField.tsx';
@@ -103,8 +103,9 @@ export function ConfirmStep({
   if (restore.state === 'plan_failed') {
     return (
       <div className="flex flex-col gap-4">
-        <p className="text-sm font-semibold">{t('restores.wizard.confirm.planFailed')}</p>
-        {restore.error && <p className="rounded-md border border-border bg-card px-4 py-3 font-mono text-sm">{restore.error}</p>}
+        <Callout tone="danger" title={t('restores.wizard.confirm.planFailed')}>
+          {restore.error && <p className="break-words font-mono">{restore.error}</p>}
+        </Callout>
         <div>{back}</div>
       </div>
     );
@@ -135,7 +136,7 @@ export function ConfirmStep({
     >
       <ErrorBanner error={restoreError} />
       <PlanList label={t('restores.wizard.confirm.lines')} items={restore.plan?.lines ?? []} />
-      <p className="rounded-md border border-warning/40 bg-warning/10 px-4 py-2 text-sm">{t('restores.wizard.confirm.warning', { host })}</p>
+      <Callout tone="warning">{t('restores.wizard.confirm.warning', { host })}</Callout>
       {askKey && <KeyField value={keyValue} onChange={onKey} error={startIssues.key} />}
       <FormField id="restore-confirm" label={t('restores.wizard.confirm.job')} hint={t('restores.wizard.confirm.jobHint', { job })} error={startIssues.confirm ?? undefined}>
         {(field) => <Input {...field.attrs} className="font-mono" autoComplete="off" spellCheck={false} value={confirm} onChange={(e) => setConfirm(e.currentTarget.value)} />}

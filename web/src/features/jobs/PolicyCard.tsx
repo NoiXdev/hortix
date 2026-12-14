@@ -3,20 +3,12 @@ import { api, unwrap } from '../../api/client.ts';
 import { policiesQuery, targetsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
-import { Badge, FormField, RelativeTime, SelectField } from '@noix-dev/brix-react';
+import type { ReactNode } from 'react';
+import { Badge, DescriptionList, FormField, RelativeTime, Section, SectionContent, SectionHeader, SectionTitle, SelectField, type DescriptionItem } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { retentionText } from './retentionText.ts';
 import type { Job } from './sortJobs.ts';
-
-function Detail({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
-      <dd className="text-sm">{children}</dd>
-    </div>
-  );
-}
 
 // The option of the default policy. A select reserves the empty value for
 // "nothing chosen", and no policy id starts with a colon.
@@ -70,43 +62,54 @@ export function PolicyCard({ job }: { job: Job }) {
   const detail = effective ? policies.data?.find((p) => p.id === effective.id) : undefined;
   const targetName = (id: string) => targets.data?.find((x) => x.id === id)?.name ?? id;
 
+  // The facts as text where they are text; the rest drawn by the list's
+  // `value` render prop, by key.
+  const items: DescriptionItem[] = effective
+    ? [
+        { key: 'policy', label: t('jobPage.policy.title'), value: effective.name },
+        { key: 'schedule', label: t('jobPage.policy.schedule'), value: effective.schedule },
+        { key: 'nextRun', label: t('jobPage.policy.nextRun'), value: t('jobs.none') },
+        ...(detail
+          ? [
+              { key: 'targets', label: t('jobPage.policy.targets'), value: t('jobs.none') },
+              { key: 'retention', label: t('jobPage.policy.retention'), value: retentionText(detail.retention, t) },
+            ]
+          : []),
+      ]
+    : [];
+  const targetIds = detail?.target_ids ?? [];
+  const drawn: Record<string, ReactNode> = {
+    policy: effective?.is_default ? (
+      <span className="inline-flex items-center gap-2">
+        {effective.name}
+        <Badge>{t('jobPage.policy.default')}</Badge>
+      </span>
+    ) : undefined,
+    nextRun: job.next_run_at ? <RelativeTime datetime={job.next_run_at} className="font-mono text-sm" /> : undefined,
+    targets:
+      targetIds.length > 0 ? (
+        <ul className="flex flex-col gap-0.5">
+          {targetIds.map((id) => (
+            <li key={id}>{targetName(id)}</li>
+          ))}
+        </ul>
+      ) : undefined,
+  };
+
   return (
-    <section className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
-      <h2 className="text-base font-semibold">{t('jobPage.policy.title')}</h2>
-      <ErrorBanner error={policies.error ?? targets.error} />
-      {effective ? (
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Detail label={t('jobPage.policy.title')}>
-            <span className="inline-flex items-center gap-2">
-              {effective.name}
-              {effective.is_default && <Badge>{t('jobPage.policy.default')}</Badge>}
-            </span>
-          </Detail>
-          <Detail label={t('jobPage.policy.schedule')}>
-            <span className="font-mono">{effective.schedule}</span>
-          </Detail>
-          <Detail label={t('jobPage.policy.nextRun')}>{job.next_run_at ? <RelativeTime datetime={job.next_run_at} className="font-mono text-sm" /> : <span className="text-muted-foreground">{t('jobs.none')}</span>}</Detail>
-          {detail && (
-            <>
-              <Detail label={t('jobPage.policy.targets')}>
-                {detail.target_ids && detail.target_ids.length > 0 ? (
-                  <ul className="flex flex-col gap-0.5">
-                    {detail.target_ids.map((id) => (
-                      <li key={id}>{targetName(id)}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <span className="text-muted-foreground">{t('jobs.none')}</span>
-                )}
-              </Detail>
-              <Detail label={t('jobPage.policy.retention')}>{retentionText(detail.retention, t)}</Detail>
-            </>
-          )}
-        </dl>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t('jobPage.policy.none')}</p>
-      )}
-      {isAdmin && <PolicySelect job={job} agent={job.agent_id} />}
-    </section>
+    <Section region>
+      <SectionHeader>
+        <SectionTitle as="h2">{t('jobPage.policy.title')}</SectionTitle>
+      </SectionHeader>
+      <SectionContent className="flex flex-col gap-4">
+        <ErrorBanner error={policies.error ?? targets.error} />
+        {effective ? (
+          <DescriptionList columns={3} items={items} value={(item) => drawn[item.key ?? '']} />
+        ) : (
+          <p className="text-muted-foreground">{t('jobPage.policy.none')}</p>
+        )}
+        {isAdmin && <PolicySelect job={job} agent={job.agent_id} />}
+      </SectionContent>
+    </Section>
   );
 }

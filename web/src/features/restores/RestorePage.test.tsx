@@ -24,6 +24,17 @@ function routes(role: 'admin' | 'viewer', view: () => unknown) {
   };
 }
 
+// The words of each Timeline entry, in the order drawn.
+const stepTexts = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole('listitem')
+    .map((li) => li.querySelector('[data-slot="timeline-action"]')?.textContent);
+// The tone of each entry's marker: its state.
+const stepTones = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole('listitem')
+    .map((li) => li.querySelector('[data-slot="timeline-entry"]')?.getAttribute('data-tone'));
+
 afterEach(() => vi.useRealTimers());
 
 describe('RestorePage', () => {
@@ -34,16 +45,30 @@ describe('RestorePage', () => {
     mockApi(routes('viewer', () => restoreView({ state: 'finished', finished_at: at(9), steps })));
     renderApp(`/restores/${RESTORE_ID}`, { lang });
     const list = await screen.findByRole('list', { name: lang === 'en' ? 'Steps' : 'Schritte' });
-    expect(within(list).getAllByRole('listitem').map((li) => li.textContent?.replace(/\d{2}:\d{2}:\d{2}.*$/, '').trim())).toEqual(names);
+    expect(stepTexts(list)).toEqual(names);
     expect(screen.getAllByText(badge).length).toBeGreaterThan(0);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['running', ['success', 'success', 'success', 'info']],
+    ['finished', ['success', 'success', 'success', 'success']],
+    ['failed', ['success', 'success', 'success', 'danger']],
+    ['interrupted', ['success', 'success', 'success', 'danger']],
+  ] as const)('lists restore steps in order on the restore page with their states (%s)', async (state, tones) => {
+    mockApi(routes('viewer', () => restoreView({ state, steps: steps.slice(0, 4) })));
+    renderApp(`/restores/${RESTORE_ID}`);
+    const list = await screen.findByRole('list', { name: 'Steps' });
+    expect(list.closest('[data-slot="timeline"]')).not.toBeNull();
+    expect(stepTexts(list)).toEqual(['Downloading the archive', 'Verifying the archive', 'Safety backup', 'Stopping containers']);
+    expect(stepTones(list)).toEqual(tones);
   });
 
   it('shows the steps that arrived, even when intermediate ones are missing', async () => {
     mockApi(routes('viewer', () => restoreView({ state: 'failed', error: 'disk full', steps: [steps[0], steps[4]] })));
     renderApp(`/restores/${RESTORE_ID}`);
     const list = await screen.findByRole('list', { name: 'Steps' });
-    expect(within(list).getAllByRole('listitem').map((li) => li.textContent?.replace(/\d{2}:\d{2}:\d{2}.*$/, '').trim())).toEqual([
+    expect(stepTexts(list)).toEqual([
       'Downloading the archive',
       'Restoring volumes/pgdata',
     ]);

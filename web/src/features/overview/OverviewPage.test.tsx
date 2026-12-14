@@ -62,6 +62,37 @@ describe('OverviewPage', () => {
     expect(screen.getByText('3.0 MiB')).toBeInTheDocument();
   });
 
+  it('shows overview counters as stat tiles with status tones', async () => {
+    mockApi(routes());
+    renderApp('/');
+    await rows();
+    const tile = (label: string) => {
+      const el = screen.getByText(label).closest('[data-slot="stat-tile"]') as HTMLElement;
+      return {
+        value: el.querySelector('[data-slot="stat-tile-value"]')?.textContent,
+        tone: el.querySelector('[data-slot="stat-tile-state"] [data-slot="badge"]')?.getAttribute('data-tone') ?? null,
+        inked: el.querySelector('[data-slot="stat-tile-value"]')?.className.includes('text-destructive-on-wash'),
+      };
+    };
+    expect(tile('Hosts online')).toMatchObject({ value: '1 / 2', tone: 'warning' });
+    expect(tile('Failed jobs')).toEqual({ value: '3', tone: 'danger', inked: true });
+    expect(tile('Jobs with warnings')).toMatchObject({ value: '1', tone: 'warning' });
+    expect(tile('Jobs with unknown health')).toMatchObject({ value: '1', tone: 'neutral' });
+    expect(tile('Healthy jobs')).toMatchObject({ value: '1', tone: 'success' });
+  });
+
+  it('draws a zero counter without a status tone', async () => {
+    mockApi(routes({ 'GET /api/v1/jobs': () => json({ jobs: [jobs[0]] }), 'GET /api/v1/agents': () => json({ agents: [web] }) }));
+    renderApp('/');
+    await rows();
+    const failed = screen.getByText('Failed jobs').closest('[data-slot="stat-tile"]') as HTMLElement;
+    expect(failed.querySelector('[data-slot="stat-tile-value"]')).toHaveTextContent('0');
+    expect(failed.querySelector('[data-slot="stat-tile-state"]')).toBeNull();
+    const hosts = screen.getByText('Hosts online').closest('[data-slot="stat-tile"]') as HTMLElement;
+    expect(hosts.querySelector('[data-slot="stat-tile-state"]')).toBeNull();
+    expect(screen.getByText('All hosts are online.')).toBeInTheDocument();
+  });
+
   it('marks the rows of an offline host and links to the host and job pages', async () => {
     mockApi(routes());
     renderApp('/');

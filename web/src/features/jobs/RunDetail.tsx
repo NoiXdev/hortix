@@ -1,23 +1,15 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from '@tanstack/react-router';
-import { Card, PageHeader, RelativeTime, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
+import { useParams } from '@tanstack/react-router';
+import { Callout, Card, DescriptionList, PageHeader, RelativeTime, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { runQuery, targetsQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
+import { useRouteNavigate } from '../../lib/routeNavigate.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RunStatusBadge } from '../../ui/status.tsx';
 import { formatDuration, runDuration } from './duration.ts';
-
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
-      <dd className="text-sm">{children}</dd>
-    </div>
-  );
-}
 
 /**
  * RunDetail is one run at /jobs/$agent/$job/runs/$id: status and times,
@@ -32,17 +24,14 @@ export function RunDetail() {
   const format = useFormat();
   const run = useQuery({ ...runQuery(id), refetchInterval: (q) => (q.state.data?.status === 'running' ? POLL_MS : false) });
   const targets = useQuery(targetsQuery);
-  const back = (
-    <Link to="/jobs/$agent/$job" params={{ agent, job }} className="-mt-4 text-sm text-muted-foreground hover:text-primary">
-      ← {t('jobPage.run.back', { job })}
-    </Link>
-  );
+  const onNavigate = useRouteNavigate();
+  // The page header's back link, to the job's page.
+  const back = { backTo: `/jobs/${encodeURIComponent(agent)}/${encodeURIComponent(job)}`, backLabel: t('jobPage.run.back', { job }), onNavigate };
 
   if (!run.data) {
     return (
       <>
-        <PageHeader title={t('jobPage.run.title', { job })} />
-        {back}
+        <PageHeader title={t('jobPage.run.title', { job })} {...back} />
         {run.error ? <ErrorBanner error={run.error} /> : <p className="text-sm text-muted-foreground">{t('common.loading')}</p>}
       </>
     );
@@ -55,53 +44,53 @@ export function RunDetail() {
   const warnings = result?.warnings ?? [];
   const problems = result?.problems ?? [];
   const targetName = (tid: string) => targets.data?.find((x) => x.id === tid)?.name ?? tid;
+  // The facts as text where they are text; the rest drawn by the list's
+  // `value` render prop, by key.
+  const drawn: Record<string, ReactNode> = {
+    status: <RunStatusBadge status={r.status} />,
+    started: <RelativeTime datetime={r.started_at} className="font-mono text-sm" />,
+    finished: r.finished_at ? <RelativeTime datetime={r.finished_at} className="font-mono text-sm" /> : undefined,
+    received: <RelativeTime datetime={r.received_at} className="font-mono text-sm" />,
+  };
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t('jobPage.run.title', { job })} />
-      {back}
+      <PageHeader title={t('jobPage.run.title', { job })} {...back} />
       <ErrorBanner error={run.error} />
 
-      <dl className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Detail label={t('jobPage.run.status')}>
-          <RunStatusBadge status={r.status} />
-        </Detail>
-        <Detail label={t('jobPage.run.trigger')}>{t(`jobPage.runs.triggerKind.${r.trigger}`)}</Detail>
-        <Detail label={t('jobPage.runs.duration')}>
-          <span className="font-mono">{runDuration(r) ?? t('jobPage.run.running')}</span>
-        </Detail>
-        <Detail label={t('jobPage.run.started')}>
-          <RelativeTime datetime={r.started_at} className="font-mono text-sm" />
-        </Detail>
-        <Detail label={t('jobPage.run.finished')}>{r.finished_at ? <RelativeTime datetime={r.finished_at} className="font-mono text-sm" /> : <span className="text-muted-foreground">{t('jobPage.run.running')}</span>}</Detail>
-        <Detail label={t('jobPage.run.received')}>
-          <RelativeTime datetime={r.received_at} className="font-mono text-sm" />
-        </Detail>
-        <Detail label={t('jobPage.run.archive')}>
-          {r.archive_name ? <span className="break-all font-mono text-xs">{r.archive_name}</span> : <span className="text-muted-foreground">{t('jobPage.run.noArchive')}</span>}
-        </Detail>
-        <Detail label={t('jobPage.run.size')}>
-          <span className="font-mono">{r.size_bytes > 0 ? format.bytes(r.size_bytes) : t('jobs.none')}</span>
-        </Detail>
-      </dl>
+      <Card>
+        <DescriptionList
+          className="px-4"
+          columns={3}
+          items={[
+            { key: 'status', label: t('jobPage.run.status') },
+            { key: 'trigger', label: t('jobPage.run.trigger'), value: t(`jobPage.runs.triggerKind.${r.trigger}`) },
+            { key: 'duration', label: t('jobPage.runs.duration'), value: runDuration(r) ?? t('jobPage.run.running') },
+            { key: 'started', label: t('jobPage.run.started') },
+            { key: 'finished', label: t('jobPage.run.finished'), value: t('jobPage.run.running') },
+            { key: 'received', label: t('jobPage.run.received') },
+            { key: 'archive', label: t('jobPage.run.archive'), value: r.archive_name || t('jobPage.run.noArchive'), copy: !!r.archive_name },
+            { key: 'size', label: t('jobPage.run.size'), value: r.size_bytes > 0 ? format.bytes(r.size_bytes) : t('jobs.none') },
+          ]}
+          value={(item) => drawn[item.key ?? '']}
+        />
+      </Card>
 
       {result?.error && (
-        <section role="group" aria-label={t('jobPage.run.error')} className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
-          <h2 className="mb-1 text-xs font-semibold text-destructive">{t('jobPage.run.error')}</h2>
+        <Callout tone="danger" role="group" aria-label={t('jobPage.run.error')} title={t('jobPage.run.error')} titleAs="h2">
           <p className="break-words font-mono text-xs">{result.error}</p>
-        </section>
+        </Callout>
       )}
       {!result && r.status !== 'running' && <p className="text-sm text-muted-foreground">{t('jobPage.run.noResult')}</p>}
 
       {warnings.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-base font-semibold">{t('jobPage.run.warnings')}</h2>
-          <ul className="list-disc pl-5 text-sm text-warning">
+        <Callout tone="warning" title={t('jobPage.run.warnings')} titleAs="h2">
+          <ul className="list-disc pl-5">
             {warnings.map((w) => (
               <li key={w}>{w}</li>
             ))}
           </ul>
-        </section>
+        </Callout>
       )}
 
       {problems.length > 0 && (

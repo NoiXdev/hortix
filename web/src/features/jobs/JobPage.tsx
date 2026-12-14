@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from '@tanstack/react-router';
+import { useParams } from '@tanstack/react-router';
 import { Badge, Card, PageHeader, Table, TableBody, TableCaption, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { jobQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
+import { useRouteNavigate } from '../../lib/routeNavigate.ts';
 import { useSession } from '../../lib/session.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { StatusBadge } from '../../ui/status.tsx';
@@ -14,12 +15,14 @@ import { RunList } from './RunList.tsx';
 import { RunNowButton } from './RunNowButton.tsx';
 
 /** JobPage is the job's page, keyed by the agent id and the job name:
- *  health, policy, members, label problems and the run history. Refetches
+ *  the page header (health and presence beside the name, a back link to
+ *  the host), policy, members, label problems and the run history. Refetches
  *  every 15 s. Admins get the policy select and "Run now". */
 export function JobPage() {
   const { agent, job: name } = useParams({ from: '/app/jobs/$agent/$job' });
   const t = useT();
   const { isAdmin } = useSession();
+  const onNavigate = useRouteNavigate();
   const job = useQuery({ ...jobQuery(agent, name), refetchInterval: POLL_MS });
 
   if (!job.data) {
@@ -36,16 +39,19 @@ export function JobPage() {
   const problems = j.problems ?? [];
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <PageHeader title={<span className="font-mono">{j.name}</span>} actions={isAdmin && j.present && <RunNowButton agent={agent} job={j.name} />} />
-        <div className="-mt-4 flex flex-wrap items-center gap-3 text-sm">
-          <StatusBadge health={j.health} />
-          <Link to="/agents/$id" params={{ id: j.agent_id }} className="hover:text-primary">
-            {j.agent_name}
-          </Link>
-          {!j.present && <Badge>{t('jobPage.absent')}</Badge>}
-        </div>
-      </div>
+      <PageHeader
+        title={<span className="font-mono">{j.name}</span>}
+        backTo={`/agents/${encodeURIComponent(j.agent_id)}`}
+        backLabel={j.agent_name}
+        onNavigate={onNavigate}
+        badges={
+          <>
+            <StatusBadge health={j.health} />
+            {!j.present && <Badge>{t('jobPage.absent')}</Badge>}
+          </>
+        }
+        actions={isAdmin && j.present && <RunNowButton agent={agent} job={j.name} />}
+      />
       <ErrorBanner error={job.error} />
       <PolicyCard job={j} />
 
