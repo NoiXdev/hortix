@@ -1,9 +1,8 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PageHeader } from '@noix-dev/brix-react';
+import { Button, PageHeader } from '@noix-dev/brix-react';
 import { useT } from '../../i18n/useT.ts';
 import { sessionQuery, useSession } from '../../lib/session.ts';
-import { Button } from '../../ui/button.tsx';
 import { Field } from '../../ui/field.tsx';
 import { LanguageSelect } from '../../ui/language-select.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
@@ -50,11 +49,11 @@ export function AccountPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className={totpEnabled ? 'text-sm' : 'text-sm text-muted-foreground'}>{totpEnabled ? t('account.totp.enabled') : t('account.totp.disabled')}</p>
             {totpEnabled ? (
-              <Button variant="danger" onClick={() => setDialog('disable')}>
+              <Button variant="destructive" onClick={() => setDialog('disable')}>
                 {t('account.totp.disable')}
               </Button>
             ) : (
-              <Button variant="primary" onClick={() => setDialog('enable')}>
+              <Button variant="default" onClick={() => setDialog('enable')}>
                 {t('account.totp.enable')}
               </Button>
             )}

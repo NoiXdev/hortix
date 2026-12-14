@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PageHeader } from '@noix-dev/brix-react';
+import { Badge, Button, PageHeader } from '@noix-dev/brix-react';
 import { targetsQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
-import { Badge } from '../../ui/badge.tsx';
-import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
 import { RefList } from '../../ui/ref-list.tsx';
@@ -40,7 +38,7 @@ export function TargetsPage() {
       <PageHeader
         title={t('shell.nav.targets')}
         actions={isAdmin && (
-          <Button variant="primary" onClick={() => setCreating(true)}>
+          <Button variant="default" onClick={() => setCreating(true)}>
             {t('targets.new')}
           </Button>
         )}

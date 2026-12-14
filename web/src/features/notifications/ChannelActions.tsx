@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { DeleteDialog } from '../../ui/delete-dialog.tsx';
 import { DuplicateDialog } from '../../ui/duplicate-dialog.tsx';
 import { useToast } from '../../lib/toast.ts';
@@ -53,11 +53,11 @@ export function ChannelActions({ channel }: { channel: Channel }) {
 
   return (
     <div className="flex justify-end gap-1.5">
-      <Button busy={test.isPending} onClick={() => test.mutate()}>
+      <Button variant="outline" loading={test.isPending} onClick={() => test.mutate()}>
         {t('notifications.test.action')}
       </Button>
-      {!channel.managed && <Button onClick={() => setDialog('edit')}>{t('common.edit')}</Button>}
-      <Button
+      {!channel.managed && <Button variant="outline" onClick={() => setDialog('edit')}>{t('common.edit')}</Button>}
+      <Button variant="outline"
         onClick={() => {
           duplicate.reset();
           setDialog('duplicate');
@@ -67,7 +67,7 @@ export function ChannelActions({ channel }: { channel: Channel }) {
       </Button>
       {!channel.managed && (
         <Button
-          variant="danger"
+          variant="destructive"
           onClick={() => {
             remove.reset();
             setDialog('delete');

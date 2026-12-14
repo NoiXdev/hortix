@@ -9,7 +9,7 @@ import { isApiError } from '../../api/problem.ts';
 import { useT } from '../../i18n/useT.ts';
 import { safeNext, sessionQuery } from '../../lib/session.ts';
 import { AuthShell } from '../../ui/auth-shell.tsx';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { errorText } from '../../ui/errorText.ts';
 import { Field, Input } from '../../ui/field.tsx';
 import { TotpStep } from './TotpStep.tsx';
@@ -161,7 +161,7 @@ export function LoginPage() {
             {error}
           </p>
         )}
-        <Button type="submit" variant="primary" busy={busy}>
+        <Button type="submit" variant="default" loading={busy}>
           {t('auth.login.submit')}
         </Button>
       </form>

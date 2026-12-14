@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { PageHeader } from '@noix-dev/brix-react';
+import { Button, PageHeader } from '@noix-dev/brix-react';
 import { api, unwrap } from '../../api/client.ts';
 import { agentsQuery, archivesQuery, jobsQuery, restoreQuery, runQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
 import { cn } from '../../lib/cn.ts';
-import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { ArchiveStep } from './ArchiveStep.tsx';
@@ -208,13 +207,13 @@ export function RestoreWizard() {
             </>
           )}
           <div className="flex gap-2">
-            {step !== 'archive' && <Button onClick={back}>{t('restores.wizard.previous')}</Button>}
+            {step !== 'archive' && <Button variant="outline" onClick={back}>{t('restores.wizard.previous')}</Button>}
             {step === 'target' ? (
-              <Button variant="primary" disabled={!canPlan} onClick={goPlan}>
+              <Button variant="default" disabled={!canPlan} onClick={goPlan}>
                 {t('restores.wizard.plan')}
               </Button>
             ) : (
-              <Button variant="primary" disabled={!canNext} onClick={() => setStep(nextOf[step])}>
+              <Button variant="default" disabled={!canNext} onClick={() => setStep(nextOf[step])}>
                 {t('restores.wizard.next')}
               </Button>
             )}

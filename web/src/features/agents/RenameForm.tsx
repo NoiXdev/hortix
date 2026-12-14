@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { errorText } from '../../ui/errorText.ts';
 import { Field, Input } from '../../ui/field.tsx';
 import { useToast } from '../../lib/toast.ts';
@@ -36,7 +36,7 @@ export function RenameForm({ id, name, onDone }: { id: string; name: string; onD
           <Input id="agent-name" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
         </Field>
       </div>
-      <Button type="submit" variant="primary" busy={rename.isPending}>
+      <Button type="submit" variant="default" loading={rename.isPending}>
         {t('common.save')}
       </Button>
       <Button variant="ghost" onClick={onDone}>

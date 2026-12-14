@@ -18,7 +18,7 @@ const AGE_UNITS: Array<[seconds: number, ago: MessageKey, ahead: MessageKey]> = 
  * formatAge is how long ago (or, for a future date such as the next run,
  * how far ahead) `date` is from `now`, in the largest whole unit:
  * "3 h ago", "in 5 min", "just now". Show formatDateTime(date) next to it
- * as the title (ui/age.tsx does both).
+ * as the exact time.
  */
 export function formatAge(date: DateInput, now: Date, lang: Lang = 'en'): string {
   const diff = Math.round((now.getTime() - toDate(date).getTime()) / 1000);

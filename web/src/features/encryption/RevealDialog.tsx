@@ -5,8 +5,8 @@ import type { MessageKey } from '../../i18n/types.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
-import { Button } from '../../ui/button.tsx';
-import { CopyBlock } from '../../ui/copy.tsx';
+import { Button } from '@noix-dev/brix-react';
+import { LabelledCopy } from '../../ui/labelled-copy.tsx';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 
@@ -42,9 +42,9 @@ export function RevealDialog({ onClose }: { onClose: () => void }) {
       {key ? (
         <div className="flex flex-col gap-4">
           <Warning>{t('encryption.reveal.store')}</Warning>
-          <CopyBlock label={t('encryption.reveal.key')} value={key} wrap />
+          <LabelledCopy label={t('encryption.reveal.key')} value={key} />
           <div className="flex justify-end">
-            <Button variant="primary" onClick={onClose}>
+            <Button variant="default" onClick={onClose}>
               {t('encryption.reveal.done')}
             </Button>
           </div>
@@ -60,11 +60,11 @@ export function RevealDialog({ onClose }: { onClose: () => void }) {
             <ErrorBanner error={reveal.error} />
           )}
           <div className="flex justify-end gap-2">
-            <Button onClick={onClose} disabled={reveal.busy}>
+            <Button variant="outline" onClick={onClose} disabled={reveal.busy}>
               {gone ? t('common.close') : t('common.cancel')}
             </Button>
             {!gone && (
-              <Button variant="danger" busy={reveal.busy} onClick={() => reveal.run(undefined)}>
+              <Button variant="destructive" loading={reveal.busy} onClick={() => reveal.run(undefined)}>
                 {t('encryption.reveal.confirm')}
               </Button>
             )}

@@ -43,7 +43,7 @@ describe('TotpDialog', () => {
     expect(qr.tagName.toLowerCase()).toBe('svg');
     expect(qr.querySelector('path')).not.toBeNull();
     expect(within(dialog).getByLabelText('Secret')).toHaveTextContent(SECRET);
-    expect(within(dialog).getByLabelText('Secret')).toHaveClass('font-mono');
+    expect(within(dialog).getByText(SECRET)).toHaveClass('font-mono');
     // Drawn in place as SVG: no <img> that would load anything.
     expect(dialog.querySelector('img')).toBeNull();
   });

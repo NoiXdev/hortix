@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PageHeader } from '@noix-dev/brix-react';
+import { Button, PageHeader } from '@noix-dev/brix-react';
 import { agentsQuery, credentialsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
-import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
 import { RefList } from '../../ui/ref-list.tsx';
@@ -29,7 +28,7 @@ export function CredentialsPage() {
       <PageHeader
         title={t('shell.nav.credentials')}
         actions={isAdmin && (
-          <Button variant="primary" onClick={() => setCreating(true)}>
+          <Button variant="default" onClick={() => setCreating(true)}>
             {t('credentials.new')}
           </Button>
         )}

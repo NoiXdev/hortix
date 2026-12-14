@@ -1,13 +1,12 @@
 import { useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { PageHeader } from '@noix-dev/brix-react';
+import { Button, PageHeader } from '@noix-dev/brix-react';
 import { agentsQuery, jobsQuery, targetsQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
-import { Age } from '../../ui/age.tsx';
-import { buttonClass } from '../../ui/buttonStyles.ts';
+import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import type { Health } from '../../ui/status.tsx';
 import { JobsTable } from '../jobs/JobsTable.tsx';
@@ -65,9 +64,9 @@ export function OverviewPage() {
         <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-card p-8">
           <h2 className="text-base font-semibold">{t('overview.empty.title')}</h2>
           <p className="text-sm text-muted-foreground">{t('overview.empty.body')}</p>
-          <Link to="/agents" className={buttonClass('primary')}>
-            {t('overview.empty.cta')}
-          </Link>
+          <Button asChild>
+            <Link to="/agents">{t('overview.empty.cta')}</Link>
+          </Button>
         </div>
       </>
     );
@@ -98,7 +97,7 @@ export function OverviewPage() {
                     <Link to="/agents/$id" params={{ id: a.id }} className="hover:text-primary">
                       {a.name}
                     </Link>
-                    {a.last_seen_at ? <Age date={a.last_seen_at} /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}
+                    {a.last_seen_at ? <Time date={a.last_seen_at} /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}
                   </li>
                 ))}
               </ul>

@@ -10,7 +10,7 @@ import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
 import { setupStatusQuery } from '../../lib/session.ts';
 import { AuthShell } from '../../ui/auth-shell.tsx';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { errorText } from '../../ui/errorText.ts';
 import { Field, Input } from '../../ui/field.tsx';
 import { useToast } from '../../lib/toast.ts';
@@ -85,7 +85,7 @@ export function SetupPage() {
             {error}
           </p>
         )}
-        <Button type="submit" variant="primary" busy={isSubmitting}>
+        <Button type="submit" variant="default" loading={isSubmitting}>
           {t('auth.setup.submit')}
         </Button>
       </form>

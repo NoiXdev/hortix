@@ -12,8 +12,8 @@ import type { TFunction } from '../../i18n/types.ts';
 import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
 import { sessionQuery } from '../../lib/session.ts';
-import { Button } from '../../ui/button.tsx';
-import { CopyBlock } from '../../ui/copy.tsx';
+import { Button } from '@noix-dev/brix-react';
+import { LabelledCopy } from '../../ui/labelled-copy.tsx';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field, Input } from '../../ui/field.tsx';
@@ -94,9 +94,9 @@ export function TotpDialog({ onClose }: { onClose: () => void }) {
           {setup.busy && <p className="text-sm text-muted-foreground">{t('account.totp.setup.loading')}</p>}
           <ErrorBanner error={setup.error} />
           <div className="flex justify-end gap-2">
-            <Button onClick={onClose}>{setup.error ? t('common.close') : t('common.cancel')}</Button>
+            <Button variant="outline" onClick={onClose}>{setup.error ? t('common.close') : t('common.cancel')}</Button>
             {retryable && (
-              <Button variant="primary" onClick={() => run(undefined)}>
+              <Button variant="default" onClick={() => run(undefined)}>
                 {t('common.errors.retry')}
               </Button>
             )}
@@ -136,7 +136,7 @@ function ConfirmForm({ secret, busy, error, onSubmit, onCancel }: ConfirmFormPro
       <div className="self-center rounded-md bg-white p-3">
         <QRCodeSVG value={secret.otpauth_url} size={176} role="img" aria-label={t('account.totp.setup.qr')} />
       </div>
-      <CopyBlock label={t('account.totp.setup.secret')} value={secret.secret} wrap />
+      <LabelledCopy label={t('account.totp.setup.secret')} value={secret.secret} />
       {Boolean(error) && !wrongCode && !wrongPassword && <ErrorBanner error={error} />}
       <Field id="totp-password" label={t('account.totp.setup.password')} error={errors.password?.message ?? (wrongPassword ? t('account.wrongPassword') : null)}>
         <Input id="totp-password" type="password" autoComplete="current-password" {...register('password')} />
@@ -145,10 +145,10 @@ function ConfirmForm({ secret, busy, error, onSubmit, onCancel }: ConfirmFormPro
         <Input id="totp-code" mono inputMode="numeric" autoComplete="one-time-code" {...register('code')} />
       </Field>
       <div className="flex justify-end gap-2">
-        <Button onClick={onCancel} disabled={busy}>
+        <Button variant="outline" onClick={onCancel} disabled={busy}>
           {t('common.cancel')}
         </Button>
-        <Button type="submit" variant="primary" busy={busy}>
+        <Button type="submit" variant="default" loading={busy}>
           {t('account.totp.setup.confirm')}
         </Button>
       </div>

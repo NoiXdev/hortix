@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field, Input } from '../../ui/field.tsx';
 import { RestoreStateBadge } from '../../ui/status.tsx';
@@ -72,7 +72,7 @@ export function ConfirmStep({
   const [confirm, setConfirm] = useState('');
   const planIssues = requestIssues(planError);
   const startIssues = requestIssues(startError);
-  const back = <Button onClick={onBack}>{t('restores.wizard.previous')}</Button>;
+  const back = <Button variant="outline" onClick={onBack}>{t('restores.wizard.previous')}</Button>;
 
   if (planError) {
     return (
@@ -81,7 +81,7 @@ export function ConfirmStep({
         {planIssues.key && <KeyField value={keyValue} onChange={onKey} error={planIssues.key} />}
         <div className="flex gap-2">
           {back}
-          <Button variant="primary" onClick={onRetry}>
+          <Button variant="default" onClick={onRetry}>
             {t('restores.wizard.confirm.retry')}
           </Button>
         </div>
@@ -144,7 +144,7 @@ export function ConfirmStep({
       <ErrorBanner error={startIssues.general} />
       <div className="flex gap-2">
         {back}
-        <Button type="submit" variant="danger" disabled={!ready} busy={starting}>
+        <Button type="submit" variant="destructive" disabled={!ready} loading={starting}>
           {t('restores.wizard.confirm.start')}
         </Button>
       </div>

@@ -25,6 +25,13 @@ Element.prototype.setPointerCapture ??= () => {};
 Element.prototype.releasePointerCapture ??= () => {};
 Element.prototype.scrollIntoView ??= () => {};
 
+// jsdom has no ResizeObserver; Brix's tooltip (Radix) and snippet measure with it.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 // jsdom does not implement <dialog>'s modal API; ui/dialog.tsx uses the
 // native element. showModal/close toggle `open` as a browser does, and
 // close fires the `close` event the component listens for. Escape cancels

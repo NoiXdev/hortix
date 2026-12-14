@@ -4,7 +4,7 @@ import { api, unwrap } from '../../api/client.ts';
 import type { RefAgent } from '../../api/refs.ts';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { DeleteDialog } from '../../ui/delete-dialog.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { CredentialFormDialog } from './CredentialForm.tsx';
@@ -32,9 +32,9 @@ export function CredentialActions({ credential, agents }: { credential: Credenti
 
   return (
     <div className="flex justify-end gap-1.5">
-      <Button onClick={() => setDialog('edit')}>{t('common.edit')}</Button>
+      <Button variant="outline" onClick={() => setDialog('edit')}>{t('common.edit')}</Button>
       <Button
-        variant="danger"
+        variant="destructive"
         onClick={() => {
           remove.reset();
           setDialog('delete');

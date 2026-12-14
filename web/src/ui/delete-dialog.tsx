@@ -1,6 +1,6 @@
 import type { RefAgent, RefKind } from '../api/refs.ts';
 import { useT } from '../i18n/useT.ts';
-import { Button } from './button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { Dialog } from './dialog.tsx';
 import { ErrorBanner } from './error-banner.tsx';
 
@@ -32,8 +32,8 @@ export function DeleteDialog({ title, message, error, refs, busy, onConfirm, onC
         {message && <p className="text-sm">{message}</p>}
         <ErrorBanner error={error} refs={refs} />
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="danger" busy={busy} onClick={onConfirm}>
+          <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button variant="destructive" loading={busy} onClick={onConfirm}>
             {t('common.delete')}
           </Button>
         </div>

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { DeleteDialog } from '../../ui/delete-dialog.tsx';
 import { DuplicateDialog } from '../../ui/duplicate-dialog.tsx';
 import { useToast } from '../../lib/toast.ts';
@@ -43,9 +43,9 @@ export function TargetActions({ target }: { target: Target }) {
   return (
     <div className="flex justify-end gap-1.5">
       {!target.managed && (
-        <Button onClick={() => setDialog('edit')}>{t('common.edit')}</Button>
+        <Button variant="outline" onClick={() => setDialog('edit')}>{t('common.edit')}</Button>
       )}
-      <Button
+      <Button variant="outline"
         onClick={() => {
           duplicate.reset();
           setDialog('duplicate');
@@ -55,7 +55,7 @@ export function TargetActions({ target }: { target: Target }) {
       </Button>
       {!target.managed && (
         <Button
-          variant="danger"
+          variant="destructive"
           onClick={() => {
             remove.reset();
             setDialog('delete');

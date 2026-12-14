@@ -36,7 +36,7 @@ describe('NotificationsPage', () => {
     expect(within(mail).getByText('2 events')).toBeInTheDocument();
     expect(within(mail).getByRole('link', { name: 'nightly' })).toHaveAttribute('href', '/policies');
     expect(within(mail).getByText('Sent')).toBeInTheDocument();
-    expect(within(mail).getByText('2 min ago')).toBeInTheDocument();
+    expect(within(mail).getByText('2 min. ago')).toBeInTheDocument();
 
     const hook = await rowOf('pager');
     expect(within(hook).getByText('Webhook')).toBeInTheDocument();

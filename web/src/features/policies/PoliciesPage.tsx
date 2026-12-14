@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PageHeader } from '@noix-dev/brix-react';
+import { Badge, Button, PageHeader } from '@noix-dev/brix-react';
 import { agentsQuery, policiesQuery, targetsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
-import { Badge } from '../../ui/badge.tsx';
-import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
 import { RefList } from '../../ui/ref-list.tsx';
@@ -34,7 +32,7 @@ export function PoliciesPage() {
       <PageHeader
         title={t('shell.nav.policies')}
         actions={isAdmin && (
-          <Button variant="primary" onClick={() => setCreating(true)}>
+          <Button variant="default" onClick={() => setCreating(true)}>
             {t('policies.new')}
           </Button>
         )}

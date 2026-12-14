@@ -23,7 +23,7 @@ describe('AuditPage', () => {
     expect(within(first).getByText('token.create')).toHaveClass('font-mono');
     expect(within(first).getByText('alice')).toHaveClass('font-mono');
     expect(within(first).getByText('obj-3')).toHaveClass('font-mono');
-    expect(first.querySelector('time')).toHaveAttribute('title', expect.stringMatching(/^2026-12-09T/));
+    expect(first.querySelector('time')).toHaveAttribute('datetime', expect.stringMatching(/^2026-12-09T/));
     // The detail is collapsed JSON.
     const detail = within(first).getByText(/"max_uses": 1/);
     expect(detail.closest('details')).not.toHaveAttribute('open');

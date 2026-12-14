@@ -1,41 +1,32 @@
+import { Badge, type StateTone } from '@noix-dev/brix-react';
 import type { components } from '../api/schema';
 import { useT } from '../i18n/useT.ts';
 
 export type Health = 'ok' | 'warning' | 'failed' | 'unknown';
 
-// The four status tokens of brand/tokens.css. Gold is never a status.
-const TOKEN: Record<Health, string> = {
-  ok: 'var(--hx-ok)',
-  warning: 'var(--hx-warn)',
-  failed: 'var(--hx-fail)',
-  unknown: 'var(--hx-unknown)',
+// Brix's own state tones. Gold (the brand) is never a status tone.
+const TONE: Record<Health, StateTone> = {
+  ok: 'success',
+  warning: 'warning',
+  failed: 'danger',
+  unknown: 'neutral',
 };
 
-/** StatusBadge shows a job's health: a dot and the label in its status
- *  colour. `label` replaces the health word where a status has its own (a
+/** StatusBadge shows a job's health as a Brix Badge with a state tone and
+ *  its dot. `label` replaces the health word where a status has its own (a
  *  notification delivery: sent, retrying, failed). */
 export function StatusBadge({ health, label }: { health: Health; label?: string }) {
   const t = useT();
-  const color = TOKEN[health];
   return (
-    <span
-      data-health={health}
-      className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"
-      style={{
-        color,
-        borderColor: `color-mix(in srgb, ${color} 35%, transparent)`,
-        backgroundColor: `color-mix(in srgb, ${color} 10%, transparent)`,
-      }}
-    >
-      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+    <Badge tone={TONE[health]} dot>
       {label ?? t(`status.${health}`)}
-    </span>
+    </Badge>
   );
 }
 
 export type RunStatusValue = components['schemas']['RunView']['status'];
 
-// A run's status in the colour of the health it gives its job; a running
+// A run's status in the tone of the health it gives its job; a running
 // run has none yet. A missed run is a failure.
 const RUN_HEALTH: Record<RunStatusValue, Health> = {
   running: 'unknown',
@@ -46,8 +37,8 @@ const RUN_HEALTH: Record<RunStatusValue, Health> = {
   missed: 'failed',
 };
 
-/** RunStatusBadge shows a run's status as a StatusBadge in the colour of
- *  the job health that status gives (missed in the failed colour). `label`
+/** RunStatusBadge shows a run's status as a StatusBadge in the tone of
+ *  the job health that status gives (missed in the failed tone). `label`
  *  replaces the status word where there is more to say ("Missed: expected
  *  at …"). */
 export function RunStatusBadge({ status, label }: { status: RunStatusValue; label?: string }) {

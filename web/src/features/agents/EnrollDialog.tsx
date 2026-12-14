@@ -12,9 +12,9 @@ import type { TFunction } from '../../i18n/types.ts';
 import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
 import { statusQuery } from '../../lib/status.ts';
-import { Age } from '../../ui/age.tsx';
-import { Button } from '../../ui/button.tsx';
-import { CopyBlock } from '../../ui/copy.tsx';
+import { Time } from '../../ui/time.tsx';
+import { Button } from '@noix-dev/brix-react';
+import { LabelledCopy } from '../../ui/labelled-copy.tsx';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field, Input } from '../../ui/field.tsx';
@@ -129,10 +129,10 @@ function EnrollForm({ busy, waiting, statusError, error, onSubmit, onCancel }: E
         </Field>
       </div>
       <div className="flex justify-end gap-2">
-        <Button onClick={onCancel} disabled={busy}>
+        <Button variant="outline" onClick={onCancel} disabled={busy}>
           {t('common.cancel')}
         </Button>
-        <Button type="submit" variant="primary" busy={busy || (waiting && !statusError)} disabled={waiting}>
+        <Button type="submit" variant="default" loading={busy || (waiting && !statusError)} disabled={waiting}>
           {t('agents.enroll.create')}
         </Button>
       </div>
@@ -150,16 +150,16 @@ function EnrollResult({ token, name, version, onClose }: { token: Token; name: s
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
         {t('agents.enroll.once')}
       </p>
-      <CopyBlock label={t('agents.enroll.token')} value={token.token} wrap />
+      <LabelledCopy label={t('agents.enroll.token')} value={token.token} />
       <p className="text-sm text-muted-foreground">
-        {t('agents.enroll.expires')} <Age date={token.expires_at} />
+        {t('agents.enroll.expires')} <Time date={token.expires_at} />
       </p>
       {!token.hub_url && (
         <p className="rounded-md border border-border bg-background px-4 py-3 text-sm">{t('agents.enroll.hubUrlMissing')}</p>
       )}
-      <CopyBlock label={t('agents.enroll.snippet')} value={snippet} />
+      <LabelledCopy label={t('agents.enroll.snippet')} value={snippet} snippet />
       <div className="flex justify-end">
-        <Button variant="primary" onClick={onClose}>
+        <Button variant="default" onClick={onClose}>
           {t('agents.enroll.done')}
         </Button>
       </div>

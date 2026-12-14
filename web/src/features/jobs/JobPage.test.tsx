@@ -127,17 +127,18 @@ describe('JobPage', () => {
     await waitFor(() => expect(requestsTo(fetchMock, 'GET /api/v1/runs').length).toBeGreaterThan(1));
   });
 
-  it('disables the run button while the request is pending', async () => {
+  it('shows the run button as loading while the request is pending', async () => {
     let release: (r: Response) => void = () => {};
     const fetchMock = mockApi(routes('admin', { [RUN]: () => new Promise<Response>((resolve) => (release = resolve)) }));
     renderApp(PATH);
     const button = await screen.findByRole('button', { name: 'Run now' });
     await userEvent.click(button);
-    await waitFor(() => expect(button).toBeDisabled());
+    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'));
+    expect(button).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(button);
     expect(requestsTo(fetchMock, RUN)).toHaveLength(1);
     release(json({ request_id: 'r1' }, 202));
-    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'));
   });
 
   it('keeps the job on screen with a banner when a refetch fails', async () => {

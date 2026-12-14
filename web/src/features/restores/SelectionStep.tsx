@@ -1,6 +1,6 @@
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Badge } from '../../ui/badge.tsx';
+import { Badge } from '@noix-dev/brix-react';
 import { groupByService, hasGlobals, selectionReady, type Entry, type Selection } from './wizardModel.ts';
 
 /**

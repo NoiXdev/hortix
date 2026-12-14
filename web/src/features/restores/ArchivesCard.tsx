@@ -3,8 +3,8 @@ import { archivesQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
-import { Age } from '../../ui/age.tsx';
-import { Badge } from '../../ui/badge.tsx';
+import { Time } from '../../ui/time.tsx';
+import { Badge } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { RestoreLink } from './RestoreLink.tsx';
@@ -49,7 +49,7 @@ export function ArchivesCard({ agent, job }: { agent: string; job: string }) {
             {rows.map((a) => (
               <tr key={`${a.target_id}/${a.key}`}>
                 <Td>
-                  <Age date={a.created_at} />
+                  <Time date={a.created_at} />
                 </Td>
                 <Td>
                   {a.kind === 'pre-restore' ? (

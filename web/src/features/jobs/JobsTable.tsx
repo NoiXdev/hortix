@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { useT } from '../../i18n/useT.ts';
-import { Age } from '../../ui/age.tsx';
-import { Badge } from '../../ui/badge.tsx';
+import { Time } from '../../ui/time.tsx';
+import { Badge } from '@noix-dev/brix-react';
 import { RunStatusBadge, StatusBadge } from '../../ui/status.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { sortJobs, type Job } from './sortJobs.ts';
@@ -65,14 +65,14 @@ export function JobsTable({
               {job.last_run ? (
                 <span className="inline-flex items-center gap-2">
                   <RunStatusBadge status={job.last_run.status} />
-                  <Age date={job.last_run.finished_at ?? job.last_run.started_at} />
+                  <Time date={job.last_run.finished_at ?? job.last_run.started_at} />
                 </span>
               ) : (
                 <span className="text-muted-foreground">{t('jobs.none')}</span>
               )}
             </Td>
-            <Td>{job.last_success_at ? <Age date={job.last_success_at} /> : <span className="text-muted-foreground">{t('jobs.none')}</span>}</Td>
-            <Td>{job.next_run_at ? <Age date={job.next_run_at} /> : <span className="text-muted-foreground">{t('jobs.none')}</span>}</Td>
+            <Td>{job.last_success_at ? <Time date={job.last_success_at} /> : <span className="text-muted-foreground">{t('jobs.none')}</span>}</Td>
+            <Td>{job.next_run_at ? <Time date={job.next_run_at} /> : <span className="text-muted-foreground">{t('jobs.none')}</span>}</Td>
             <Td>
               {job.effective_policy ? (
                 <span className="inline-flex items-center gap-2">

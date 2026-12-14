@@ -7,7 +7,7 @@ import { agentsQuery, restoreQuery } from '../../api/queries.ts';
 import { formatDateTime, formatTime } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
-import { Age } from '../../ui/age.tsx';
+import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RestoreStateBadge } from '../../ui/status.tsx';
 import { RestoreLink } from './RestoreLink.tsx';
@@ -92,16 +92,16 @@ export function RestorePage() {
           </Detail>
           <Detail label={t('restores.page.createdBy')}>{r.created_by}</Detail>
           <Detail label={t('restores.page.created')}>
-            <Age date={r.created_at} />
+            <Time date={r.created_at} />
           </Detail>
           {r.started_at && (
             <Detail label={t('restores.page.started')}>
-              <Age date={r.started_at} />
+              <Time date={r.started_at} />
             </Detail>
           )}
           {r.finished_at && (
             <Detail label={t('restores.page.finished')}>
-              <Age date={r.finished_at} />
+              <Time date={r.finished_at} />
             </Detail>
           )}
         </dl>

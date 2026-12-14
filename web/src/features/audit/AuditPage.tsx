@@ -1,9 +1,8 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { PageHeader } from '@noix-dev/brix-react';
+import { Button, PageHeader } from '@noix-dev/brix-react';
 import { auditQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Age } from '../../ui/age.tsx';
-import { Button } from '../../ui/button.tsx';
+import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 
@@ -39,7 +38,7 @@ export function AuditPage() {
             {rows.map((e) => (
               <tr key={e.id} className="align-top">
                 <Td className="whitespace-nowrap">
-                  <Age date={e.at} />
+                  <Time date={e.at} />
                 </Td>
                 <Td>
                   <span className="font-mono text-xs">{e.actor}</span>
@@ -59,7 +58,7 @@ export function AuditPage() {
         </Table>
         {audit.hasNextPage && (
           <div>
-            <Button busy={audit.isFetchingNextPage} onClick={() => void audit.fetchNextPage()}>
+            <Button variant="outline" loading={audit.isFetchingNextPage} onClick={() => void audit.fetchNextPage()}>
               {t('audit.loadMore')}
             </Button>
           </div>

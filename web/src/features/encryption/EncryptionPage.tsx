@@ -1,11 +1,9 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PageHeader } from '@noix-dev/brix-react';
+import { Button, CopyButton, PageHeader } from '@noix-dev/brix-react';
 import { recipientsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
-import { Button } from '../../ui/button.tsx';
-import { CopyButton } from '../../ui/copy.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RevealDialog } from './RevealDialog.tsx';
 
@@ -23,7 +21,7 @@ export function EncryptionPage() {
       <PageHeader
         title={t('shell.nav.encryption')}
         actions={isAdmin && (
-          <Button variant="danger" onClick={() => setRevealing(true)}>
+          <Button variant="destructive" onClick={() => setRevealing(true)}>
             {t('encryption.reveal.button')}
           </Button>
         )}
@@ -50,13 +48,13 @@ export function EncryptionPage() {
 }
 
 function Recipient({ value }: { value: string }) {
-  const ref = useRef<HTMLElement>(null);
+  const t = useT();
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-      <code ref={ref} className="font-mono text-xs break-all">
+      <code className="font-mono text-xs break-all">
         {value}
       </code>
-      <CopyButton value={value} name={value} selectTarget={ref} />
+      <CopyButton value={value} label={t('common.copyLabel', { name: value })} />
     </li>
   );
 }

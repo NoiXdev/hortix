@@ -8,7 +8,7 @@ import { isApiError } from '../../api/problem.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
 import { sessionQuery } from '../../lib/session.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field, Input } from '../../ui/field.tsx';
@@ -57,10 +57,10 @@ export function TotpDisableDialog({ onClose }: { onClose: () => void }) {
           <Input id="totp-off-password" type="password" autoComplete="current-password" autoFocus {...register('password')} />
         </Field>
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose} disabled={disable.isPending}>
+          <Button variant="outline" onClick={onClose} disabled={disable.isPending}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" variant="danger" busy={disable.isPending}>
+          <Button type="submit" variant="destructive" loading={disable.isPending}>
             {t('account.totp.off.confirm')}
           </Button>
         </div>

@@ -19,7 +19,7 @@ export const deCommon: Catalogue['common'] = {
   copyLabel: '{name} kopieren',
   copied: 'Kopiert.',
   copyFailed: 'Kopieren ist hier nicht möglich. Der Text ist markiert: Drücken Sie Strg+C (⌘C auf dem Mac).',
-  managed: { badge: 'Per Konfiguration verwaltet', removed: 'Aus der Konfiguration entfernt, wird noch verwendet' },
+  managed: { badge: 'Per Konfiguration verwaltet', hint: 'In der Konfigurationsdatei definiert. Dort ändern; hier schreibgeschützt.', removed: 'Aus der Konfiguration entfernt, wird noch verwendet' },
   items: { one: '{count} Eintrag', other: '{count} Einträge' },
   errors: {
     network: 'Der Hub ist nicht erreichbar.',

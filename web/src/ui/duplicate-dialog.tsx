@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { fieldIssues } from '../api/fieldErrors.ts';
 import { useT } from '../i18n/useT.ts';
-import { Button } from './button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { Dialog } from './dialog.tsx';
 import { errorText } from './errorText.ts';
 import { Field, Input } from './field.tsx';
@@ -37,8 +37,8 @@ export function DuplicateDialog({
           <Input id="duplicate-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </Field>
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" variant="primary" busy={busy} disabled={!name.trim()}>
+          <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button type="submit" variant="default" loading={busy} disabled={!name.trim()}>
             {t('common.duplicate')}
           </Button>
         </div>

@@ -85,8 +85,8 @@ describe('RunList', () => {
     await waitFor(() => expect(within(screen.getByRole('table', { name: lang === 'en' ? 'Runs' : 'Läufe' })).getAllByRole('row')).toHaveLength(3));
     const missed = within(screen.getByRole('table', { name: lang === 'en' ? 'Runs' : 'Läufe' })).getAllByRole('row')[1];
     const time = formatDateTime(expected).slice(0, 16).replace('T', ' ');
-    const badge = within(missed).getByText(`${text} ${time}`).closest('[data-health]');
-    expect(badge).toHaveAttribute('data-health', 'failed');
+    const badge = within(missed).getByText(`${text} ${time}`).closest('[data-slot="badge"]');
+    expect(badge).toHaveAttribute('data-tone', 'danger');
     expect(within(missed).queryByRole('link')).not.toBeInTheDocument();
     expect(within(missed).queryByText('0 ms')).not.toBeInTheDocument();
   });

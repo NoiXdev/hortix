@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import { PageHeader } from '@noix-dev/brix-react';
+import { Badge, PageHeader } from '@noix-dev/brix-react';
 import { jobQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
 import { useSession } from '../../lib/session.ts';
-import { Badge } from '../../ui/badge.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { StatusBadge } from '../../ui/status.tsx';
 import { Table, Td, Th } from '../../ui/table.tsx';

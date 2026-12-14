@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { useConfirm } from '../../lib/confirm.tsx';
 import { DeleteDialog } from '../../ui/delete-dialog.tsx';
 import { useToast } from '../../lib/toast.ts';
@@ -76,25 +76,25 @@ export function UserActions({ user, self }: { user: User; self: boolean }) {
 
   return (
     <div className="flex flex-wrap justify-end gap-1.5">
-      {!user.managed && <Button onClick={() => setDialog('edit')}>{t('common.edit')}</Button>}
+      {!user.managed && <Button variant="outline" onClick={() => setDialog('edit')}>{t('common.edit')}</Button>}
       {!user.managed &&
         (user.disabled ? (
-          <Button busy={setDisabled.isPending} onClick={() => setDisabled.mutate(false)}>
+          <Button variant="outline" loading={setDisabled.isPending} onClick={() => setDisabled.mutate(false)}>
             {t('users.enable.button')}
           </Button>
         ) : (
-          <Button busy={setDisabled.isPending} onClick={() => void askDisable()}>
+          <Button variant="outline" loading={setDisabled.isPending} onClick={() => void askDisable()}>
             {t('users.disable.button')}
           </Button>
         ))}
       {user.totp_enabled && !self && (
-        <Button busy={resetTotp.isPending} onClick={() => void askReset()}>
+        <Button variant="outline" loading={resetTotp.isPending} onClick={() => void askReset()}>
           {t('users.resetTotp.button')}
         </Button>
       )}
       {!user.managed && (
         <Button
-          variant="danger"
+          variant="destructive"
           onClick={() => {
             remove.reset();
             setDialog('delete');

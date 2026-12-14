@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { Field, Input } from '../../ui/field.tsx';
 
 /** The code as typed, without the spaces some apps show ("123 456"). */
@@ -45,7 +45,7 @@ export function TotpStep({ busy, error, onSubmit, onBack }: { busy: boolean; err
           {error}
         </p>
       )}
-      <Button type="submit" variant="primary" busy={busy}>
+      <Button type="submit" variant="default" loading={busy}>
         {t('auth.totp.submit')}
       </Button>
       <Button variant="ghost" onClick={onBack}>

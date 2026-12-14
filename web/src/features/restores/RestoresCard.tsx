@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { agentsQuery, restoresQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
-import { Age } from '../../ui/age.tsx';
+import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RestoreStateBadge } from '../../ui/status.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
@@ -45,7 +45,7 @@ export function RestoresCard({ agent, job }: { agent: string; job: string }) {
             {rows.map((r) => (
               <tr key={r.id}>
                 <Td>
-                  <Age date={r.started_at ?? r.created_at} />
+                  <Time date={r.started_at ?? r.created_at} />
                 </Td>
                 <Td>{hostName(r.target_agent_id)}</Td>
                 <Td>

@@ -4,7 +4,7 @@ import { api, unwrap } from '../../api/client.ts';
 import type { RefAgent } from '../../api/refs.ts';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { DeleteDialog } from '../../ui/delete-dialog.tsx';
 import { DuplicateDialog } from '../../ui/duplicate-dialog.tsx';
 import { useToast } from '../../lib/toast.ts';
@@ -62,12 +62,12 @@ export function PolicyActions({
   return (
     <div className="flex justify-end gap-1.5">
       {!policy.default && (
-        <Button busy={makeDefault.isPending} onClick={() => makeDefault.mutate()}>
+        <Button variant="outline" loading={makeDefault.isPending} onClick={() => makeDefault.mutate()}>
           {t('policies.setDefault')}
         </Button>
       )}
-      {!policy.managed && <Button onClick={() => setDialog('edit')}>{t('common.edit')}</Button>}
-      <Button
+      {!policy.managed && <Button variant="outline" onClick={() => setDialog('edit')}>{t('common.edit')}</Button>}
+      <Button variant="outline"
         onClick={() => {
           duplicate.reset();
           setDialog('duplicate');
@@ -77,7 +77,7 @@ export function PolicyActions({
       </Button>
       {!policy.managed && (
         <Button
-          variant="danger"
+          variant="destructive"
           onClick={() => {
             remove.reset();
             setDialog('delete');

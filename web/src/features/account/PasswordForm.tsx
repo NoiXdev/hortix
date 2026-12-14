@@ -7,7 +7,7 @@ import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field, Input } from '../../ui/field.tsx';
 import { useToast } from '../../lib/toast.ts';
@@ -86,7 +86,7 @@ export function PasswordForm() {
         <Input id="password-repeat" type="password" autoComplete="new-password" {...field('repeat')} />
       </Field>
       <div className="flex justify-end">
-        <Button type="submit" variant="primary" busy={change.isPending}>
+        <Button type="submit" variant="default" loading={change.isPending}>
           {t('account.password.submit')}
         </Button>
       </div>

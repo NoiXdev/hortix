@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { useToast } from '../../lib/toast.ts';
 import { runNowMessage } from './runNowMessage.ts';
 
@@ -24,7 +24,7 @@ export function RunNowButton({ agent, job }: { agent: string; job: string }) {
     onError: (err) => toast.error(runNowMessage(err, t)),
   });
   return (
-    <Button variant="primary" busy={run.isPending} onClick={() => run.mutate()}>
+    <Button variant="default" loading={run.isPending} onClick={() => run.mutate()}>
       {t('jobPage.runNow.button')}
     </Button>
   );

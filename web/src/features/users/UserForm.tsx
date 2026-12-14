@@ -8,7 +8,7 @@ import { api, unwrap } from '../../api/client.ts';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field, Input, Select } from '../../ui/field.tsx';
@@ -118,10 +118,10 @@ export function UserFormDialog({ user, self = false, onClose }: { user?: User; s
           </Select>
         </Field>
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose} disabled={save.isPending}>
+          <Button variant="outline" onClick={onClose} disabled={save.isPending}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" variant="primary" busy={save.isPending}>
+          <Button type="submit" variant="default" loading={save.isPending}>
             {t('common.save')}
           </Button>
         </div>

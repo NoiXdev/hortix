@@ -6,7 +6,7 @@ import { runQuery, targetsQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
-import { Age } from '../../ui/age.tsx';
+import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RunStatusBadge } from '../../ui/status.tsx';
 import { Table, Td, Th } from '../../ui/table.tsx';
@@ -73,11 +73,11 @@ export function RunDetail() {
           <span className="font-mono">{runDuration(r) ?? t('jobPage.run.running')}</span>
         </Detail>
         <Detail label={t('jobPage.run.started')}>
-          <Age date={r.started_at} />
+          <Time date={r.started_at} />
         </Detail>
-        <Detail label={t('jobPage.run.finished')}>{r.finished_at ? <Age date={r.finished_at} /> : <span className="text-muted-foreground">{t('jobPage.run.running')}</span>}</Detail>
+        <Detail label={t('jobPage.run.finished')}>{r.finished_at ? <Time date={r.finished_at} /> : <span className="text-muted-foreground">{t('jobPage.run.running')}</span>}</Detail>
         <Detail label={t('jobPage.run.received')}>
-          <Age date={r.received_at} />
+          <Time date={r.received_at} />
         </Detail>
         <Detail label={t('jobPage.run.archive')}>
           {r.archive_name ? <span className="break-all font-mono text-xs">{r.archive_name}</span> : <span className="text-muted-foreground">{t('jobPage.run.noArchive')}</span>}

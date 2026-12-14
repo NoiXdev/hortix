@@ -17,7 +17,7 @@ export const enCommon = {
   copyLabel: 'Copy {name}',
   copied: 'Copied.',
   copyFailed: 'Copying is not possible here. The text is selected: press Ctrl+C (⌘C on a Mac).',
-  managed: { badge: 'Managed by config', removed: 'Removed from config, still in use' },
+  managed: { badge: 'Managed by config', hint: 'Defined in the config file. Change it there; it is read-only here.', removed: 'Removed from config, still in use' },
   items: { one: '{count} item', other: '{count} items' },
   errors: {
     network: 'The hub cannot be reached.',

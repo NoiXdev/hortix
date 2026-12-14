@@ -48,13 +48,13 @@ describe('OverviewPage', () => {
     mockApi(routes());
     renderApp('/');
     const list = await rows();
-    expect(list.map((r) => r.querySelector('[data-health]')?.getAttribute('data-health'))).toEqual([
-      'failed',
-      'failed',
-      'failed',
+    expect(list.map((r) => r.querySelector('[data-slot="badge"]')?.getAttribute('data-tone'))).toEqual([
+      'danger',
+      'danger',
+      'danger',
       'warning',
-      'unknown',
-      'ok',
+      'neutral',
+      'success',
     ]);
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
     expect(screen.getByText('Size of latest backups')).toBeInTheDocument();
@@ -133,7 +133,7 @@ describe('OverviewPage', () => {
     const order = list.map((r) => within(within(r).getAllByRole('cell')[2]).getByRole('link').textContent);
     expect(order).toEqual(['mysql', 'alpha', 'beta', 'zeta', 'redis', 'pg', 'files']);
     const row = list.find((r) => within(r).queryByText('beta'))!;
-    expect(within(row).getByText('Missed').closest('[data-health]')).toHaveAttribute('data-health', 'failed');
+    expect(within(row).getByText('Missed').closest('[data-slot="badge"]')).toHaveAttribute('data-tone', 'danger');
   });
 
   it('lists the offline hosts in a tile, with when each was last seen', async () => {
@@ -143,7 +143,7 @@ describe('OverviewPage', () => {
     renderApp('/');
     const tile = await screen.findByRole('region', { name: 'Offline hosts' });
     expect(within(tile).getByRole('link', { name: 'db-1' })).toHaveAttribute('href', '/agents/a-db');
-    expect(within(tile).getByText('10 min ago')).toBeInTheDocument();
+    expect(within(tile).getByText('10 min. ago')).toBeInTheDocument();
     expect(within(tile).getByRole('link', { name: 'new-1' })).toBeInTheDocument();
     expect(within(tile).getByText('never')).toBeInTheDocument();
     expect(within(tile).queryByText('old-1')).not.toBeInTheDocument();

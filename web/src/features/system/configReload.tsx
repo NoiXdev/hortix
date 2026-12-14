@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { Dialog } from '../../ui/dialog.tsx';
 import { useToast } from '../../lib/toast.ts';
 
@@ -68,7 +68,7 @@ export function useConfigReload(): ConfigReload {
             ))}
           </ul>
           <div className="flex justify-end">
-            <Button onClick={() => setOutcome(null)}>{t('common.close')}</Button>
+            <Button variant="outline" onClick={() => setOutcome(null)}>{t('common.close')}</Button>
           </div>
         </div>
       </Dialog>,

@@ -1,5 +1,5 @@
 import { useT } from '../../i18n/useT.ts';
-import { Badge } from '../../ui/badge.tsx';
+import { Badge } from '@noix-dev/brix-react';
 import type { HostOption } from './wizardModel.ts';
 
 /**

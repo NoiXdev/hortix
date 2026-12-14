@@ -45,10 +45,10 @@ describe('EnrollDialog', () => {
     const token = await createToken(dialog);
 
     expect(token).toHaveTextContent(TOKEN);
-    expect(token).toHaveClass('font-mono');
+    expect(within(dialog).getByText(TOKEN)).toHaveClass('font-mono');
     expect(await requestsTo(fetchMock, 'POST /api/v1/agents/tokens')[0].clone().json()).toEqual({ max_uses: 3, ttl: '2h' });
     const snippet = within(dialog).getByLabelText('Docker Compose for the new host');
-    expect(snippet.textContent).toBe(
+    expect(snippet.querySelector('pre')?.textContent).toBe(
       [
         'services:',
         '  hortix-agent:',
@@ -212,8 +212,9 @@ describe('EnrollDialog', () => {
     await within(dialog).findByLabelText('Enrollment token');
     await user.click(within(dialog).getByRole('button', { name: 'Copy Enrollment token' }));
     expect(await navigator.clipboard.readText()).toBe(TOKEN);
-    expect(within(dialog).getByRole('status')).toHaveTextContent('Copied.');
-    expect(within(dialog).getByRole('status')).not.toHaveTextContent(TOKEN);
+    const status = within(within(dialog).getByLabelText('Enrollment token')).getByRole('status');
+    expect(status).toHaveTextContent('Copied');
+    expect(status).not.toHaveTextContent(TOKEN);
   });
 
   it('selects the token for a manual copy when the clipboard is refused', async () => {
@@ -227,7 +228,7 @@ describe('EnrollDialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Create token' }));
     await within(dialog).findByLabelText('Enrollment token');
     await user.click(within(dialog).getByRole('button', { name: 'Copy Enrollment token' }));
-    expect(await within(dialog).findByRole('status')).toHaveTextContent(/selected/);
+    expect(await within(within(dialog).getByLabelText('Enrollment token')).findByRole('status')).toHaveTextContent(/Press .* to copy/);
     expect(window.getSelection()?.toString()).toBe(TOKEN);
     expect(within(dialog).getByLabelText('Enrollment token')).toHaveTextContent(TOKEN);
   });

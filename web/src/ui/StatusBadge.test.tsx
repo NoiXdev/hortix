@@ -3,68 +3,69 @@ import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '../i18n/I18nProvider.tsx';
 import { RestoreStateBadge, RunStatusBadge, StatusBadge } from './status.tsx';
 
+const tone = (label: string) => screen.getByText(label).closest('[data-slot="badge"]')?.getAttribute('data-tone');
+
 describe('StatusBadge', () => {
   it.each([
-    ['ok', '--hx-ok', 'OK'],
-    ['warning', '--hx-warn', 'Warning'],
-    ['failed', '--hx-fail', 'Failed'],
-    ['unknown', '--hx-unknown', 'Unknown'],
-  ] as const)('shows %s in %s', (health, token, label) => {
+    ['ok', 'success', 'OK'],
+    ['warning', 'warning', 'Warning'],
+    ['failed', 'danger', 'Failed'],
+    ['unknown', 'neutral', 'Unknown'],
+  ] as const)('renders health %s with the %s tone and never the brand tone', (health, expected, label) => {
     const { container } = render(<StatusBadge health={health} />);
-    const badge = screen.getByText(label).closest('[data-health]');
-    expect(badge).toHaveAttribute('data-health', health);
-    expect(badge?.getAttribute('style')).toContain(`var(${token})`);
-    // The other status tokens and gold never appear.
-    for (const other of ['--hx-ok', '--hx-warn', '--hx-fail', '--hx-unknown'].filter((t) => t !== token)) {
-      expect(container.innerHTML).not.toContain(other);
-    }
-    expect(container.innerHTML).not.toMatch(/accent|#ffb020/i);
+    expect(tone(label)).toBe(expected);
+    // Gold (the brand) is never a status colour.
+    expect(container.innerHTML).not.toMatch(/brand|accent|primary|#ffb020/i);
+  });
+
+  it('takes a label that replaces the health word', () => {
+    render(<StatusBadge health="warning" label="Retrying" />);
+    expect(tone('Retrying')).toBe('warning');
   });
 });
 
 describe('RunStatusBadge', () => {
   it.each([
-    ['ok', 'ok', 'OK'],
+    ['ok', 'success', 'OK'],
     ['partial', 'warning', 'Partial'],
-    ['failed', 'failed', 'Failed'],
+    ['failed', 'danger', 'Failed'],
     ['skipped_busy', 'warning', 'Skipped (busy)'],
-    ['running', 'unknown', 'Running'],
-    ['missed', 'failed', 'Missed'],
-  ] as const)('shows a %s run in the %s colour', (status, health, label) => {
+    ['running', 'neutral', 'Running'],
+    ['missed', 'danger', 'Missed'],
+  ] as const)('shows a %s run with the %s tone', (status, expected, label) => {
     render(<RunStatusBadge status={status} />);
-    expect(screen.getByText(label).closest('[data-health]')).toHaveAttribute('data-health', health);
+    expect(tone(label)).toBe(expected);
   });
 
-  it('shows a missed run in the failed colour, in English and German', () => {
+  it('shows a missed run with the danger tone, in English and German', () => {
     const { unmount } = render(<RunStatusBadge status="missed" />);
-    const en = screen.getByText('Missed').closest('[data-health]');
-    expect(en?.getAttribute('style')).toContain('var(--hx-fail)');
+    expect(tone('Missed')).toBe('danger');
     unmount();
     render(
       <I18nProvider lang="de">
         <RunStatusBadge status="missed" />
       </I18nProvider>,
     );
-    expect(screen.getByText('Ausgeblieben').closest('[data-health]')).toHaveAttribute('data-health', 'failed');
+    expect(tone('Ausgeblieben')).toBe('danger');
   });
 
   it('takes a label for a run status with more to say', () => {
     render(<RunStatusBadge status="missed" label="Missed: expected at 03:00" />);
-    expect(screen.getByText('Missed: expected at 03:00').closest('[data-health]')).toHaveAttribute('data-health', 'failed');
+    expect(tone('Missed: expected at 03:00')).toBe('danger');
   });
 });
 
 describe('RestoreStateBadge', () => {
   it.each([
     ['planning', 'warning', 'Planning'],
-    ['planned', 'unknown', 'Planned'],
-    ['plan_failed', 'failed', 'Planning failed'],
+    ['planned', 'neutral', 'Planned'],
+    ['plan_failed', 'danger', 'Planning failed'],
     ['running', 'warning', 'Running'],
-    ['finished', 'ok', 'Finished'],
-    ['failed', 'failed', 'Failed'],
-    ['interrupted', 'failed', 'Interrupted'],
-  ] as const)('shows a %s restore in the %s colour', (state, health, label) => {
+    ['finished', 'success', 'Finished'],
+    ['failed', 'danger', 'Failed'],
+    ['interrupted', 'danger', 'Interrupted'],
+  ] as const)('shows a %s restore with the %s tone', (state, expected, label) => {
     render(<RestoreStateBadge state={state} />);
-    expect(screen.getByText(label).closest('[data-health]')).toHaveAttribute('data-health', health);
+    expect(tone(label)).toBe(expected);
   });
 });

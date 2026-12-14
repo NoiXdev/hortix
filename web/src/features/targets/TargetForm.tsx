@@ -5,8 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { fieldIssues } from '../../api/fieldErrors.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Badge } from '../../ui/badge.tsx';
-import { Button } from '../../ui/button.tsx';
+import { Badge, Button } from '@noix-dev/brix-react';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field, Input, Select } from '../../ui/field.tsx';
@@ -87,8 +86,8 @@ export function TargetFormDialog({ target, onClose }: { target?: Target; onClose
         )}
         {kind === 'sftp' ? <SFTPFields register={register} error={fieldError} target={target} /> : <S3Fields register={register} error={fieldError} target={target} />}
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" variant="primary" busy={save.isPending}>
+          <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button type="submit" variant="default" loading={save.isPending}>
             {t('common.save')}
           </Button>
         </div>

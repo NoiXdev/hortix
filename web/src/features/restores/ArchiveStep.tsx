@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { formatDateTime, useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Badge } from '../../ui/badge.tsx';
+import { Badge } from '@noix-dev/brix-react';
 import { Field, Select } from '../../ui/field.tsx';
 import { Table, Td, Th } from '../../ui/table.tsx';
 import { archiveId, type Archive, type Entry } from './wizardModel.ts';

@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { PageHeader } from '@noix-dev/brix-react';
+import { Badge, Button, PageHeader } from '@noix-dev/brix-react';
 import { agentsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { cn } from '../../lib/cn.ts';
 import { useSession } from '../../lib/session.ts';
-import { Age } from '../../ui/age.tsx';
-import { Badge } from '../../ui/badge.tsx';
-import { Button } from '../../ui/button.tsx';
+import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { EnrollDialog } from './EnrollDialog.tsx';
@@ -27,7 +25,7 @@ export function AgentsPage() {
       <PageHeader
         title={t('shell.nav.agents')}
         actions={isAdmin && (
-          <Button variant="primary" onClick={() => setEnrolling(true)}>
+          <Button variant="default" onClick={() => setEnrolling(true)}>
             {t('agents.add')}
           </Button>
         )}
@@ -65,7 +63,7 @@ export function AgentsPage() {
                   <Td>
                     <Badge>{t(`agents.state.${state}`)}</Badge>
                   </Td>
-                  <Td>{a.last_seen_at ? <Age date={a.last_seen_at} /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}</Td>
+                  <Td>{a.last_seen_at ? <Time date={a.last_seen_at} /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}</Td>
                 </tr>
               );
             })}

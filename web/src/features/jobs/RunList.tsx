@@ -4,8 +4,8 @@ import { jobRunsQuery } from '../../api/queries.ts';
 import { formatDateTime, useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
-import { Age } from '../../ui/age.tsx';
-import { Button } from '../../ui/button.tsx';
+import { Time } from '../../ui/time.tsx';
+import { Button } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RunStatusBadge } from '../../ui/status.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
@@ -53,10 +53,10 @@ export function RunList({ agent, job }: { agent: string; job: string }) {
               <tr key={r.id}>
                 <Td>
                   {r.status === 'missed' ? (
-                    <Age date={r.started_at} />
+                    <Time date={r.started_at} />
                   ) : (
                     <Link to="/jobs/$agent/$job/runs/$id" params={{ agent, job, id: r.id }} className="hover:text-primary">
-                      <Age date={r.started_at} />
+                      <Time date={r.started_at} />
                     </Link>
                   )}
                 </Td>
@@ -81,7 +81,7 @@ export function RunList({ agent, job }: { agent: string; job: string }) {
       )}
       {runs.hasNextPage && (
         <div>
-          <Button busy={runs.isFetchingNextPage} onClick={() => void runs.fetchNextPage()}>
+          <Button variant="outline" loading={runs.isFetchingNextPage} onClick={() => void runs.fetchNextPage()}>
             {t('jobPage.runs.loadMore')}
           </Button>
         </div>

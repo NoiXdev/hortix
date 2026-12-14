@@ -1,16 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { PageHeader } from '@noix-dev/brix-react';
+import { Badge, Button, PageHeader } from '@noix-dev/brix-react';
 import { api, unwrap } from '../../api/client.ts';
 import { agentQuery, jobsQuery } from '../../api/queries.ts';
 import { formatDateTime, useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
 import { useSession } from '../../lib/session.ts';
-import { Age } from '../../ui/age.tsx';
-import { Badge } from '../../ui/badge.tsx';
-import { Button } from '../../ui/button.tsx';
+import { Time } from '../../ui/time.tsx';
 import { useConfirm } from '../../lib/confirm.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Table, Td, Th } from '../../ui/table.tsx';
@@ -80,9 +78,9 @@ export function AgentPage() {
         title={a.name}
         actions={
           <>
-            {canManage && !renaming && <Button onClick={() => setRenaming(true)}>{t('agents.rename')}</Button>}
+            {canManage && !renaming && <Button variant="outline" onClick={() => setRenaming(true)}>{t('agents.rename')}</Button>}
             {canManage && (
-              <Button variant="danger" busy={revoke.isPending} onClick={() => void askRevoke()}>
+              <Button variant="destructive" loading={revoke.isPending} onClick={() => void askRevoke()}>
                 {t('agents.revoke')}
               </Button>
             )}
@@ -110,13 +108,13 @@ export function AgentPage() {
           )}
         </Detail>
         <Detail label={t('agents.details.lastSeen')}>
-          {a.last_seen_at ? <Age date={a.last_seen_at} /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}
+          {a.last_seen_at ? <Time date={a.last_seen_at} /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}
         </Detail>
         <Detail label={t('agents.details.timezone')}>
           {a.timezone ? <span className="font-mono">{a.timezone}</span> : <span className="text-muted-foreground">{t('agents.details.unknown')}</span>}
         </Detail>
         <Detail label={t('agents.details.enrolled')}>
-          <Age date={a.created_at} />
+          <Time date={a.created_at} />
         </Detail>
       </dl>
 
