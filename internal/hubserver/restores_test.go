@@ -102,10 +102,12 @@ func TestHubWiresRestores(t *testing.T) {
 		r, err := rs.Get(context.Background(), lost.ID)
 		return err == nil && r.State == restores.StateInterrupted
 	})
+	// The notification is queued after the state change commits, so it
+	// can trail the interrupted state by a moment.
 	var key, event string
-	if err := st.DB().QueryRow(`SELECT dedupe_key, event_json FROM notify_outbox`).Scan(&key, &event); err != nil {
-		t.Fatalf("read the queued notification: %v\n%s", err, h.logs)
-	}
+	eventually(t, "the restore_failed notification is queued", func() bool {
+		return st.DB().QueryRow(`SELECT dedupe_key, event_json FROM notify_outbox`).Scan(&key, &event) == nil
+	})
 	if key != "restore:"+lost.ID.String() || !strings.Contains(event, `"kind":"restore_failed"`) {
 		t.Errorf("queued %s: %s", key, event)
 	}
