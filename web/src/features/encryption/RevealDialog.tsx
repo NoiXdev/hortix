@@ -1,11 +1,10 @@
-import { AlertTriangle } from 'lucide-react';
 import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
 import type { MessageKey } from '../../i18n/types.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
-import { Button, Dialog } from '@noix-dev/brix-react';
+import { Button, Callout, Dialog } from '@noix-dev/brix-react';
 import { LabelledCopy } from '../../ui/labelled-copy.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 
@@ -49,7 +48,7 @@ export function RevealDialog({ onClose }: { onClose: () => void }) {
     >
       {key ? (
         <div className="flex flex-col gap-4">
-          <Warning>{t('encryption.reveal.store')}</Warning>
+          <Callout tone="warning">{t('encryption.reveal.store')}</Callout>
           <LabelledCopy label={t('encryption.reveal.key')} value={key} />
           <div className="flex justify-end">
             <Button variant="default" onClick={onClose}>
@@ -59,11 +58,11 @@ export function RevealDialog({ onClose }: { onClose: () => void }) {
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <Warning>{t('encryption.reveal.warning')}</Warning>
+          <Callout tone="warning">{t('encryption.reveal.warning')}</Callout>
           {gone ? (
-            <p role="alert" className="rounded-md border border-border bg-background px-4 py-3 text-sm">
+            <Callout tone="info" role="alert">
               {t(gone)}
-            </p>
+            </Callout>
           ) : (
             <ErrorBanner error={reveal.error} />
           )}
@@ -80,14 +79,5 @@ export function RevealDialog({ onClose }: { onClose: () => void }) {
         </div>
       )}
     </Dialog>
-  );
-}
-
-function Warning({ children }: { children: string }) {
-  return (
-    <p className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-      {children}
-    </p>
   );
 }

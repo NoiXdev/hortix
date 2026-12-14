@@ -30,10 +30,13 @@ export function JobsTable({
   // keeps `aria-label` on its outer box, which names nothing. So the name
   // goes onto the table element here, as DataTable does for a tree, and the
   // list is found like the other tables: getByRole('table', { name }).
+  // It runs after every render (no dependency list): setting the name is
+  // idempotent, and a <table> DataTable mounts anew (loading, empty, rows)
+  // gets it too.
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     root.current?.querySelector('table')?.setAttribute('aria-label', name);
-  }, [name]);
+  });
   const none = <span className="text-muted-foreground">{t('jobs.none')}</span>;
   const columns: DataTableColumn[] = [
     { key: 'health', label: t('jobs.columns.health') },

@@ -66,7 +66,12 @@ Process modes (`internal/cli`): `hub`, `agent` (with a hub or standalone),
 
 Web UI: `web/` is the React SPA (Vite, TypeScript, Tailwind), built into
 `web/dist` and embedded by `make build`; its API types in
-`web/src/api/schema.d.ts` are generated from `hortix openapi`.
+`web/src/api/schema.d.ts` are generated from `hortix openapi`. The SPA builds
+on Brix (`@noix-dev/brix-react`, pinned exactly) with the Hortix theme from
+`brand/brix-theme.css`; pages import Brix components directly (no wrapper
+layer). `web/src/ui/` holds only Hortix's own pieces, guarded by
+`web/src/ui/noWrappers.test.ts`. Theme, appearance keys and the one-CSS-file
+rule: `docs/development.md` ("Brix and the Hortix theme").
 
 ## Workflow
 

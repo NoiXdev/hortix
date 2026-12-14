@@ -24,7 +24,7 @@ function routes(reveal: () => Response | Promise<Response>) {
 async function reveal() {
   await userEvent.click(await screen.findByRole('button', { name: 'Show hub private key' }));
   const dialog = await screen.findByRole('dialog', { name: 'Hub private key' });
-  expect(within(dialog).getByText(/shown only once/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/shown only once/).closest('[data-slot="callout"]')).toHaveAttribute('data-tone', 'warning');
   await userEvent.click(within(dialog).getByRole('button', { name: 'Show the key' }));
   return dialog;
 }
@@ -36,6 +36,7 @@ describe('EncryptionPage', () => {
     expect(await screen.findByRole('heading', { name: 'Encryption key' })).toBeInTheDocument();
     expect(await screen.findByText(RECIPIENT)).toHaveClass('font-mono');
     expect(screen.getByRole('button', { name: `Copy ${RECIPIENT}` })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Recipients' })).getByText(RECIPIENT)).toBeInTheDocument();
   });
 
   it('shows the key once, keeps it out of every cache and shows "already shown" the second time', async () => {
@@ -57,7 +58,8 @@ describe('EncryptionPage', () => {
     const again = await screen.findByRole('dialog', { name: 'Hub private key' });
     expect(document.body.textContent).not.toContain(KEY);
     await userEvent.click(within(again).getByRole('button', { name: 'Show the key' }));
-    expect(await within(again).findByText('The hub private key was already shown and cannot be shown again.')).toBeInTheDocument();
+    const gone = await within(again).findByText('The hub private key was already shown and cannot be shown again.');
+    expect(gone.closest('[data-slot="callout"]')).toHaveAttribute('role', 'alert');
     expect(requestsTo(fetchMock, 'POST /api/v1/encryption/reveal')).toHaveLength(2);
   });
 

@@ -188,7 +188,7 @@ describe('UsersPage', () => {
     );
     const { router } = renderApp('/users');
     const dialog = await openEdit('alice');
-    expect(within(dialog).getByText(/signs you out/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/signs you out/).closest('[data-slot="callout"]')).toHaveAttribute('data-tone', 'warning');
     await userEvent.type(within(dialog).getByLabelText('New password'), 'long-enough-3');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));

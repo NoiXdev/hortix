@@ -88,6 +88,29 @@ describe('the app shell', () => {
     for (const name of ADMIN_ONLY) expect(within(nav).queryByRole('link', { name })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['admin', ['Backups', 'Administration', 'Personal']],
+    ['viewer', ['Backups', 'Personal']],
+  ] as const)('sets the navigation groups apart under headings for an %s', async (role, headings) => {
+    mockApi(signedIn(role));
+    renderApp('/');
+    await screen.findByRole('heading', { name: 'Overview' });
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    const sections = Array.from(nav.querySelectorAll('[data-slot="nav-section"]'));
+    expect(sections.map((s) => s.querySelector('[data-slot="nav-section-title"]')?.textContent)).toEqual(headings);
+    const administration = sections.find((s) => s.textContent?.startsWith('Administration'));
+    if (role === 'admin') expect(within(administration as HTMLElement).getAllByRole('link').map((a) => a.textContent)).toEqual(ADMIN_ONLY);
+  });
+
+  it('heads the navigation groups in German', async () => {
+    mockApi(signedIn('admin'));
+    renderApp('/', { lang: 'de' });
+    await screen.findByRole('heading', { name: 'Übersicht' });
+    const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' });
+    const titles = Array.from(nav.querySelectorAll('[data-slot="nav-section-title"]')).map((s) => s.textContent);
+    expect(titles).toEqual(['Backups', 'Verwaltung', 'Persönlich']);
+  });
+
   it('shows the user, the role and the hub version', async () => {
     mockApi(signedIn('viewer', 'victor'));
     renderApp('/');

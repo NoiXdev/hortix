@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, CopyButton, PageHeader } from '@noix-dev/brix-react';
+import { Button, CopyButton, PageHeader, Section, SectionContent, SectionDescription, SectionHeader, SectionTitle } from '@noix-dev/brix-react';
 import { recipientsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
@@ -26,22 +26,24 @@ export function EncryptionPage() {
           </Button>
         )}
       />
-      <section className="flex flex-col gap-3">
-        <div>
-          <h2 className="text-base font-semibold">{t('encryption.recipients.title')}</h2>
-          <p className="text-sm text-muted-foreground">{t('encryption.recipients.hint')}</p>
-        </div>
-        <ErrorBanner error={recipients.error} />
-        {recipients.isPending && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>}
-        {recipients.data && rows.length === 0 && <p className="text-sm text-muted-foreground">{t('encryption.recipients.empty')}</p>}
-        {rows.length > 0 && (
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
-            {rows.map((r) => (
-              <Recipient key={r} value={r} />
-            ))}
-          </ul>
-        )}
-      </section>
+      <Section region>
+        <SectionHeader>
+          <SectionTitle as="h2">{t('encryption.recipients.title')}</SectionTitle>
+          <SectionDescription>{t('encryption.recipients.hint')}</SectionDescription>
+        </SectionHeader>
+        <SectionContent className="flex flex-col gap-3">
+          <ErrorBanner error={recipients.error} />
+          {recipients.isPending && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>}
+          {recipients.data && rows.length === 0 && <p className="text-sm text-muted-foreground">{t('encryption.recipients.empty')}</p>}
+          {rows.length > 0 && (
+            <ul className="flex flex-col divide-y divide-border">
+              {rows.map((r) => (
+                <Recipient key={r} value={r} />
+              ))}
+            </ul>
+          )}
+        </SectionContent>
+      </Section>
       {revealing && <RevealDialog onClose={() => setRevealing(false)} />}
     </>
   );
@@ -50,7 +52,7 @@ export function EncryptionPage() {
 function Recipient({ value }: { value: string }) {
   const t = useT();
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+    <li className="flex flex-wrap items-center justify-between gap-3 py-2.5">
       <code className="font-mono text-xs break-all">
         {value}
       </code>

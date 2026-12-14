@@ -1,5 +1,4 @@
 export const enJobPage = {
-  loading: 'Loading…',
   absent: 'Not in the latest inventory',
   policy: {
     title: 'Policy',

@@ -3,7 +3,6 @@ export const enCommon = {
   loading: 'Loading…',
   save: 'Save',
   cancel: 'Cancel',
-  confirm: 'Confirm',
   confirmTitle: 'Are you sure?',
   close: 'Close',
   required: 'Required.',
@@ -14,10 +13,7 @@ export const enCommon = {
   actions: 'Actions',
   secretSet: 'A value is set. Leave the field empty to keep it.',
   secretShow: 'Show value',
-  copy: 'Copy',
   copyLabel: 'Copy {name}',
-  copied: 'Copied.',
-  copyFailed: 'Copying is not possible here. The text is selected: press Ctrl+C (⌘C on a Mac).',
   managed: { badge: 'Managed by config', hint: 'Defined in the config file. Change it there; it is read-only here.', removed: 'Removed from config, still in use' },
   items: { one: '{count} item', other: '{count} items' },
   errors: {

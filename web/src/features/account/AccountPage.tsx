@@ -1,6 +1,6 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, FormField, PageHeader } from '@noix-dev/brix-react';
+import { Button, FormField, PageHeader, Section, SectionContent, SectionHeader, SectionTitle } from '@noix-dev/brix-react';
 import { useT } from '../../i18n/useT.ts';
 import { sessionQuery, useSession } from '../../lib/session.ts';
 import { LanguageSelect } from '../../ui/language-select.tsx';
@@ -26,15 +26,15 @@ export function AccountPage() {
     <>
       <PageHeader title={t('shell.nav.account')} />
       <div className="flex max-w-2xl flex-col gap-6">
-        <Section title={t('account.profile.title')}>
+        <AccountSection title={t('account.profile.title')}>
           <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
             <dt className="text-muted-foreground">{t('account.profile.username')}</dt>
             <dd className="font-mono">{user}</dd>
             <dt className="text-muted-foreground">{t('account.profile.role')}</dt>
             <dd>{t(`shell.roles.${role}`)}</dd>
           </dl>
-        </Section>
-        <Section title={t('account.password.title')}>
+        </AccountSection>
+        <AccountSection title={t('account.password.title')}>
           {session?.managed ? (
             <div className="flex flex-col items-start gap-2">
               <ManagedBadge />
@@ -43,8 +43,8 @@ export function AccountPage() {
           ) : (
             <PasswordForm />
           )}
-        </Section>
-        <Section title={t('account.totp.title')}>
+        </AccountSection>
+        <AccountSection title={t('account.totp.title')}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className={totpEnabled ? 'text-sm' : 'text-sm text-muted-foreground'}>{totpEnabled ? t('account.totp.enabled') : t('account.totp.disabled')}</p>
             {totpEnabled ? (
@@ -57,12 +57,12 @@ export function AccountPage() {
               </Button>
             )}
           </div>
-        </Section>
-        <Section title={t('account.language.title')}>
+        </AccountSection>
+        <AccountSection title={t('account.language.title')}>
           <FormField id="account-language" label={t('account.language.label')} hint={t('account.language.hint')}>
             {(field) => <LanguageSelect id={field.id} aria-describedby={field.describedBy} />}
           </FormField>
-        </Section>
+        </AccountSection>
       </div>
       {dialog === 'enable' && <TotpDialog onClose={() => setDialog(null)} />}
       {dialog === 'disable' && <TotpDisableDialog onClose={() => setDialog(null)} />}
@@ -70,15 +70,14 @@ export function AccountPage() {
   );
 }
 
-// Section is a card named by its heading (a region).
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
+// AccountSection is a Brix Section named by its heading (a region).
+function AccountSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
-      <h2 id={id} className="text-base font-semibold">
-        {title}
-      </h2>
-      {children}
-    </section>
+    <Section region>
+      <SectionHeader>
+        <SectionTitle as="h2">{title}</SectionTitle>
+      </SectionHeader>
+      <SectionContent className="flex flex-col gap-4">{children}</SectionContent>
+    </Section>
   );
 }

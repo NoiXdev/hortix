@@ -3,6 +3,7 @@ import type { Catalogue } from '../types.ts';
 export const deShell: Catalogue['shell'] = {
   nav: {
     label: 'Hauptnavigation',
+    groups: { backups: 'Backups', admin: 'Verwaltung', personal: 'Persönlich' },
     overview: 'Übersicht',
     agents: 'Agenten',
     targets: 'Ziele',

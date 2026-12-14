@@ -5,7 +5,6 @@ export const deCommon: Catalogue['common'] = {
   loading: 'Wird geladen …',
   save: 'Speichern',
   cancel: 'Abbrechen',
-  confirm: 'Bestätigen',
   confirmTitle: 'Sind Sie sicher?',
   close: 'Schließen',
   required: 'Pflichtfeld.',
@@ -16,10 +15,7 @@ export const deCommon: Catalogue['common'] = {
   actions: 'Aktionen',
   secretSet: 'Ein Wert ist gesetzt. Feld leer lassen, um ihn zu behalten.',
   secretShow: 'Wert anzeigen',
-  copy: 'Kopieren',
   copyLabel: '{name} kopieren',
-  copied: 'Kopiert.',
-  copyFailed: 'Kopieren ist hier nicht möglich. Der Text ist markiert: Drücken Sie Strg+C (⌘C auf dem Mac).',
   managed: { badge: 'Per Konfiguration verwaltet', hint: 'In der Konfigurationsdatei definiert. Dort ändern; hier schreibgeschützt.', removed: 'Aus der Konfiguration entfernt, wird noch verwendet' },
   items: { one: '{count} Eintrag', other: '{count} Einträge' },
   errors: {

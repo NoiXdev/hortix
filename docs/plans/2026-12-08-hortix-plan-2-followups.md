@@ -458,3 +458,56 @@ in `docs/development.md`.
 - "Plan again" does not check whether planning is possible and relies on the
   hub's 409 banner.
 - Show "host offline" next to a running restore.
+
+## From the Brix UI move
+
+Gaps in Brix 1.2.0 that the move of the web UI onto Brix
+(`docs/plans/2026-12-10-hortix-brix-ui.md`) worked around in Hortix. Each
+is a candidate for Brix itself; once Brix covers one, the Hortix piece
+goes.
+
+### Hortix pieces Brix lacks
+
+- **Auth frame.** Brix has no frame for the pages before sign-in;
+  `web/src/ui/auth-shell.tsx` puts the mark, the language switch and a
+  narrow Brix `Card` together.
+- **Secret field with reveal.** Brix has no write-only secret input;
+  `web/src/ui/secret-field.tsx` is a `FormField` with an `Input` (or a
+  masked `Textarea`) and a reveal `Button`, plus the "a value is set" hint.
+- **Delete dialog with in-use refs as links.** `web/src/ui/delete-dialog.tsx`
+  is a plain Cancel/Delete confirm on Brix `Dialog` whose in-use 409 lists
+  the referencing items as router links (`ErrorBanner`). Brix's
+  `ConfirmDialog` takes no such body. (The typed-name confirm of the old
+  dialog was dropped by ruling; it is not a gap.)
+- **Router link list.** `web/src/ui/ref-list.tsx` lists `used_by` refs as
+  TanStack Router links styled with Brix colour roles and focus ring.
+
+### Brix API gaps
+
+- **react-hook-form binding.** Brix `Input` and `Textarea` are
+  controlled-only (`value`/`onValueChange`), so text fields bind through
+  `bindText(form, name)` (`web/src/lib/formBinding.ts`) instead of
+  `register`.
+- **SelectField cannot render an option with value `''`.** The policy
+  picker (`PolicyCard`) uses a `':default'` sentinel for "the default
+  policy" and maps it back.
+- **RelativeTime** has no locale prop (it reads `<html lang>`, which
+  `I18nProvider` keeps in step), no absolute-time title, and is not
+  focusable in tables, so keyboard users cannot reach the exact time.
+- **Timeline** has no time format option; the restore page adds the clock
+  time through the action slot.
+- **Flat DataTable cannot name its `<table>`**: `aria-label` lands on the
+  outer box. `JobsTable` sets the name on the table element in a layout
+  effect.
+- **PageHeader has no page-level layout**: its head is inset for heading a
+  card. The shell drops the inset with a rule on `[data-slot=page-head]`
+  (pinned by `ui/shell.test.tsx`).
+- **CopyField cannot wrap a long value.** `web/src/ui/labelled-copy.tsx`
+  wraps tokens and keys by addressing CopyField's `data-slot` names
+  (`copy-field-box`, `copy-field-value`); a rename in Brix silently drops
+  the wrap.
+- **UserMenu takes no children**, so the `AppearancePicker` sits below it
+  in the navigation footer instead of inside the menu.
+- **No CSP-safe boot script.** `index.html` carries a static `class="dark"`;
+  a user who stored light mode sees one dark frame before
+  `startAppearance()` switches the mode.

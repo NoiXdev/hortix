@@ -56,6 +56,52 @@ directory the hub logs a setup token (`setup_token=...`) for the setup screen.
 Strings live in `web/src/i18n/en` and `web/src/i18n/de`; a unit test fails
 when the German catalogue lacks a key.
 
+### Brix and the Hortix theme
+
+The pages are built from the Brix design system (`@noix-dev/brix-react`,
+with `@noix-dev/brix-core` and `@noix-dev/brix-tokens`, pinned exactly).
+Pages import Brix components directly; there is no wrapper layer.
+`web/src/ui/` holds only Hortix's own pieces that Brix lacks (the auth
+frame, the secret field, the delete dialog with in-use refs, the status
+badges, the managed badge, the mark, ...), and
+`web/src/ui/noWrappers.test.ts` fails when a file there re-exports a Brix
+component, is no longer imported, or when a hand-made notice box or a
+pre-Brix colour utility (`bg-ink`, `text-ok`, ...) comes back. Notices use a
+Brix `Callout` with the matching tone.
+
+- **Theme.** `brand/brix-theme.css` binds every role of Brix's token
+  contract for the `hortix` theme, light and dark. `web/scripts/brand.mjs`
+  copies it (with `brand/tokens.css`, the mark and the favicons) into
+  `web/src/styles/` before dev, test and build; the copies are git-ignored,
+  so edit the file in `brand/`. Gold is the primary role and never a status:
+  states use success, warning, destructive and muted.
+- **Theme check.** `web/src/styles/brixTheme.test.ts` runs Brix's theme
+  check (`@noix-dev/brix-tokens/theme-check`, contrast and completeness)
+  over the theme, and holds the dark block to the brand tokens. The dark
+  muted foreground is `#9CA3AF`: the brand's `#6B7280` fails the check on
+  the ink background.
+- **One CSS file.** `web/src/styles/index.css` is the only stylesheet. It
+  imports Tailwind, then Brix's tokens, the Hortix theme and Brix's
+  component styles, in that order, so all of them share one Tailwind root.
+  Do not import Brix CSS anywhere else. Colours come from the Brix roles
+  (`bg-background`, `bg-card`, `text-muted-foreground`, `text-primary`,
+  `text-success`, ...).
+- **Appearance.** `web/index.html` starts as
+  `<html class="dark" data-brix-theme="hortix">` (no inline boot script,
+  for the CSP). `startAppearance()` (`web/src/lib/appearance.ts`) applies
+  the stored choice before the first render. Brix's `AppearancePicker` in
+  the user menu stores it in `localStorage` under the `hortix` prefix:
+  `hortix.mode` (`light`, `dark` or `system`; missing or unusable means
+  dark, never the OS scheme unless `system` was chosen) and `hortix.theme`
+  (only `hortix` exists). The UI language is stored separately as
+  `hortix.lang`.
+- **Brix's own words** (close, pagination, copy confirmation) follow the UI
+  language through `web/src/i18n/BrixLabels.tsx`.
+
+Brix gaps Hortix works around are listed in
+`docs/plans/2026-12-08-hortix-plan-2-followups.md` ("From the Brix UI
+move").
+
 ### API types
 
 The SPA's API types are generated from the hub's own OpenAPI document. After

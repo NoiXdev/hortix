@@ -3,13 +3,12 @@ import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle } from 'lucide-react';
 import { api, unwrap } from '../../api/client.ts';
 import type { components } from '../../api/schema';
 import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
-import { Button, Dialog, FormField, Input, SelectField } from '@noix-dev/brix-react';
+import { Button, Callout, Dialog, FormField, Input, SelectField } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { MIN_PASSWORD_LENGTH } from '../auth/SetupPage.tsx';
@@ -92,10 +91,7 @@ export function UserFormDialog({ user, self = false, onClose }: { user?: User; s
     >
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
         {self && (
-          <p className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-            {t('users.form.selfWarning')}
-          </p>
+          <Callout tone="warning">{t('users.form.selfWarning')}</Callout>
         )}
         {issues.unplaced && <ErrorBanner error={save.error} />}
         {!editing && (

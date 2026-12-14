@@ -27,6 +27,7 @@ describe('the config reload', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Config reloaded with warnings' });
     const items = within(dialog).getAllByRole('listitem').map((li) => li.textContent);
     expect(items).toEqual(['policy nightly: target old is unknown', 'credential pg: unused']);
+    expect(within(dialog).getByRole('list').closest('[data-slot="callout"]')).toHaveAttribute('data-tone', 'warning');
     expect(requestsTo(fetchMock, 'POST /api/v1/config/reload')).toHaveLength(1);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -43,6 +44,7 @@ describe('the config reload', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Config reload failed' });
     const items = within(dialog).getAllByRole('listitem').map((li) => li.textContent);
     expect(items).toEqual(['policies[0].schedule: invalid cron', 'targets[1].s3.bucket: required']);
+    expect(within(dialog).getByRole('list').closest('[data-slot="callout"]')).toHaveAttribute('data-tone', 'danger');
     expect(within(dialog).getByText(/keeps its current config/)).toBeInTheDocument();
   });
 

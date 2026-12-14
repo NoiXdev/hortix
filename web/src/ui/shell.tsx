@@ -19,10 +19,12 @@ interface NavEntry {
   icon: LucideIcon;
 }
 
-// The navigation, in its groups: everyone's pages, the admin-only pages
-// (hidden for a viewer, and guarded by the router), and the account.
-const NAV: Array<{ adminOnly: boolean; items: NavEntry[] }> = [
+// The navigation, in its groups, each a Brix NavSection under its heading:
+// everyone's pages, the admin-only pages (hidden for a viewer, and guarded
+// by the router), and the account.
+const NAV: Array<{ title: MessageKey; adminOnly: boolean; items: NavEntry[] }> = [
   {
+    title: 'shell.nav.groups.backups',
     adminOnly: false,
     items: [
       { to: '/', label: 'shell.nav.overview', icon: LayoutDashboard },
@@ -34,6 +36,7 @@ const NAV: Array<{ adminOnly: boolean; items: NavEntry[] }> = [
     ],
   },
   {
+    title: 'shell.nav.groups.admin',
     adminOnly: true,
     items: [
       { to: '/users', label: 'shell.nav.users', icon: Users },
@@ -41,7 +44,7 @@ const NAV: Array<{ adminOnly: boolean; items: NavEntry[] }> = [
       { to: '/encryption', label: 'shell.nav.encryption', icon: Lock },
     ],
   },
-  { adminOnly: false, items: [{ to: '/account', label: 'shell.nav.account', icon: UserRound }] },
+  { title: 'shell.nav.groups.personal', adminOnly: false, items: [{ to: '/account', label: 'shell.nav.account', icon: UserRound }] },
 ];
 
 /** isCurrent says whether the page at `pathname` belongs to the entry `to`:
@@ -88,7 +91,7 @@ export function Shell() {
         }
       >
         {NAV.filter((group) => isAdmin || !group.adminOnly).map((group) => (
-          <NavSection key={group.items[0].to}>
+          <NavSection key={group.title} title={t(group.title)}>
             {group.items.map((item) => {
               const Icon = item.icon;
               return (

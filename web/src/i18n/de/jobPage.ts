@@ -1,7 +1,6 @@
 import type { Catalogue } from '../types.ts';
 
 export const deJobPage: Catalogue['jobPage'] = {
-  loading: 'Lädt…',
   absent: 'Nicht im letzten Inventar',
   policy: {
     title: 'Richtlinie',

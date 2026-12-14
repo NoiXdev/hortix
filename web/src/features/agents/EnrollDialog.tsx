@@ -3,7 +3,6 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle } from 'lucide-react';
 import { api, unwrap } from '../../api/client.ts';
 import { fieldIssues } from '../../api/fieldErrors.ts';
 import type { components } from '../../api/schema';
@@ -13,7 +12,7 @@ import type { TFunction } from '../../i18n/types.ts';
 import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
 import { statusQuery } from '../../lib/status.ts';
-import { Button, Dialog, FormField, Input, RelativeTime } from '@noix-dev/brix-react';
+import { Button, Callout, Dialog, FormField, Input, RelativeTime } from '@noix-dev/brix-react';
 import { LabelledCopy } from '../../ui/labelled-copy.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { composeSnippet, MAX_TOKEN_USES, validTtl } from './enrollment.ts';
@@ -153,16 +152,13 @@ function EnrollResult({ token, name, version, onClose }: { token: Token; name: s
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-        {t('agents.enroll.once')}
-      </p>
+      <Callout tone="warning">{t('agents.enroll.once')}</Callout>
       <LabelledCopy label={t('agents.enroll.token')} value={token.token} />
       <p className="text-sm text-muted-foreground">
         {t('agents.enroll.expires')} <RelativeTime datetime={token.expires_at} className="font-mono text-sm" />
       </p>
       {!token.hub_url && (
-        <p className="rounded-md border border-border bg-background px-4 py-3 text-sm">{t('agents.enroll.hubUrlMissing')}</p>
+        <Callout tone="warning">{t('agents.enroll.hubUrlMissing')}</Callout>
       )}
       <LabelledCopy label={t('agents.enroll.snippet')} value={snippet} snippet />
       <div className="flex justify-end">

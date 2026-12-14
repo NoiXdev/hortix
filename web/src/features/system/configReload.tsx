@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Dialog } from '@noix-dev/brix-react';
+import { Callout, Dialog } from '@noix-dev/brix-react';
 import { useToast } from '../../lib/toast.ts';
 
 type Outcome = { kind: 'warnings'; lines: string[] } | { kind: 'failed'; lines: string[] };
@@ -58,13 +58,15 @@ export function useConfigReload(): ConfigReload {
     >
       <div className="flex flex-col gap-4">
         <p className="text-sm">{outcome.kind === 'warnings' ? t('system.reload.warningsIntro') : t('system.reload.failedIntro')}</p>
-        <ul className="flex flex-col gap-1 rounded-md border border-border bg-background px-4 py-3 font-mono text-xs">
-          {outcome.lines.map((line, i) => (
-            <li key={i} className="break-words">
-              {line}
-            </li>
-          ))}
-        </ul>
+        <Callout tone={outcome.kind === 'warnings' ? 'warning' : 'danger'}>
+          <ul className="flex flex-col gap-1 font-mono text-xs">
+            {outcome.lines.map((line, i) => (
+              <li key={i} className="break-words">
+                {line}
+              </li>
+            ))}
+          </ul>
+        </Callout>
       </div>
     </Dialog>
   );

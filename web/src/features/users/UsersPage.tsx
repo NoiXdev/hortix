@@ -26,11 +26,9 @@ export function UsersPage() {
       <PageHeader
         title={t('shell.nav.users')}
         actions={
-          <>
-            <Button variant="default" onClick={() => setCreating(true)}>
-              {t('users.new')}
-            </Button>
-          </>
+          <Button variant="default" onClick={() => setCreating(true)}>
+            {t('users.new')}
+          </Button>
         }
       />
       <div className="flex flex-col gap-4">

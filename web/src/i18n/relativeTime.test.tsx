@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { LanguageSelect } from './language-select.tsx';
-import { useT } from '../i18n/useT.ts';
-import { I18nProvider } from '../i18n/I18nProvider.tsx';
+import { LanguageSelect } from '../ui/language-select.tsx';
+import { useT } from './useT.ts';
+import { I18nProvider } from './I18nProvider.tsx';
 import { RelativeTime } from '@noix-dev/brix-react';
 
 const NOW = new Date('2026-12-09T12:00:00Z');

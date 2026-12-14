@@ -1,6 +1,7 @@
 export const enShell = {
   nav: {
     label: 'Main',
+    groups: { backups: 'Backups', admin: 'Administration', personal: 'Personal' },
     overview: 'Overview',
     agents: 'Agents',
     targets: 'Targets',

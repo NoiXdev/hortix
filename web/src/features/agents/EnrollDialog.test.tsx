@@ -216,7 +216,7 @@ describe('EnrollDialog', () => {
     renderApp('/agents');
     const dialog = await openDialog();
     await createToken(dialog);
-    expect(within(dialog).getByText(/hub\.grpc_public_addr/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/hub\.grpc_public_addr/).closest('[data-slot="callout"]')).toHaveAttribute('data-tone', 'warning');
     expect(within(dialog).getByLabelText('Docker Compose for the new host')).toHaveTextContent('HORTIX_HUB_URL: "hub.example.com:8443"');
   });
 
