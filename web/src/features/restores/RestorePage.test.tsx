@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { json, mockApi, requestsTo, signedIn } from '../../test/api.ts';
 import { agent, restoreView, RESTORE_ID } from '../../test/fixtures.ts';
 import type { RestoreStage } from './restoreState.ts';
+import { formatDateTime, formatTime } from '../../i18n/format.ts';
 import { renderApp } from '../../test/render.tsx';
 
 const AGENT = '11111111-1111-4111-8111-111111111111';
@@ -25,10 +26,11 @@ function routes(role: 'admin' | 'viewer', view: () => unknown) {
 }
 
 // The words of each Timeline entry, in the order drawn.
+// (the clock time leads each entry and is left out here).
 const stepTexts = (list: HTMLElement) =>
   within(list)
     .getAllByRole('listitem')
-    .map((li) => li.querySelector('[data-slot="timeline-action"]')?.textContent);
+    .map((li) => li.querySelector('[data-slot="timeline-action"]')?.textContent?.replace(/^\d{2}:\d{2}:\d{2}/, ''));
 // The tone of each entry's marker: its state.
 const stepTones = (list: HTMLElement) =>
   within(list)
@@ -62,6 +64,19 @@ describe('RestorePage', () => {
     expect(list.closest('[data-slot="timeline"]')).not.toBeNull();
     expect(stepTexts(list)).toEqual(['Downloading the archive', 'Verifying the archive', 'Safety backup', 'Stopping containers']);
     expect(stepTones(list)).toEqual(tones);
+  });
+
+  it('shows each step with its clock time', async () => {
+    mockApi(routes('viewer', () => restoreView({ state: 'finished', finished_at: at(9), steps })));
+    renderApp(`/restores/${RESTORE_ID}`);
+    const list = await screen.findByRole('list', { name: 'Steps' });
+    const times = within(list)
+      .getAllByRole('listitem')
+      .map((li) => li.querySelector('[data-slot="timeline-action"] time'));
+    expect(times.map((el) => el?.textContent)).toEqual(steps.map((s) => formatTime(s.at)));
+    expect(times.map((el) => el?.getAttribute('datetime'))).toEqual(steps.map((s) => s.at));
+    expect(times[0]).toHaveAttribute('title', formatDateTime(steps[0].at));
+    expect(times[0]).toHaveClass('font-mono');
   });
 
   it('shows the steps that arrived, even when intermediate ones are missing', async () => {

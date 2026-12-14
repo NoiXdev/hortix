@@ -86,6 +86,8 @@ export function AgentPage() {
       ) : (
         <Badge>{t(`agents.state.${state}`)}</Badge>
       ),
+    version: a.version ? <span className="font-mono">{a.version}</span> : undefined,
+    timezone: a.timezone ? <span className="font-mono">{a.timezone}</span> : undefined,
     lastSeen: a.last_seen_at ? <RelativeTime datetime={a.last_seen_at} className="font-mono text-sm" /> : undefined,
     enrolled: <RelativeTime datetime={a.created_at} className="font-mono text-sm" />,
   };

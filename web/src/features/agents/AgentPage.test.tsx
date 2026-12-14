@@ -48,6 +48,8 @@ describe('AgentPage', () => {
     await screen.findByRole('heading', { name: 'web-1' });
     const facts = document.querySelector('[data-slot="description-list"]') as HTMLElement;
     expect(within(facts).getAllByRole('term').map((dt) => dt.textContent)).toEqual(['ID', 'Version', 'State', 'Last seen', 'Time zone', 'Enrolled']);
+    expect(within(facts).getByText('1.4.2')).toHaveClass('font-mono');
+    expect(within(facts).getByText('Europe/Berlin')).toHaveClass('font-mono');
     const back = within(screen.getByRole('main')).getByRole('link', { name: 'Overview' });
     expect(back).toHaveAttribute('data-slot', 'page-header-back');
     expect(back).toHaveAttribute('href', '/');

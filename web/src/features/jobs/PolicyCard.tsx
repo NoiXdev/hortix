@@ -85,6 +85,8 @@ export function PolicyCard({ job }: { job: Job }) {
         <Badge>{t('jobPage.policy.default')}</Badge>
       </span>
     ) : undefined,
+    // A cron expression wraps rather than being cut.
+    schedule: effective ? <span className="font-mono break-all">{effective.schedule}</span> : undefined,
     nextRun: job.next_run_at ? <RelativeTime datetime={job.next_run_at} className="font-mono text-sm" /> : undefined,
     targets:
       targetIds.length > 0 ? (

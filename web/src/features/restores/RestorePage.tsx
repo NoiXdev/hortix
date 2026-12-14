@@ -17,6 +17,7 @@ import {
   type TimelineItem,
 } from '@noix-dev/brix-react';
 import { agentsQuery, restoreQuery } from '../../api/queries.ts';
+import { formatDateTime, formatTime } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useRouteNavigate } from '../../lib/routeNavigate.ts';
 import { useSession } from '../../lib/session.ts';
@@ -145,6 +146,20 @@ export function RestorePage() {
             items={entries}
             groupByDay={false}
             label={t('restores.page.steps')}
+            action={({ item }) =>
+              // The clock time leads each step, so the sequence reads at a
+              // glance; the Timeline's relative time stays after it.
+              item.at === undefined ? (
+                item.text
+              ) : (
+                <>
+                  <time dateTime={String(item.at)} title={formatDateTime(String(item.at))} className="mr-2 font-mono text-xs text-muted-foreground">
+                    {formatTime(String(item.at))}
+                  </time>
+                  {item.text}
+                </>
+              )
+            }
             icon={({ item }) => {
               const Glyph = STEP_GLYPH[states.get(String(item.id)) ?? 'unknown'];
               return <Glyph aria-hidden="true" />;

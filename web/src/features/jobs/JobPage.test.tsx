@@ -55,6 +55,7 @@ describe('JobPage', () => {
     await within(policy).findByText('offsite');
     const facts = policy.querySelector('[data-slot="description-list"]') as HTMLElement;
     expect(within(facts).getAllByRole('term').map((dt) => dt.textContent)).toEqual(['Policy', 'Schedule', 'Next run', 'Targets', 'Retention']);
+    expect(within(facts).getByText('0 3 * * *')).toHaveClass('font-mono');
     const back = screen.getByRole('link', { name: 'web-1' });
     expect(back).toHaveAttribute('data-slot', 'page-header-back');
     await user.click(back);
