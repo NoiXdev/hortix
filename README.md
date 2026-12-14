@@ -20,6 +20,12 @@ Documentation and a quick start guide are coming soon.
 
 `noixdev/hortix` (linux/amd64, linux/arm64).
 
+## Contributing
+
+Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) and our
+[Code of Conduct](CODE_OF_CONDUCT.md). Please report security issues privately as
+described in [SECURITY.md](SECURITY.md).
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
