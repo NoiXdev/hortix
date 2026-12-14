@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { agent, credential } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
-import { confirmDelete } from '../../test/dialog.ts';
 
 const CONFIG = '/etc/hortix/hortix.yml';
 
@@ -41,7 +40,7 @@ describe('CredentialsPage', () => {
     renderApp('/credentials');
     await userEvent.click(within(await rowOf('pg-main')).getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog', { name: /Delete credential pg-main/ });
-    await confirmDelete(dialog, 'pg-main');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     const alert = await within(dialog).findByRole('alert');
     expect(within(alert).getByText('in use')).toBeInTheDocument();
     expect(within(alert).getByRole('link', { name: 'web-1/db' })).toHaveAttribute('href', `/jobs/${agent().id}/db`);

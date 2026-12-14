@@ -1,6 +1,7 @@
 import type { Catalogue } from '../types.ts';
 
 export const deJobs: Catalogue['jobs'] = {
+  tableLabel: 'Jobs',
   columns: {
     health: 'Zustand',
     host: 'Host',

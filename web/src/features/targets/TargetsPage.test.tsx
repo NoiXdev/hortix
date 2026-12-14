@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { sftpTarget, target } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
-import { confirmDelete } from '../../test/dialog.ts';
 
 const CONFIG = '/etc/hortix/hortix.yml';
 
@@ -80,7 +79,7 @@ describe('TargetsPage', () => {
     renderApp('/targets');
     await userEvent.click(within(await rowOf('offsite')).getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog', { name: /Delete target offsite/ });
-    await confirmDelete(dialog, 'offsite');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     const alert = await within(dialog).findByRole('alert');
     expect(within(alert).getByText('in use')).toBeInTheDocument();
     expect(within(alert).getByRole('link', { name: 'nightly' })).toHaveAttribute('href', '/policies');
@@ -93,7 +92,7 @@ describe('TargetsPage', () => {
     renderApp('/targets');
     await userEvent.click(within(await rowOf('offsite')).getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog', { name: /Delete target offsite/ });
-    await confirmDelete(dialog, 'offsite');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(requestsTo(fetchMock, 'DELETE /api/v1/targets/t1')).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /Delete target/ })).not.toBeInTheDocument());
   });

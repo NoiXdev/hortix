@@ -11,7 +11,6 @@ export const enCommon = {
   delete: 'Delete',
   duplicate: 'Duplicate',
   newName: 'New name',
-  typeToConfirm: 'Type {name} to confirm',
   actions: 'Actions',
   secretSet: 'A value is set. Leave the field empty to keep it.',
   secretShow: 'Show value',

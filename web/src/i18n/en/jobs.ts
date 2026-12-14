@@ -1,4 +1,5 @@
 export const enJobs = {
+  tableLabel: 'Jobs',
   columns: {
     health: 'Health',
     host: 'Host',

@@ -99,7 +99,6 @@ export function PolicyActions({
       {dialog === 'delete' && (
         <DeleteDialog
           title={t('policies.delete.title', { name: policy.name })}
-          name={policy.name}
           message={t('policies.delete.message')}
           error={remove.error}
           refs={{ kind: 'policy', agents }}

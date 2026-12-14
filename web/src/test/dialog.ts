@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 /**
@@ -10,11 +10,3 @@ export async function pressOutside() {
   await userEvent.click(scrims[scrims.length - 1]);
 }
 
-/**
- * confirmDelete types `name` into the typed confirmation of a DeleteDialog
- * and presses its Delete button.
- */
-export async function confirmDelete(dialog: HTMLElement, name: string) {
-  await userEvent.type(within(dialog).getByLabelText(`Type ${name} to confirm`), name);
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-}

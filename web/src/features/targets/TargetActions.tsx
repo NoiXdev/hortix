@@ -77,7 +77,6 @@ export function TargetActions({ target }: { target: Target }) {
       {dialog === 'delete' && (
         <DeleteDialog
           title={t('targets.delete.title', { name: target.name })}
-          name={target.name}
           message={t('targets.delete.message')}
           error={remove.error}
           refs={{ kind: 'target' }}

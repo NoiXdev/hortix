@@ -93,7 +93,8 @@ export function TotpDialog({ onClose }: { onClose: () => void }) {
       title={t('account.totp.setup.title')}
       size="md"
       persistent={confirm.isPending}
-      hideClose={confirm.isPending}
+      // A failed setup offers its own Close button; one is enough.
+      hideClose={confirm.isPending || (!setup.data && Boolean(setup.error))}
     >
       {setup.data ? (
         <ConfirmForm secret={setup.data} busy={confirm.isPending} error={confirm.error} onSubmit={(v) => confirm.mutate(v)} onCancel={onClose} />

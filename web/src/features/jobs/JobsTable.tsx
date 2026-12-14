@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useT } from '../../i18n/useT.ts';
 import { Badge, Card, DataTable, RelativeTime, type DataTableColumn } from '@noix-dev/brix-react';
@@ -24,6 +25,15 @@ export function JobsTable({
   showHost?: boolean;
 }) {
   const t = useT();
+  const name = t('jobs.tableLabel');
+  // DataTable writes a name onto its <table> only for a tree; a flat table
+  // keeps `aria-label` on its outer box, which names nothing. So the name
+  // goes onto the table element here, as DataTable does for a tree, and the
+  // list is found like the other tables: getByRole('table', { name }).
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    root.current?.querySelector('table')?.setAttribute('aria-label', name);
+  }, [name]);
   const none = <span className="text-muted-foreground">{t('jobs.none')}</span>;
   const columns: DataTableColumn[] = [
     { key: 'health', label: t('jobs.columns.health') },
@@ -38,6 +48,7 @@ export function JobsTable({
   return (
     <Card className="py-1">
       <DataTable<Job>
+        ref={root}
         columns={columns}
         rows={sortJobs(jobs)}
         rowKey={(job) => `${job.agent_id}/${job.name}`}

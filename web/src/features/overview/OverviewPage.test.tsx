@@ -28,7 +28,7 @@ function routes(overrides = {}) {
 }
 
 async function rows() {
-  const table = await screen.findByRole('table');
+  const table = await screen.findByRole('table', { name: 'Jobs' });
   return within(table).getAllByRole('row').slice(1);
 }
 

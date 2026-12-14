@@ -66,8 +66,6 @@ test('targets, policies and adding a host', async ({ page, hub }) => {
   await test.step('deleting the target in use shows what uses it', async () => {
     await page.getByRole('row', { name: /offsite/ }).getByRole('button', { name: 'Delete' }).click();
     const dialog = page.getByRole('dialog', { name: 'Delete target offsite?' });
-    await expect(dialog.getByRole('button', { name: 'Delete' })).toBeDisabled();
-    await dialog.getByLabel('Type offsite to confirm').fill('offsite');
     await dialog.getByRole('button', { name: 'Delete' }).click();
     await expect(dialog.getByText('Still used by:')).toBeVisible();
     await expect(dialog.getByRole('link', { name: 'nightly' })).toBeVisible();

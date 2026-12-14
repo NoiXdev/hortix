@@ -28,8 +28,7 @@ describe('the config reload', () => {
     const items = within(dialog).getAllByRole('listitem').map((li) => li.textContent);
     expect(items).toEqual(['policy nightly: target old is unknown', 'credential pg: unused']);
     expect(requestsTo(fetchMock, 'POST /api/v1/config/reload')).toHaveLength(1);
-    // The dialog's own button, not Brix's close cross (also named "Close").
-    await userEvent.click(within(dialog).getByText('Close', { selector: 'button' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 

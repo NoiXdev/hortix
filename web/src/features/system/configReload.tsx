@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Button, Dialog } from '@noix-dev/brix-react';
+import { Dialog } from '@noix-dev/brix-react';
 import { useToast } from '../../lib/toast.ts';
 
 type Outcome = { kind: 'warnings'; lines: string[] } | { kind: 'failed'; lines: string[] };
@@ -26,7 +26,7 @@ export interface ConfigReload {
  *
  * The dialog draws itself over the page (Brix's Dialog portals to <body>),
  * so the user menu that closes as the reload is chosen does not take it
- * along.
+ * along; its close cross is the way out.
  */
 export function useConfigReload(): ConfigReload {
   const t = useT();
@@ -65,11 +65,6 @@ export function useConfigReload(): ConfigReload {
             </li>
           ))}
         </ul>
-        <div className="flex justify-end">
-          <Button variant="outline" onClick={() => setOutcome(null)}>
-            {t('common.close')}
-          </Button>
-        </div>
       </div>
     </Dialog>
   );

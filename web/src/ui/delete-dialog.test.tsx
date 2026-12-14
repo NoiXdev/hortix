@@ -10,7 +10,7 @@ import { DeleteDialog, type DeleteDialogProps } from './delete-dialog.tsx';
 async function renderDelete(props: Partial<DeleteDialogProps> = {}) {
   const onConfirm = vi.fn();
   const onClose = vi.fn();
-  const ui = <DeleteDialog title="Delete target shop?" name="shop" error={null} busy={false} onConfirm={onConfirm} onClose={onClose} {...props} />;
+  const ui = <DeleteDialog title="Delete target shop?" error={null} busy={false} onConfirm={onConfirm} onClose={onClose} {...props} />;
   const root = createRootRoute({ component: () => ui });
   const index = createRoute({ getParentRoute: () => root, path: '/' });
   const router = createRouter({ routeTree: root.addChildren([index]), history: createMemoryHistory({ initialEntries: ['/'] }) });
@@ -19,29 +19,15 @@ async function renderDelete(props: Partial<DeleteDialogProps> = {}) {
 }
 
 describe('DeleteDialog', () => {
-  it('keeps delete disabled until the exact name is typed', async () => {
-    const { onConfirm, onClose, dialog } = await renderDelete();
-    const input = within(dialog).getByLabelText('Type shop to confirm');
-    const remove = within(dialog).getByRole('button', { name: 'Delete' });
-    expect(remove).toBeDisabled();
-
-    await userEvent.type(input, 'shop ');
-    expect(remove).toBeDisabled();
-    await userEvent.clear(input);
-    await userEvent.type(input, 'Shop');
-    expect(remove).toBeDisabled();
-    await userEvent.clear(input);
-    await userEvent.type(input, 'shop');
-    expect(remove).toBeEnabled();
-
+  it('closes on Escape without deleting', async () => {
+    const { onConfirm, onClose } = await renderDelete();
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  it('confirms once the name matches', async () => {
+  it('confirms with Delete', async () => {
     const { onConfirm, dialog } = await renderDelete();
-    await userEvent.type(within(dialog).getByLabelText('Type shop to confirm'), 'shop');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });

@@ -107,7 +107,6 @@ export function UserActions({ user, self }: { user: User; self: boolean }) {
       {dialog === 'delete' && (
         <DeleteDialog
           title={t('users.delete.title', { name })}
-          name={name}
           message={self ? t('users.delete.selfMessage') : t('users.delete.message')}
           error={remove.error}
           busy={remove.isPending}

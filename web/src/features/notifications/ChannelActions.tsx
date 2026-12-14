@@ -89,7 +89,6 @@ export function ChannelActions({ channel }: { channel: Channel }) {
       {dialog === 'delete' && (
         <DeleteDialog
           title={t('notifications.delete.title', { name: channel.name })}
-          name={channel.name}
           message={t('notifications.delete.message')}
           error={remove.error}
           refs={{ kind: 'channel' }}
