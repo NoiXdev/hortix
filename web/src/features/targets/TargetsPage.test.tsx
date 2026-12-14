@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { sftpTarget, target } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
+import { confirmDelete } from '../../test/dialog.ts';
 
 const CONFIG = '/etc/hortix/hortix.yml';
 
@@ -18,6 +19,14 @@ function routes(role: 'admin' | 'viewer', targets = [target()], overrides = {}) 
 const rowOf = async (name: string) => (await screen.findByRole('cell', { name: new RegExp(name) })).closest('tr') as HTMLElement;
 
 describe('TargetsPage', () => {
+  it('shows the empty-table text when there are no targets', async () => {
+    mockApi(routes('viewer', []));
+    renderApp('/targets');
+    const table = await screen.findByRole('table', { name: 'Targets' });
+    // The row says "Loading…" until the list is in, then the empty text.
+    await waitFor(() => expect(within(table).getByRole('status')).toHaveTextContent('No targets yet.'));
+  });
+
   it('lists targets with type, latest size and policies as links', async () => {
     mockApi(routes('viewer', [target({ latest_size_bytes: 3 * 1024 * 1024, used_by: ['nightly'] })]));
     renderApp('/targets');
@@ -71,7 +80,7 @@ describe('TargetsPage', () => {
     renderApp('/targets');
     await userEvent.click(within(await rowOf('offsite')).getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog', { name: /Delete target offsite/ });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await confirmDelete(dialog, 'offsite');
     const alert = await within(dialog).findByRole('alert');
     expect(within(alert).getByText('in use')).toBeInTheDocument();
     expect(within(alert).getByRole('link', { name: 'nightly' })).toHaveAttribute('href', '/policies');
@@ -84,7 +93,7 @@ describe('TargetsPage', () => {
     renderApp('/targets');
     await userEvent.click(within(await rowOf('offsite')).getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog', { name: /Delete target offsite/ });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await confirmDelete(dialog, 'offsite');
     await waitFor(() => expect(requestsTo(fetchMock, 'DELETE /api/v1/targets/t1')).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /Delete target/ })).not.toBeInTheDocument());
   });

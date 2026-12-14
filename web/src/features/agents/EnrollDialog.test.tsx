@@ -5,6 +5,7 @@ import { api } from '../../api/client.ts';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { agent } from '../../test/fixtures.ts';
 import { renderApp, tryLeave } from '../../test/render.tsx';
+import { pressOutside } from '../../test/dialog.ts';
 import { secretPlaces } from '../../test/secrets.ts';
 
 const TOKEN = 'hxe1.AAAAAAAAAAAAAAAAAAAAAA.c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXh4eHg.cGluLXBpbi1waW4tcGluLXBpbi1waW4tcGluLXBpbi14';
@@ -30,6 +31,21 @@ async function createToken(dialog: HTMLElement, name = 'db-2') {
 }
 
 describe('EnrollDialog', () => {
+  it('traps focus in the dialog and returns it to the opener', async () => {
+    mockApi(routes());
+    renderApp('/agents');
+    const opener = await screen.findByRole('button', { name: 'Add host' });
+    await userEvent.click(opener);
+    const dialog = await screen.findByRole('dialog', { name: 'Add a host' });
+    for (let i = 0; i < 12; i++) {
+      await userEvent.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(opener).toHaveFocus();
+  });
+
   it('shows the token once with a compose snippet that carries it, the hub URL and the version', async () => {
     const fetchMock = mockApi(routes());
     renderApp('/agents');
@@ -91,18 +107,19 @@ describe('EnrollDialog', () => {
     expect(document.body.textContent).not.toContain(TOKEN);
   });
 
-  it('keeps a shown token against Escape, a forced close and a route change until Done', async () => {
+  it('keeps a shown token against Escape, a press outside and a route change until Done', async () => {
     mockApi(routes());
     const { router } = renderApp('/agents');
     const dialog = await openDialog();
     await createToken(dialog);
 
     await userEvent.keyboard('{Escape}');
-    act(() => (dialog as HTMLDialogElement).close());
+    await pressOutside();
     await tryLeave(router);
 
     expect(router.state.location.pathname).toBe('/agents');
-    expect(dialog).toHaveAttribute('open');
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Add a host' })).toBe(dialog);
     expect(within(dialog).getByLabelText('Enrollment token')).toHaveTextContent(TOKEN);
 
@@ -139,7 +156,7 @@ describe('EnrollDialog', () => {
     expect(document.body.textContent).not.toContain(TOKEN);
   });
 
-  it('shows the token of a request the dialog was forced to close during', async () => {
+  it('shows the token of a request that runs through Escape and a press outside', async () => {
     let answer!: () => void;
     mockApi(
       routes('hub.lan:8443', {
@@ -155,10 +172,12 @@ describe('EnrollDialog', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create token' }));
     await waitFor(() => expect(answer).toBeTypeOf('function'));
 
-    act(() => (dialog as HTMLDialogElement).close());
+    await userEvent.keyboard('{Escape}');
+    await pressOutside();
     await tryLeave(router);
     expect(router.state.location.pathname).toBe('/agents');
-    expect(dialog).toHaveAttribute('open');
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
 
     act(() => answer());
     expect(await within(dialog).findByLabelText('Enrollment token')).toHaveTextContent(TOKEN);

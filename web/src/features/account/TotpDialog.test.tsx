@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn, type MockHandler } from '../../test/api.ts';
 import { renderApp } from '../../test/render.tsx';
+import { pressOutside } from '../../test/dialog.ts';
 import { secretPlaces } from '../../test/secrets.ts';
 
 const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
@@ -135,8 +136,10 @@ describe('TotpDialog', () => {
     const dialog = await openSetup();
     await confirmWith(dialog, 'victor-password', '123456');
     await waitFor(() => expect(answer).toBeTypeOf('function'));
-    act(() => (dialog as HTMLDialogElement).close());
-    expect(dialog).toHaveAttribute('open');
+    await userEvent.keyboard('{Escape}');
+    await pressOutside();
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
     act(() => answer());
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Set up two-factor authentication' })).not.toBeInTheDocument());
   });
@@ -169,7 +172,8 @@ describe('TotpDialog', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('TOTP is already enabled; disable it first');
     expect(within(dialog).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
     await waitFor(() => expect(requestsTo(fetchMock, 'GET /api/v1/session').length).toBeGreaterThan(sessionsBefore));
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    // The dialog's own button, not Brix's close cross (also named "Close").
+    await userEvent.click(within(dialog).getByText('Close', { selector: 'button' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Set up two-factor authentication' })).not.toBeInTheDocument());
     expect(await within(card).findByText(/^Enabled/)).toBeInTheDocument();
   });

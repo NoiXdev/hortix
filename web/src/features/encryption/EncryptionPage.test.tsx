@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { renderApp, tryLeave } from '../../test/render.tsx';
+import { pressOutside } from '../../test/dialog.ts';
 import { secretPlaces } from '../../test/secrets.ts';
 
 const RECIPIENT = 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p';
@@ -60,22 +61,23 @@ describe('EncryptionPage', () => {
     expect(requestsTo(fetchMock, 'POST /api/v1/encryption/reveal')).toHaveLength(2);
   });
 
-  it('keeps a shown key against Escape, a forced close and a route change', async () => {
+  it('keeps a shown key against Escape, a press outside and a route change', async () => {
     mockApi(routes(() => json({ identity: KEY })));
     const { router } = renderApp('/encryption');
     const dialog = await reveal();
     await within(dialog).findByLabelText('Hub private key');
 
     await userEvent.keyboard('{Escape}');
-    act(() => (dialog as HTMLDialogElement).close());
+    await pressOutside();
     await tryLeave(router);
 
     expect(router.state.location.pathname).toBe('/encryption');
-    expect(dialog).toHaveAttribute('open');
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
     expect(within(dialog).getByLabelText('Hub private key')).toHaveTextContent(KEY);
   });
 
-  it('shows the key of a reveal the dialog was forced to close during', async () => {
+  it('shows the key of a reveal that runs through Escape and a press outside', async () => {
     let answer!: () => void;
     mockApi(routes(() => new Promise<Response>((resolve) => (answer = () => resolve(json({ identity: KEY }))))));
     const { router } = renderApp('/encryption');
@@ -83,10 +85,11 @@ describe('EncryptionPage', () => {
     await waitFor(() => expect(answer).toBeTypeOf('function'));
 
     await userEvent.keyboard('{Escape}');
-    act(() => (dialog as HTMLDialogElement).close());
+    await pressOutside();
     await tryLeave(router);
     expect(router.state.location.pathname).toBe('/encryption');
-    expect(dialog).toHaveAttribute('open');
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
 
     act(() => answer());
     expect(await within(dialog).findByLabelText('Hub private key')).toHaveTextContent(KEY);

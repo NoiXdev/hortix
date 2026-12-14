@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Button, PageHeader } from '@noix-dev/brix-react';
+import { Badge, Button, Card, PageHeader, Table, TableBody, TableCaption, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { targetsQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
@@ -8,7 +8,6 @@ import { useSession } from '../../lib/session.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
 import { RefList } from '../../ui/ref-list.tsx';
-import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { TargetActions } from './TargetActions.tsx';
 import { TargetFormDialog } from './TargetForm.tsx';
 import type { Target } from './targetModel.ts';
@@ -45,53 +44,56 @@ export function TargetsPage() {
       />
       <div className="flex flex-col gap-4">
         <ErrorBanner error={targets.error} />
-        <Table label={t('shell.nav.targets')}>
-          <thead>
-            <tr>
-              <Th>{t('targets.columns.name')}</Th>
-              <Th>{t('targets.columns.type')}</Th>
-              <Th className="text-right">{t('targets.columns.size')}</Th>
-              <Th>{t('targets.columns.usedBy')}</Th>
-              {isAdmin && (
-                <Th>
-                  <span className="sr-only">{t('common.actions')}</span>
-                </Th>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {targets.isPending && <EmptyRow colSpan={columns}>{t('common.loading')}</EmptyRow>}
-            {targets.data && rows.length === 0 && <EmptyRow colSpan={columns}>{t('targets.empty')}</EmptyRow>}
-            {rows.map((target) => (
-              <tr key={target.id}>
-                <Td>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{target.name}</span>
-                    {target.managed && !target.config_removed && <ManagedBadge />}
-                    {target.config_removed && <ManagedBadge removed />}
-                  </div>
-                </Td>
-                <Td>
-                  <div className="flex flex-col gap-0.5">
-                    <Badge className="self-start">{t(`targets.type.${target.type === 'sftp' ? 'sftp' : 's3'}`)}</Badge>
-                    <span className="font-mono text-xs text-muted-foreground">{summary(target)}</span>
-                  </div>
-                </Td>
-                <Td mono className="text-right">
-                  {format.bytes(target.latest_size_bytes)}
-                </Td>
-                <Td>
-                  <RefList kind="target" refs={target.used_by ?? []} />
-                </Td>
+        <Card className="py-1">
+          <Table loading={targets.isPending}>
+            <TableCaption className="sr-only">{t('shell.nav.targets')}</TableCaption>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('targets.columns.name')}</TableHead>
+                <TableHead>{t('targets.columns.type')}</TableHead>
+                <TableHead className="text-right">{t('targets.columns.size')}</TableHead>
+                <TableHead>{t('targets.columns.usedBy')}</TableHead>
                 {isAdmin && (
-                  <Td>
-                    <TargetActions target={target} />
-                  </Td>
+                  <TableHead>
+                    <span className="sr-only">{t('common.actions')}</span>
+                  </TableHead>
                 )}
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {targets.isPending && <TableEmpty colspan={columns} loading loadingText={t('common.loading')} />}
+              {targets.data && rows.length === 0 && <TableEmpty colspan={columns}>{t('targets.empty')}</TableEmpty>}
+              {rows.map((target) => (
+                <TableRow key={target.id}>
+                  <TableCell>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{target.name}</span>
+                      {target.managed && !target.config_removed && <ManagedBadge />}
+                      {target.config_removed && <ManagedBadge removed />}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-col gap-0.5">
+                      <Badge className="self-start">{t(`targets.type.${target.type === 'sftp' ? 'sftp' : 's3'}`)}</Badge>
+                      <span className="font-mono text-xs text-muted-foreground">{summary(target)}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="font-mono text-right">
+                    {format.bytes(target.latest_size_bytes)}
+                  </TableCell>
+                  <TableCell>
+                    <RefList kind="target" refs={target.used_by ?? []} />
+                  </TableCell>
+                  {isAdmin && (
+                    <TableCell>
+                      <TargetActions target={target} />
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
       </div>
       {creating && <TargetFormDialog onClose={() => setCreating(false)} />}
     </>

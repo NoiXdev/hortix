@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '@noix-dev/brix-react';
-import { Dialog } from '../../ui/dialog.tsx';
+import { Button, Dialog } from '@noix-dev/brix-react';
 import { useToast } from '../../lib/toast.ts';
 
 type Outcome = { kind: 'warnings'; lines: string[] } | { kind: 'failed'; lines: string[] };
@@ -26,8 +24,9 @@ export interface ConfigReload {
  * dialog. Any other failure goes to an error toast. After a reload every
  * query is refetched, since the catalogue may have changed.
  *
- * The dialog is portalled to <body>: the user menu closes as the reload
- * is chosen, and must not take the dialog with it.
+ * The dialog draws itself over the page (Brix's Dialog portals to <body>),
+ * so the user menu that closes as the reload is chosen does not take it
+ * along.
  */
 export function useConfigReload(): ConfigReload {
   const t = useT();
@@ -49,31 +48,31 @@ export function useConfigReload(): ConfigReload {
     },
   });
 
-  const dialog =
-    outcome &&
-    createPortal(
-      <Dialog
-        open
-        onClose={() => setOutcome(null)}
-        title={outcome.kind === 'warnings' ? t('system.reload.warningsTitle') : t('system.reload.failedTitle')}
-        size="wide"
-      >
-        <div className="flex flex-col gap-4">
-          <p className="text-sm">{outcome.kind === 'warnings' ? t('system.reload.warningsIntro') : t('system.reload.failedIntro')}</p>
-          <ul className="flex flex-col gap-1 rounded-md border border-border bg-background px-4 py-3 font-mono text-xs">
-            {outcome.lines.map((line, i) => (
-              <li key={i} className="break-words">
-                {line}
-              </li>
-            ))}
-          </ul>
-          <div className="flex justify-end">
-            <Button variant="outline" onClick={() => setOutcome(null)}>{t('common.close')}</Button>
-          </div>
+  const dialog = outcome && (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) setOutcome(null);
+      }}
+      title={outcome.kind === 'warnings' ? t('system.reload.warningsTitle') : t('system.reload.failedTitle')}
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-sm">{outcome.kind === 'warnings' ? t('system.reload.warningsIntro') : t('system.reload.failedIntro')}</p>
+        <ul className="flex flex-col gap-1 rounded-md border border-border bg-background px-4 py-3 font-mono text-xs">
+          {outcome.lines.map((line, i) => (
+            <li key={i} className="break-words">
+              {line}
+            </li>
+          ))}
+        </ul>
+        <div className="flex justify-end">
+          <Button variant="outline" onClick={() => setOutcome(null)}>
+            {t('common.close')}
+          </Button>
         </div>
-      </Dialog>,
-      document.body,
-    );
+      </div>
+    </Dialog>
+  );
 
   return {
     reload: () => {

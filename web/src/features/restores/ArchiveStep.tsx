@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
 import { formatDateTime, useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Badge, FormField, SelectField } from '@noix-dev/brix-react';
-import { Table, Td, Th } from '../../ui/table.tsx';
+import { Badge, Card, FormField, SelectField, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { archiveId, type Archive, type Entry } from './wizardModel.ts';
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -19,28 +18,31 @@ function EntriesTable({ entries }: { entries: readonly Entry[] }) {
   const t = useT();
   const format = useFormat();
   return (
-    <Table label={t('restores.wizard.archive.contents')}>
-      <thead>
-        <tr>
-          <Th>{t('restores.wizard.archive.service')}</Th>
-          <Th>{t('restores.wizard.archive.entryKind')}</Th>
-          <Th>{t('restores.wizard.archive.path')}</Th>
-          <Th>{t('restores.wizard.archive.size')}</Th>
-        </tr>
-      </thead>
-      <tbody>
-        {entries.map((e) => (
-          <tr key={e.path}>
-            <Td>{e.service}</Td>
-            <Td>{t(`restores.wizard.entryKind.${e.kind}`)}</Td>
-            <Td mono className="break-all">
-              {e.path}
-            </Td>
-            <Td mono>{format.bytes(e.size)}</Td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+    <Card className="py-1">
+      <Table>
+        <TableCaption className="sr-only">{t('restores.wizard.archive.contents')}</TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t('restores.wizard.archive.service')}</TableHead>
+            <TableHead>{t('restores.wizard.archive.entryKind')}</TableHead>
+            <TableHead>{t('restores.wizard.archive.path')}</TableHead>
+            <TableHead>{t('restores.wizard.archive.size')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {entries.map((e) => (
+            <TableRow key={e.path}>
+              <TableCell>{e.service}</TableCell>
+              <TableCell>{t(`restores.wizard.entryKind.${e.kind}`)}</TableCell>
+              <TableCell className="font-mono break-all whitespace-normal">
+                {e.path}
+              </TableCell>
+              <TableCell className="font-mono">{format.bytes(e.size)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Card>
   );
 }
 

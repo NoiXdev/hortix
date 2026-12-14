@@ -13,6 +13,7 @@ export const deCommon: Catalogue['common'] = {
   delete: 'Löschen',
   duplicate: 'Duplizieren',
   newName: 'Neuer Name',
+  typeToConfirm: 'Geben Sie zur Bestätigung {name} ein',
   actions: 'Aktionen',
   secretSet: 'Ein Wert ist gesetzt. Feld leer lassen, um ihn zu behalten.',
   secretShow: 'Wert anzeigen',

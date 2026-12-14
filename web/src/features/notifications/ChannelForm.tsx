@@ -6,8 +6,7 @@ import { api, unwrap } from '../../api/client.ts';
 import { fieldIssues } from '../../api/fieldErrors.ts';
 import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Badge, Button, Checkbox, FormField, Input, Label, SelectField } from '@noix-dev/brix-react';
-import { Dialog } from '../../ui/dialog.tsx';
+import { Badge, Button, Checkbox, Dialog, FormField, Input, Label, SelectField } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { EmailFields, WebhookFields } from './ChannelFields.tsx';
@@ -66,10 +65,12 @@ export function ChannelFormDialog({ channel, onClose }: { channel?: Channel; onC
   return (
     <Dialog
       open
-      onClose={onClose}
-      size="wide"
-      dismissible={!save.isPending}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
       title={editing ? t('notifications.form.titleEdit', { name: channel.name }) : t('notifications.form.titleNew')}
+      persistent={save.isPending}
+      hideClose={save.isPending}
     >
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
         {issues.unplaced && <ErrorBanner error={save.error} />}

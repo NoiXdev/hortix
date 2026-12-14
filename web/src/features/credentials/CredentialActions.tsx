@@ -46,6 +46,7 @@ export function CredentialActions({ credential, agents }: { credential: Credenti
       {dialog === 'delete' && (
         <DeleteDialog
           title={t('credentials.delete.title', { id: credential.id })}
+          name={credential.id}
           message={t('credentials.delete.message')}
           error={remove.error}
           refs={{ kind: 'credential', agents }}

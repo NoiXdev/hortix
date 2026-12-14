@@ -8,8 +8,7 @@ import { fieldIssues } from '../../api/fieldErrors.ts';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
-import { Button, FormField, Input } from '@noix-dev/brix-react';
-import { Dialog } from '../../ui/dialog.tsx';
+import { Button, Dialog, FormField, Input } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { SecretField } from '../../ui/secret-field.tsx';
 import { bindText } from '../../lib/formBinding.ts';
@@ -80,9 +79,13 @@ export function CredentialFormDialog({ credential, onClose }: { credential?: Cre
   return (
     <Dialog
       open
-      onClose={onClose}
-      dismissible={!save.isPending}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
       title={editing ? t('credentials.form.titleEdit', { id: credential.id }) : t('credentials.form.titleNew')}
+      size="md"
+      persistent={save.isPending}
+      hideClose={save.isPending}
     >
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
         {issues.unplaced && <ErrorBanner error={save.error} />}

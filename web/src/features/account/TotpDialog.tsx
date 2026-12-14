@@ -13,9 +13,8 @@ import type { TFunction } from '../../i18n/types.ts';
 import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
 import { sessionQuery } from '../../lib/session.ts';
-import { Button, FormField, Input } from '@noix-dev/brix-react';
+import { Button, Dialog, FormField, Input } from '@noix-dev/brix-react';
 import { LabelledCopy } from '../../ui/labelled-copy.tsx';
-import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { useToast } from '../../lib/toast.ts';
 
@@ -46,7 +45,7 @@ type Values = z.infer<ReturnType<typeof schema>>;
  * when the dialog closes: it stays pending on the hub until confirmed, and
  * reopening draws a new one that replaces it. So Escape and Cancel may
  * close the dialog while the secret is shown. Only while the confirmation
- * runs are the dialog and the page held (Dialog dismissible, useHoldPage),
+ * runs are the dialog and the page held (Dialog persistent without its close cross, useHoldPage),
  * so its answer is never dropped unseen.
  */
 export function TotpDialog({ onClose }: { onClose: () => void }) {
@@ -86,7 +85,16 @@ export function TotpDialog({ onClose }: { onClose: () => void }) {
   useHoldPage(confirm.isPending);
 
   return (
-    <Dialog open onClose={onClose} title={t('account.totp.setup.title')} dismissible={!confirm.isPending}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t('account.totp.setup.title')}
+      size="md"
+      persistent={confirm.isPending}
+      hideClose={confirm.isPending}
+    >
       {setup.data ? (
         <ConfirmForm secret={setup.data} busy={confirm.isPending} error={confirm.error} onSubmit={(v) => confirm.mutate(v)} onCancel={onClose} />
       ) : (

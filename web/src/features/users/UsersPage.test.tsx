@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn, type MockHandler } from '../../test/api.ts';
 import { user, type UserFixture } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
+import { confirmDelete } from '../../test/dialog.ts';
 import { chooseOption } from '../../test/select.ts';
 
 const CONFIG = '/etc/hortix/hortix.yml';
@@ -131,7 +132,7 @@ describe('UsersPage', () => {
     renderApp('/users');
     await userEvent.click(within(await rowOf('bob')).getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete user bob?' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await confirmDelete(dialog, 'bob');
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(LAST_ADMIN);
     expect(requestsTo(fetchMock, `DELETE /api/v1/users/${BOB.id}`)).toHaveLength(1);
     expect(screen.getByRole('dialog', { name: 'Delete user bob?' })).toBe(dialog);

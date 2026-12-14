@@ -14,7 +14,8 @@ export interface OneTimeRequest<A, T> {
   error: unknown;
   busy: boolean;
   /** busy, or holding an answer: the dialog must not be closed or the page
-   *  left except by its own close button (Dialog dismissible, useHoldPage). */
+   *  left except by its own close button (Dialog persistent and hideClose,
+   *  useHoldPage). */
   holding: boolean;
 }
 
@@ -27,8 +28,9 @@ export interface OneTimeRequest<A, T> {
  * close: the value is gone with it, and reopening starts empty.
  *
  * The request is never retried. While `holding`, the caller keeps its
- * dialog open (`dismissible={!holding}`) and the page (`useHoldPage`), so
- * the answer cannot be lost to Escape or a route change. An answer that
+ * dialog open (`persistent={holding} hideClose={holding}`) and the page
+ * (`useHoldPage`), so the answer cannot be lost to Escape, a press outside
+ * or a route change. An answer that
  * arrives after the component unmounted anyway is dropped, not stored.
  */
 export function useOneTimeRequest<A, T>(request: (args: A) => Promise<T>): OneTimeRequest<A, T> {

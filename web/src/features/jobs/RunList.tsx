@@ -4,10 +4,9 @@ import { jobRunsQuery } from '../../api/queries.ts';
 import { formatDateTime, useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
-import { Button, RelativeTime } from '@noix-dev/brix-react';
+import { Button, Card, RelativeTime, Table, TableBody, TableCaption, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RunStatusBadge } from '../../ui/status.tsx';
-import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { runDuration } from './duration.ts';
 
 // expectedAt is a missed run's slot, to the minute, in the browser's zone:
@@ -36,45 +35,48 @@ export function RunList({ agent, job }: { agent: string; job: string }) {
       <h2 className="text-base font-semibold">{t('jobPage.runs.title')}</h2>
       <ErrorBanner error={runs.error} />
       {runs.data ? (
-        <Table label={t('jobPage.runs.title')}>
-          <thead>
-            <tr>
-              <Th>{t('jobPage.runs.started')}</Th>
-              <Th>{t('jobPage.runs.trigger')}</Th>
-              <Th>{t('jobPage.runs.status')}</Th>
-              <Th>{t('jobPage.runs.duration')}</Th>
-              <Th>{t('jobPage.runs.size')}</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && <EmptyRow colSpan={5}>{t('jobPage.runs.empty')}</EmptyRow>}
-            {rows.map((r) => (
-              <tr key={r.id}>
-                <Td>
-                  {r.status === 'missed' ? (
-                    <RelativeTime datetime={r.started_at} focusable={false} className="font-mono text-sm" />
-                  ) : (
-                    <Link to="/jobs/$agent/$job/runs/$id" params={{ agent, job, id: r.id }} className="hover:text-primary">
+        <Card className="py-1">
+          <Table>
+            <TableCaption className="sr-only">{t('jobPage.runs.title')}</TableCaption>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('jobPage.runs.started')}</TableHead>
+                <TableHead>{t('jobPage.runs.trigger')}</TableHead>
+                <TableHead>{t('jobPage.runs.status')}</TableHead>
+                <TableHead>{t('jobPage.runs.duration')}</TableHead>
+                <TableHead>{t('jobPage.runs.size')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 && <TableEmpty colspan={5}>{t('jobPage.runs.empty')}</TableEmpty>}
+              {rows.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>
+                    {r.status === 'missed' ? (
                       <RelativeTime datetime={r.started_at} focusable={false} className="font-mono text-sm" />
-                    </Link>
-                  )}
-                </Td>
-                <Td>{t(`jobPage.runs.triggerKind.${r.trigger}`)}</Td>
-                <Td>
-                  {r.status === 'missed' ? (
-                    <span title={formatDateTime(r.started_at)}>
-                      <RunStatusBadge status="missed" label={t('jobPage.runs.missedAt', { time: expectedAt(r.started_at) })} />
-                    </span>
-                  ) : (
-                    <RunStatusBadge status={r.status} />
-                  )}
-                </Td>
-                <Td mono>{r.status === 'missed' ? t('jobs.none') : (runDuration(r) ?? t('jobs.none'))}</Td>
-                <Td mono>{r.size_bytes > 0 ? format.bytes(r.size_bytes) : t('jobs.none')}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+                    ) : (
+                      <Link to="/jobs/$agent/$job/runs/$id" params={{ agent, job, id: r.id }} className="hover:text-primary">
+                        <RelativeTime datetime={r.started_at} focusable={false} className="font-mono text-sm" />
+                      </Link>
+                    )}
+                  </TableCell>
+                  <TableCell>{t(`jobPage.runs.triggerKind.${r.trigger}`)}</TableCell>
+                  <TableCell>
+                    {r.status === 'missed' ? (
+                      <span title={formatDateTime(r.started_at)}>
+                        <RunStatusBadge status="missed" label={t('jobPage.runs.missedAt', { time: expectedAt(r.started_at) })} />
+                      </span>
+                    ) : (
+                      <RunStatusBadge status={r.status} />
+                    )}
+                  </TableCell>
+                  <TableCell className="font-mono">{r.status === 'missed' ? t('jobs.none') : (runDuration(r) ?? t('jobs.none'))}</TableCell>
+                  <TableCell className="font-mono">{r.size_bytes > 0 ? format.bytes(r.size_bytes) : t('jobs.none')}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
       ) : (
         !runs.error && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
       )}

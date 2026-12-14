@@ -5,9 +5,8 @@ import type { MessageKey } from '../../i18n/types.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
-import { Button } from '@noix-dev/brix-react';
+import { Button, Dialog } from '@noix-dev/brix-react';
 import { LabelledCopy } from '../../ui/labelled-copy.tsx';
-import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 
 /** The 410 details of POST /encryption/reveal: a contract with
@@ -22,7 +21,8 @@ const GONE: Record<string, MessageKey> = {
  * once (POST /encryption/reveal), with copy. The key lives only in this
  * dialog's state (useOneTimeRequest), never in a cache, storage or the URL.
  * From the request on, only its own button closes the dialog (Escape, a
- * forced close and route changes are refused); closing unmounts it with the
+ * press outside and route changes are refused, and there is no close
+ * cross); closing unmounts it with the
  * key, and reopening asks again. The hub answers
  * a second reveal with a 410, shown as "already shown". Mount it
  * conditionally.
@@ -38,7 +38,15 @@ export function RevealDialog({ onClose }: { onClose: () => void }) {
   useHoldPage(reveal.holding);
 
   return (
-    <Dialog open onClose={onClose} title={t('encryption.reveal.title')} size="wide" dismissible={!reveal.holding}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t('encryption.reveal.title')}
+      persistent={reveal.holding}
+      hideClose={reveal.holding}
+    >
       {key ? (
         <div className="flex flex-col gap-4">
           <Warning>{t('encryption.reveal.store')}</Warning>

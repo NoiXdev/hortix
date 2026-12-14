@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Button, PageHeader, RelativeTime } from '@noix-dev/brix-react';
+import { Badge, Button, Card, PageHeader, RelativeTime, Table, TableBody, TableCaption, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { channelsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
@@ -8,7 +8,6 @@ import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
 import { RefList } from '../../ui/ref-list.tsx';
 import { StatusBadge, type Health } from '../../ui/status.tsx';
-import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { ChannelActions } from './ChannelActions.tsx';
 import { ChannelFormDialog } from './ChannelForm.tsx';
 import { kindOf, type Channel } from './channelModel.ts';
@@ -72,60 +71,63 @@ export function NotificationsPage() {
       />
       <div className="flex flex-col gap-4">
         <ErrorBanner error={channels.error} />
-        <Table label={t('shell.nav.notifications')}>
-          <thead>
-            <tr>
-              <Th>{t('notifications.columns.name')}</Th>
-              <Th>{t('notifications.columns.type')}</Th>
-              <Th>{t('notifications.columns.language')}</Th>
-              <Th>{t('notifications.columns.events')}</Th>
-              <Th>{t('notifications.columns.usedBy')}</Th>
-              <Th>{t('notifications.columns.lastDelivery')}</Th>
-              {isAdmin && (
-                <Th>
-                  <span className="sr-only">{t('common.actions')}</span>
-                </Th>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {channels.isPending && <EmptyRow colSpan={columns}>{t('common.loading')}</EmptyRow>}
-            {channels.data && rows.length === 0 && <EmptyRow colSpan={columns}>{t('notifications.empty')}</EmptyRow>}
-            {rows.map((channel) => {
-              const count = channel.events?.length ?? 0;
-              return (
-                <tr key={channel.id}>
-                  <Td>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{channel.name}</span>
-                      {channel.managed && !channel.config_removed && <ManagedBadge />}
-                      {channel.config_removed && <ManagedBadge removed />}
-                    </div>
-                  </Td>
-                  <Td>
-                    <div className="flex flex-col gap-0.5">
-                      <Badge className="self-start">{t(`notifications.type.${kindOf(channel)}`)}</Badge>
-                      <span className="font-mono text-xs text-muted-foreground">{where(channel)}</span>
-                    </div>
-                  </Td>
-                  <Td>{t(`notifications.language.${channel.language === 'de' ? 'de' : 'en'}`)}</Td>
-                  <Td>{count === 0 ? t('notifications.events.all') : t('notifications.events.count', { count })}</Td>
-                  <Td>
-                    <RefList kind="channel" refs={channel.used_by ?? []} />
-                  </Td>
-                  <Td>
-                    <Delivery channel={channel} />
-                  </Td>
-                  {isAdmin && (
-                    <Td>
-                      <ChannelActions channel={channel} />
-                    </Td>
-                  )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </Table>
+        <Card className="py-1">
+          <Table loading={channels.isPending}>
+            <TableCaption className="sr-only">{t('shell.nav.notifications')}</TableCaption>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('notifications.columns.name')}</TableHead>
+                <TableHead>{t('notifications.columns.type')}</TableHead>
+                <TableHead>{t('notifications.columns.language')}</TableHead>
+                <TableHead>{t('notifications.columns.events')}</TableHead>
+                <TableHead>{t('notifications.columns.usedBy')}</TableHead>
+                <TableHead>{t('notifications.columns.lastDelivery')}</TableHead>
+                {isAdmin && (
+                  <TableHead>
+                    <span className="sr-only">{t('common.actions')}</span>
+                  </TableHead>
+                )}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {channels.isPending && <TableEmpty colspan={columns} loading loadingText={t('common.loading')} />}
+              {channels.data && rows.length === 0 && <TableEmpty colspan={columns}>{t('notifications.empty')}</TableEmpty>}
+              {rows.map((channel) => {
+                const count = channel.events?.length ?? 0;
+                return (
+                  <TableRow key={channel.id}>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{channel.name}</span>
+                        {channel.managed && !channel.config_removed && <ManagedBadge />}
+                        {channel.config_removed && <ManagedBadge removed />}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-col gap-0.5">
+                        <Badge className="self-start">{t(`notifications.type.${kindOf(channel)}`)}</Badge>
+                        <span className="font-mono text-xs text-muted-foreground">{where(channel)}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell>{t(`notifications.language.${channel.language === 'de' ? 'de' : 'en'}`)}</TableCell>
+                    <TableCell>{count === 0 ? t('notifications.events.all') : t('notifications.events.count', { count })}</TableCell>
+                    <TableCell>
+                      <RefList kind="channel" refs={channel.used_by ?? []} />
+                    </TableCell>
+                    <TableCell>
+                      <Delivery channel={channel} />
+                    </TableCell>
+                    {isAdmin && (
+                      <TableCell>
+                        <ChannelActions channel={channel} />
+                      </TableCell>
+                    )}
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </Card>
       </div>
       {creating && <ChannelFormDialog onClose={() => setCreating(false)} />}
     </>

@@ -3,9 +3,8 @@ import { archivesQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
-import { Badge, RelativeTime } from '@noix-dev/brix-react';
+import { Badge, Card, RelativeTime, Table, TableBody, TableCaption, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { RestoreLink } from './RestoreLink.tsx';
 
 /**
@@ -33,43 +32,46 @@ export function ArchivesCard({ agent, job }: { agent: string; job: string }) {
         </p>
       ))}
       {archives.data ? (
-        <Table label={t('restores.archives.title')}>
-          <thead>
-            <tr>
-              <Th>{t('restores.archives.created')}</Th>
-              <Th>{t('restores.archives.kind')}</Th>
-              <Th>{t('restores.archives.target')}</Th>
-              <Th>{t('restores.archives.size')}</Th>
-              {isAdmin && <Th>{null}</Th>}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && <EmptyRow colSpan={isAdmin ? 5 : 4}>{t('restores.archives.empty')}</EmptyRow>}
-            {rows.map((a) => (
-              <tr key={`${a.target_id}/${a.key}`}>
-                <Td>
-                  <RelativeTime datetime={a.created_at} focusable={false} className="font-mono text-sm" />
-                </Td>
-                <Td>
-                  {a.kind === 'pre-restore' ? (
-                    <Badge title={t('restores.archives.preRestoreHint')}>{t('restores.archives.preRestore')}</Badge>
-                  ) : (
-                    <Badge>{t('restores.archives.backup')}</Badge>
+        <Card className="py-1">
+          <Table>
+            <TableCaption className="sr-only">{t('restores.archives.title')}</TableCaption>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('restores.archives.created')}</TableHead>
+                <TableHead>{t('restores.archives.kind')}</TableHead>
+                <TableHead>{t('restores.archives.target')}</TableHead>
+                <TableHead>{t('restores.archives.size')}</TableHead>
+                {isAdmin && <TableHead>{null}</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 && <TableEmpty colspan={isAdmin ? 5 : 4}>{t('restores.archives.empty')}</TableEmpty>}
+              {rows.map((a) => (
+                <TableRow key={`${a.target_id}/${a.key}`}>
+                  <TableCell>
+                    <RelativeTime datetime={a.created_at} focusable={false} className="font-mono text-sm" />
+                  </TableCell>
+                  <TableCell>
+                    {a.kind === 'pre-restore' ? (
+                      <Badge title={t('restores.archives.preRestoreHint')}>{t('restores.archives.preRestore')}</Badge>
+                    ) : (
+                      <Badge>{t('restores.archives.backup')}</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell>{a.target_name}</TableCell>
+                  <TableCell className="font-mono">{format.bytes(a.size_bytes)}</TableCell>
+                  {isAdmin && (
+                    <TableCell>
+                      <RestoreLink agent={agent} job={job} archive={a.key} target={a.target_id} preRestore={a.kind === 'pre-restore'}>
+                        {t('restores.archives.restore')}
+                      </RestoreLink>
+                    </TableCell>
                   )}
-                </Td>
-                <Td>{a.target_name}</Td>
-                <Td mono>{format.bytes(a.size_bytes)}</Td>
-                {isAdmin && (
-                  <Td>
-                    <RestoreLink agent={agent} job={job} archive={a.key} target={a.target_id} preRestore={a.kind === 'pre-restore'}>
-                      {t('restores.archives.restore')}
-                    </RestoreLink>
-                  </Td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
       ) : (
         !archives.error && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
       )}

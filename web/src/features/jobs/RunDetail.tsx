@@ -1,14 +1,13 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import { PageHeader, RelativeTime } from '@noix-dev/brix-react';
+import { Card, PageHeader, RelativeTime, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { runQuery, targetsQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RunStatusBadge } from '../../ui/status.tsx';
-import { Table, Td, Th } from '../../ui/table.tsx';
 import { formatDuration, runDuration } from './duration.ts';
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -124,60 +123,66 @@ export function RunDetail() {
       {steps.length > 0 && (
         <section className="flex flex-col gap-3">
           <h2 className="text-base font-semibold">{t('jobPage.run.steps.title')}</h2>
-          <Table label={t('jobPage.run.steps.title')}>
-            <thead>
-              <tr>
-                <Th>{t('jobPage.run.steps.name')}</Th>
-                <Th>{t('jobPage.run.steps.result')}</Th>
-                <Th>{t('jobPage.run.steps.duration')}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {steps.map((s, i) => (
-                <tr key={`${i}/${s.name}`}>
-                  <Td mono>{s.name}</Td>
-                  <Td>
-                    <span className="inline-flex flex-wrap items-center gap-2">
-                      <span className={s.ok ? 'text-success' : 'text-destructive'}>{s.ok ? t('jobPage.run.steps.ok') : t('jobPage.run.steps.failed')}</span>
-                      {s.message && <span className="text-muted-foreground">{s.message}</span>}
-                    </span>
-                  </Td>
-                  <Td mono>{formatDuration(s.duration_ms)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <Card className="py-1">
+            <Table>
+              <TableCaption className="sr-only">{t('jobPage.run.steps.title')}</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('jobPage.run.steps.name')}</TableHead>
+                  <TableHead>{t('jobPage.run.steps.result')}</TableHead>
+                  <TableHead>{t('jobPage.run.steps.duration')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {steps.map((s, i) => (
+                  <TableRow key={`${i}/${s.name}`}>
+                    <TableCell className="font-mono">{s.name}</TableCell>
+                    <TableCell className="whitespace-normal">
+                      <span className="inline-flex flex-wrap items-center gap-2">
+                        <span className={s.ok ? 'text-success' : 'text-destructive'}>{s.ok ? t('jobPage.run.steps.ok') : t('jobPage.run.steps.failed')}</span>
+                        {s.message && <span className="text-muted-foreground">{s.message}</span>}
+                      </span>
+                    </TableCell>
+                    <TableCell className="font-mono">{formatDuration(s.duration_ms)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
         </section>
       )}
 
       {outcomes.length > 0 && (
         <section className="flex flex-col gap-3">
           <h2 className="text-base font-semibold">{t('jobPage.run.targets.title')}</h2>
-          <Table label={t('jobPage.run.targets.title')}>
-            <thead>
-              <tr>
-                <Th>{t('jobPage.run.targets.name')}</Th>
-                <Th>{t('jobPage.run.targets.outcome')}</Th>
-                <Th>{t('jobPage.run.targets.deleted')}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {outcomes.map((o) => (
-                <tr key={o.target_id}>
-                  <Td>{targetName(o.target_id)}</Td>
-                  <Td>
-                    <span className="inline-flex flex-wrap items-center gap-2">
-                      <span className={o.uploaded && !o.error ? 'text-success' : 'text-destructive'}>
-                        {o.uploaded && !o.error ? t('jobPage.run.targets.uploaded') : t('jobPage.run.targets.failed')}
+          <Card className="py-1">
+            <Table>
+              <TableCaption className="sr-only">{t('jobPage.run.targets.title')}</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('jobPage.run.targets.name')}</TableHead>
+                  <TableHead>{t('jobPage.run.targets.outcome')}</TableHead>
+                  <TableHead>{t('jobPage.run.targets.deleted')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {outcomes.map((o) => (
+                  <TableRow key={o.target_id}>
+                    <TableCell>{targetName(o.target_id)}</TableCell>
+                    <TableCell className="whitespace-normal">
+                      <span className="inline-flex flex-wrap items-center gap-2">
+                        <span className={o.uploaded && !o.error ? 'text-success' : 'text-destructive'}>
+                          {o.uploaded && !o.error ? t('jobPage.run.targets.uploaded') : t('jobPage.run.targets.failed')}
+                        </span>
+                        {o.error && <span className="text-muted-foreground">{o.error}</span>}
                       </span>
-                      {o.error && <span className="text-muted-foreground">{o.error}</span>}
-                    </span>
-                  </Td>
-                  <Td mono>{o.deleted_count}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+                    </TableCell>
+                    <TableCell className="font-mono">{o.deleted_count}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
         </section>
       )}
     </div>

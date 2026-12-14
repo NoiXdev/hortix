@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { agent, policy, target } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
+import { confirmDelete } from '../../test/dialog.ts';
 
 const CONFIG = '/etc/hortix/hortix.yml';
 
@@ -67,7 +68,7 @@ describe('PoliciesPage', () => {
     renderApp('/policies');
     await userEvent.click(within(await rowOf('weekly')).getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog', { name: /Delete policy weekly/ });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await confirmDelete(dialog, 'weekly');
     const alert = await within(dialog).findByRole('alert');
     expect(within(alert).getByRole('link', { name: 'web-1/db' })).toHaveAttribute('href', '/jobs/11111111-1111-4111-8111-111111111111/db');
     expect(within(alert).getByText('default')).toBeInTheDocument();

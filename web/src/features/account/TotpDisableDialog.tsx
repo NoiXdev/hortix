@@ -9,8 +9,7 @@ import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
 import { sessionQuery } from '../../lib/session.ts';
-import { Button, FormField, Input } from '@noix-dev/brix-react';
-import { Dialog } from '../../ui/dialog.tsx';
+import { Button, Dialog, FormField, Input } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { useToast } from '../../lib/toast.ts';
 
@@ -49,7 +48,16 @@ export function TotpDisableDialog({ onClose }: { onClose: () => void }) {
   const wrongPassword = isApiError(disable.error, 403);
 
   return (
-    <Dialog open onClose={onClose} title={t('account.totp.off.title')} dismissible={!disable.isPending}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t('account.totp.off.title')}
+      size="md"
+      persistent={disable.isPending}
+      hideClose={disable.isPending}
+    >
       <form onSubmit={handleSubmit((v) => disable.mutate(v))} noValidate className="flex flex-col gap-4">
         <p className="text-sm">{t('account.totp.off.message')}</p>
         {Boolean(disable.error) && !wrongPassword && <ErrorBanner error={disable.error} />}

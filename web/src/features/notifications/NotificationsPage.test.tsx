@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { channel, webhookChannel } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
+import { confirmDelete } from '../../test/dialog.ts';
 
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
@@ -97,7 +98,7 @@ describe('NotificationsPage', () => {
     const row = await rowOf('ops-mail');
     await userEvent.click(within(row).getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog', { name: /Delete channel ops-mail/ });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await confirmDelete(dialog, 'ops-mail');
     expect(await within(dialog).findByText(/Still used by/)).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'nightly' })).toHaveAttribute('href', '/policies');
   });
@@ -108,7 +109,7 @@ describe('NotificationsPage', () => {
     const row = await rowOf('ops-mail');
     await userEvent.click(within(row).getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog', { name: /Delete channel/ });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await confirmDelete(dialog, 'ops-mail');
     await waitFor(() => expect(requestsTo(fetchMock, 'DELETE /api/v1/notifications/c1')).toHaveLength(1));
   });
 

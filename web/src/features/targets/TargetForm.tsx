@@ -5,8 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { fieldIssues } from '../../api/fieldErrors.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Badge, Button, FormField, Input, SelectField } from '@noix-dev/brix-react';
-import { Dialog } from '../../ui/dialog.tsx';
+import { Badge, Button, Dialog, FormField, Input, SelectField } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { bindText } from '../../lib/formBinding.ts';
 import { useToast } from '../../lib/toast.ts';
@@ -61,10 +60,12 @@ export function TargetFormDialog({ target, onClose }: { target?: Target; onClose
   return (
     <Dialog
       open
-      onClose={onClose}
-      size="wide"
-      dismissible={!save.isPending}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
       title={editing ? t('targets.form.titleEdit', { name: target.name }) : t('targets.form.titleNew')}
+      persistent={save.isPending}
+      hideClose={save.isPending}
     >
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
         {issues.unplaced && <ErrorBanner error={save.error} />}

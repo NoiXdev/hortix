@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { Badge, Button, PageHeader, RelativeTime } from '@noix-dev/brix-react';
+import { Badge, Button, Card, PageHeader, RelativeTime, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { api, unwrap } from '../../api/client.ts';
 import { agentQuery, jobsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
@@ -9,7 +9,6 @@ import { POLL_MS } from '../../lib/queryClient.ts';
 import { useSession } from '../../lib/session.ts';
 import { useConfirm } from '../../lib/confirm.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { Table, Td, Th } from '../../ui/table.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { JobsTable } from '../jobs/JobsTable.tsx';
 import { RenameForm } from './RenameForm.tsx';
@@ -123,24 +122,26 @@ export function AgentPage() {
             <h2 className="text-base font-semibold">{t('agents.orphans.title')}</h2>
             <p className="text-sm text-muted-foreground">{t('agents.orphans.hint')}</p>
           </div>
-          <Table>
-            <thead>
-              <tr>
-                <Th>{t('agents.orphans.container')}</Th>
-                <Th>{t('agents.orphans.label')}</Th>
-                <Th>{t('agents.orphans.message')}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {orphans.map((o) => (
-                <tr key={`${o.container}/${o.label}/${o.message}`}>
-                  <Td mono>{o.container}</Td>
-                  <Td mono>{o.label}</Td>
-                  <Td>{o.message}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <Card className="py-1">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('agents.orphans.container')}</TableHead>
+                  <TableHead>{t('agents.orphans.label')}</TableHead>
+                  <TableHead>{t('agents.orphans.message')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {orphans.map((o) => (
+                  <TableRow key={`${o.container}/${o.label}/${o.message}`}>
+                    <TableCell className="font-mono">{o.container}</TableCell>
+                    <TableCell className="font-mono">{o.label}</TableCell>
+                    <TableCell className="whitespace-normal">{o.message}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
         </section>
       )}
 

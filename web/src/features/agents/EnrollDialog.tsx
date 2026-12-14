@@ -13,9 +13,8 @@ import type { TFunction } from '../../i18n/types.ts';
 import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
 import { statusQuery } from '../../lib/status.ts';
-import { Button, FormField, Input, RelativeTime } from '@noix-dev/brix-react';
+import { Button, Dialog, FormField, Input, RelativeTime } from '@noix-dev/brix-react';
 import { LabelledCopy } from '../../ui/labelled-copy.tsx';
-import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { composeSnippet, MAX_TOKEN_USES, validTtl } from './enrollment.ts';
 
@@ -48,7 +47,8 @@ const FIELDS = ['max_uses', 'ttl'];
  * it once, with the compose snippet that starts the agent on the new host.
  * The token lives only in this dialog's state (useOneTimeRequest), never in
  * a cache, storage or the URL. From the request on, only "Done" closes the
- * dialog (Escape, a forced close and route changes are refused), which
+ * dialog (Escape, a press outside and route changes are refused, and there
+ * is no close cross), which
  * unmounts it with the token; reopening starts with the form again. Mount
  * it conditionally.
  */
@@ -65,7 +65,15 @@ export function EnrollDialog({ onClose }: { onClose: () => void }) {
   useHoldPage(enroll.holding);
 
   return (
-    <Dialog open onClose={onClose} title={t('agents.enroll.title')} size="wide" dismissible={!enroll.holding}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t('agents.enroll.title')}
+      persistent={enroll.holding}
+      hideClose={enroll.holding}
+    >
       {enroll.data && version !== undefined ? (
         <EnrollResult token={enroll.data} name={name} version={version} onClose={onClose} />
       ) : (

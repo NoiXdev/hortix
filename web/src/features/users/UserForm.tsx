@@ -9,8 +9,7 @@ import type { components } from '../../api/schema';
 import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
-import { Button, FormField, Input, SelectField } from '@noix-dev/brix-react';
-import { Dialog } from '../../ui/dialog.tsx';
+import { Button, Dialog, FormField, Input, SelectField } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { MIN_PASSWORD_LENGTH } from '../auth/SetupPage.tsx';
@@ -83,9 +82,13 @@ export function UserFormDialog({ user, self = false, onClose }: { user?: User; s
   return (
     <Dialog
       open
-      onClose={onClose}
-      dismissible={!save.isPending}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
       title={editing ? t('users.form.titleEdit', { name: user.username }) : t('users.form.titleNew')}
+      size="md"
+      persistent={save.isPending}
+      hideClose={save.isPending}
     >
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
         {self && (

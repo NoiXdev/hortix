@@ -10,8 +10,7 @@ import type { components } from '../../api/schema';
 import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { MessageKey, TFunction } from '../../i18n/types.ts';
-import { Button, Checkbox, FormField, Input, Label } from '@noix-dev/brix-react';
-import { Dialog } from '../../ui/dialog.tsx';
+import { Button, Checkbox, Dialog, FormField, Input, Label } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { useToast } from '../../lib/toast.ts';
 
@@ -127,10 +126,12 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
   return (
     <Dialog
       open
-      onClose={onClose}
-      size="wide"
-      dismissible={!save.isPending}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
       title={policy ? t('policies.form.titleEdit', { name: policy.name }) : t('policies.form.titleNew')}
+      persistent={save.isPending}
+      hideClose={save.isPending}
     >
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
         {issues.unplaced && <ErrorBanner error={save.error} />}

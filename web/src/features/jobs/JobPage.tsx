@@ -1,13 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import { Badge, PageHeader } from '@noix-dev/brix-react';
+import { Badge, Card, PageHeader, Table, TableBody, TableCaption, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { jobQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
 import { useSession } from '../../lib/session.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { StatusBadge } from '../../ui/status.tsx';
-import { Table, Td, Th } from '../../ui/table.tsx';
 import { ArchivesCard } from '../restores/ArchivesCard.tsx';
 import { RestoresCard } from '../restores/RestoresCard.tsx';
 import { PolicyCard } from './PolicyCard.tsx';
@@ -52,56 +51,56 @@ export function JobPage() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">{t('jobPage.members.title')}</h2>
-        <Table label={t('jobPage.members.title')}>
-          <thead>
-            <tr>
-              <Th>{t('jobPage.members.service')}</Th>
-              <Th>{t('jobPage.members.container')}</Th>
-              <Th>{t('jobPage.members.what')}</Th>
-              <Th>{t('jobPage.members.credential')}</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {members.length === 0 && (
-              <tr>
-                <Td colSpan={4} className="py-8 text-center text-muted-foreground">
-                  {t('jobPage.members.empty')}
-                </Td>
-              </tr>
-            )}
-            {members.map((m) => (
-              <tr key={m.container}>
-                <Td>{m.service}</Td>
-                <Td mono>{m.container}</Td>
-                <Td>{(m.what ?? []).join(', ')}</Td>
-                <Td mono>{m.credential || t('jobs.none')}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <Card className="py-1">
+          <Table>
+            <TableCaption className="sr-only">{t('jobPage.members.title')}</TableCaption>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('jobPage.members.service')}</TableHead>
+                <TableHead>{t('jobPage.members.container')}</TableHead>
+                <TableHead>{t('jobPage.members.what')}</TableHead>
+                <TableHead>{t('jobPage.members.credential')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {members.length === 0 && <TableEmpty colspan={4}>{t('jobPage.members.empty')}</TableEmpty>}
+              {members.map((m) => (
+                <TableRow key={m.container}>
+                  <TableCell>{m.service}</TableCell>
+                  <TableCell className="font-mono">{m.container}</TableCell>
+                  <TableCell className="whitespace-normal">{(m.what ?? []).join(', ')}</TableCell>
+                  <TableCell className="font-mono">{m.credential || t('jobs.none')}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
       </section>
 
       {problems.length > 0 && (
         <section className="flex flex-col gap-3">
           <h2 className="text-base font-semibold">{t('jobPage.problems.title')}</h2>
-          <Table label={t('jobPage.problems.title')}>
-            <thead>
-              <tr>
-                <Th>{t('jobPage.problems.container')}</Th>
-                <Th>{t('jobPage.problems.label')}</Th>
-                <Th>{t('jobPage.problems.message')}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {problems.map((p) => (
-                <tr key={`${p.container}/${p.label}/${p.message}`}>
-                  <Td mono>{p.container}</Td>
-                  <Td mono>{p.label}</Td>
-                  <Td>{p.message}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <Card className="py-1">
+            <Table>
+              <TableCaption className="sr-only">{t('jobPage.problems.title')}</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('jobPage.problems.container')}</TableHead>
+                  <TableHead>{t('jobPage.problems.label')}</TableHead>
+                  <TableHead>{t('jobPage.problems.message')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {problems.map((p) => (
+                  <TableRow key={`${p.container}/${p.label}/${p.message}`}>
+                    <TableCell className="font-mono">{p.container}</TableCell>
+                    <TableCell className="font-mono">{p.label}</TableCell>
+                    <TableCell className="whitespace-normal">{p.message}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
         </section>
       )}
 

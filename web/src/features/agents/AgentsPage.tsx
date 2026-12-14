@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Badge, Button, PageHeader, RelativeTime } from '@noix-dev/brix-react';
+import { Badge, Button, Card, PageHeader, RelativeTime, Table, TableBody, TableCaption, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { agentsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { cn } from '../../lib/cn.ts';
 import { useSession } from '../../lib/session.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { EnrollDialog } from './EnrollDialog.tsx';
 
 /** AgentsPage lists every enrolled host, revoked ones included, each linked
@@ -31,43 +30,46 @@ export function AgentsPage() {
       />
       <div className="flex flex-col gap-4">
         <ErrorBanner error={agents.error} />
-        <Table label={t('shell.nav.agents')}>
-          <thead>
-            <tr>
-              <Th>{t('agents.columns.name')}</Th>
-              <Th>{t('agents.columns.id')}</Th>
-              <Th>{t('agents.columns.version')}</Th>
-              <Th>{t('agents.columns.state')}</Th>
-              <Th>{t('agents.columns.lastSeen')}</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {agents.isPending && <EmptyRow colSpan={5}>{t('common.loading')}</EmptyRow>}
-            {agents.data && rows.length === 0 && <EmptyRow colSpan={5}>{t('agents.empty')}</EmptyRow>}
-            {rows.map((a) => {
-              const state = a.revoked ? 'revoked' : a.online ? 'online' : 'offline';
-              return (
-                <tr key={a.id} className={cn(a.revoked && 'text-muted-foreground')}>
-                  <Td>
-                    <Link to="/agents/$id" params={{ id: a.id }} className="font-medium hover:text-primary">
-                      {a.name}
-                    </Link>
-                  </Td>
-                  <Td>
-                    <span className="font-mono text-xs">{a.id}</span>
-                  </Td>
-                  <Td>
-                    {a.version ? <span className="font-mono">{a.version}</span> : <span className="text-muted-foreground">—</span>}
-                  </Td>
-                  <Td>
-                    <Badge>{t(`agents.state.${state}`)}</Badge>
-                  </Td>
-                  <Td>{a.last_seen_at ? <RelativeTime datetime={a.last_seen_at} focusable={false} className="font-mono text-sm" /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}</Td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </Table>
+        <Card className="py-1">
+          <Table loading={agents.isPending}>
+            <TableCaption className="sr-only">{t('shell.nav.agents')}</TableCaption>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('agents.columns.name')}</TableHead>
+                <TableHead>{t('agents.columns.id')}</TableHead>
+                <TableHead>{t('agents.columns.version')}</TableHead>
+                <TableHead>{t('agents.columns.state')}</TableHead>
+                <TableHead>{t('agents.columns.lastSeen')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {agents.isPending && <TableEmpty colspan={5} loading loadingText={t('common.loading')} />}
+              {agents.data && rows.length === 0 && <TableEmpty colspan={5}>{t('agents.empty')}</TableEmpty>}
+              {rows.map((a) => {
+                const state = a.revoked ? 'revoked' : a.online ? 'online' : 'offline';
+                return (
+                  <TableRow key={a.id} className={cn(a.revoked && 'text-muted-foreground')}>
+                    <TableCell>
+                      <Link to="/agents/$id" params={{ id: a.id }} className="font-medium hover:text-primary">
+                        {a.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <span className="font-mono text-xs">{a.id}</span>
+                    </TableCell>
+                    <TableCell>
+                      {a.version ? <span className="font-mono">{a.version}</span> : <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell>
+                      <Badge>{t(`agents.state.${state}`)}</Badge>
+                    </TableCell>
+                    <TableCell>{a.last_seen_at ? <RelativeTime datetime={a.last_seen_at} focusable={false} className="font-mono text-sm" /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}</TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </Card>
       </div>
       {enrolling && <EnrollDialog onClose={() => setEnrolling(false)} />}
     </>

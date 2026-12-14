@@ -23,7 +23,8 @@ test('a viewer sees no mutating controls and no admin pages', async ({ page, hub
     await dialog.getByLabel('Username').fill(VIEWER.username);
     await dialog.getByLabel('Password').fill(VIEWER.password);
     await dialog.getByRole('combobox', { name: 'Role' }).click();
-    await dialog.getByRole('option', { name: 'Viewer' }).click();
+    // The list is drawn over the page, outside the dialog.
+    await page.getByRole('option', { name: 'Viewer' }).click();
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('row', { name: new RegExp(VIEWER.username) })).toContainText('Viewer');

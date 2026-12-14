@@ -32,36 +32,7 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
-// jsdom does not implement <dialog>'s modal API; ui/dialog.tsx uses the
-// native element. showModal/close toggle `open` as a browser does, and
-// close fires the `close` event the component listens for. Escape cancels
-// the topmost modal dialog unless a handler prevented it.
-const modal: HTMLDialogElement[] = [];
-HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-  this.setAttribute('open', '');
-  modal.push(this);
-};
-HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
-  if (!this.hasAttribute('open')) return;
-  this.removeAttribute('open');
-  modal.splice(modal.indexOf(this), 1);
-  this.dispatchEvent(new Event('close'));
-};
-window.addEventListener(
-  'keydown',
-  (e) => {
-    if (e.key !== 'Escape') return;
-    queueMicrotask(() => {
-      const top = modal[modal.length - 1];
-      if (e.defaultPrevented || !top) return;
-      if (top.dispatchEvent(new Event('cancel', { cancelable: true }))) top.close();
-    });
-  },
-  { capture: true },
-);
-
 afterEach(() => {
-  modal.length = 0;
   localStorage.clear();
   // Brix's toast queue is module-level state; do not leak it between tests.
   toast.clear();
