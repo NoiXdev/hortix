@@ -4,8 +4,7 @@ import { jobRunsQuery } from '../../api/queries.ts';
 import { formatDateTime, useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
-import { Time } from '../../ui/time.tsx';
-import { Button } from '@noix-dev/brix-react';
+import { Button, RelativeTime } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RunStatusBadge } from '../../ui/status.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
@@ -53,10 +52,10 @@ export function RunList({ agent, job }: { agent: string; job: string }) {
               <tr key={r.id}>
                 <Td>
                   {r.status === 'missed' ? (
-                    <Time date={r.started_at} />
+                    <RelativeTime datetime={r.started_at} focusable={false} className="font-mono text-sm" />
                   ) : (
                     <Link to="/jobs/$agent/$job/runs/$id" params={{ agent, job, id: r.id }} className="hover:text-primary">
-                      <Time date={r.started_at} />
+                      <RelativeTime datetime={r.started_at} focusable={false} className="font-mono text-sm" />
                     </Link>
                   )}
                 </Td>

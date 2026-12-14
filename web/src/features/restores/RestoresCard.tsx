@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
+import { RelativeTime } from '@noix-dev/brix-react';
 import { Link } from '@tanstack/react-router';
 import { agentsQuery, restoresQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
-import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RestoreStateBadge } from '../../ui/status.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
@@ -45,7 +45,7 @@ export function RestoresCard({ agent, job }: { agent: string; job: string }) {
             {rows.map((r) => (
               <tr key={r.id}>
                 <Td>
-                  <Time date={r.started_at ?? r.created_at} />
+                  <RelativeTime datetime={r.started_at ?? r.created_at} focusable={false} className="font-mono text-sm" />
                 </Td>
                 <Td>{hostName(r.target_agent_id)}</Td>
                 <Td>

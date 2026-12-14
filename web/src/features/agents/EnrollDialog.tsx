@@ -12,8 +12,7 @@ import type { TFunction } from '../../i18n/types.ts';
 import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
 import { statusQuery } from '../../lib/status.ts';
-import { Time } from '../../ui/time.tsx';
-import { Button } from '@noix-dev/brix-react';
+import { Button, RelativeTime } from '@noix-dev/brix-react';
 import { LabelledCopy } from '../../ui/labelled-copy.tsx';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
@@ -152,7 +151,7 @@ function EnrollResult({ token, name, version, onClose }: { token: Token; name: s
       </p>
       <LabelledCopy label={t('agents.enroll.token')} value={token.token} />
       <p className="text-sm text-muted-foreground">
-        {t('agents.enroll.expires')} <Time date={token.expires_at} />
+        {t('agents.enroll.expires')} <RelativeTime datetime={token.expires_at} className="font-mono text-sm" />
       </p>
       {!token.hub_url && (
         <p className="rounded-md border border-border bg-background px-4 py-3 text-sm">{t('agents.enroll.hubUrlMissing')}</p>

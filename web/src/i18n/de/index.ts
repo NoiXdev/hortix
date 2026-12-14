@@ -6,7 +6,6 @@ import { deAuth } from './auth.ts';
 import { deCommon } from './common.ts';
 import { deCredentials } from './credentials.ts';
 import { deEncryption } from './encryption.ts';
-import { deFormat } from './format.ts';
 import { deJobPage } from './jobPage.ts';
 import { deJobs } from './jobs.ts';
 import { deNotifications } from './notifications.ts';
@@ -28,7 +27,6 @@ export const de: Catalogue = {
   common: deCommon,
   credentials: deCredentials,
   encryption: deEncryption,
-  format: deFormat,
   jobPage: deJobPage,
   jobs: deJobs,
   notifications: deNotifications,

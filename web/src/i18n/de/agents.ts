@@ -20,7 +20,7 @@ export const deAgents: Catalogue['agents'] = {
     unknown: 'unbekannt',
   },
   state: { online: 'Online', offline: 'Offline', revoked: 'Widerrufen' },
-  offlineSince: 'Offline, zuletzt gesehen {age}',
+  offlineSince: 'Offline, zuletzt gesehen',
   orphans: {
     title: 'Label-Probleme',
     hint: 'Container auf diesem Host, deren Labels zu keinem Job gehören.',

@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Button, PageHeader } from '@noix-dev/brix-react';
+import { Badge, Button, PageHeader, RelativeTime } from '@noix-dev/brix-react';
 import { channelsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
-import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
 import { RefList } from '../../ui/ref-list.tsx';
@@ -45,7 +44,7 @@ function Delivery({ channel }: { channel: Channel }) {
       ) : (
         badge
       )}
-      <Time date={last.at} />
+      <RelativeTime datetime={last.at} className="font-mono text-sm" />
     </div>
   );
 }

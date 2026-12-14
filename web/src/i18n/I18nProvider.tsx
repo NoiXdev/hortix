@@ -10,7 +10,14 @@ import type { Lang } from './types.ts';
  * switches the whole tree without a reload and stores the choice.
  */
 export function I18nProvider({ lang: start, children }: { lang?: Lang; children: ReactNode }) {
-  const [lang, setActive] = useState<Lang>(() => start ?? initialLang());
+  // The document language is set before the tree renders in a language, not
+  // in an effect after it: Brix's RelativeTime words its text in the document
+  // language, and would otherwise keep the previous one until its next tick.
+  const [lang, setActive] = useState<Lang>(() => {
+    const first = start ?? initialLang();
+    document.documentElement.lang = first;
+    return first;
+  });
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -18,6 +25,7 @@ export function I18nProvider({ lang: start, children }: { lang?: Lang; children:
 
   const setLang = useCallback((next: Lang) => {
     storeLang(next);
+    document.documentElement.lang = next;
     setActive(next);
   }, []);
 

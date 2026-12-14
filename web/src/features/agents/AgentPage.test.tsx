@@ -3,7 +3,6 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { job } from '../../test/fixtures.ts';
-import { formatDateTime } from '../../i18n/format.ts';
 import { renderApp } from '../../test/render.tsx';
 
 const detail = {
@@ -98,14 +97,15 @@ describe('AgentPage', () => {
   });
 
   it.each([
-    ['en', 'Offline since 10 min ago'],
-    ['de', 'Offline, zuletzt gesehen vor 10 min'],
-  ] as const)('says since when an offline host is offline (%s)', async (lang, text) => {
+    ['en', 'Offline since', /10 min\. ago/],
+    ['de', 'Offline, zuletzt gesehen', /vor 10 Min/],
+  ] as const)('says since when an offline host is offline (%s)', async (lang, text, ago) => {
     const seen = new Date(Date.now() - 600_000).toISOString();
     mockApi(routes('viewer', { 'GET /api/v1/agents/a-web': () => json({ ...detail, online: false, last_seen_at: seen }) }));
     renderApp('/agents/a-web', { lang });
-    const state = await screen.findByText(text);
-    expect(state.closest('[title]')).toHaveAttribute('title', formatDateTime(seen));
+    const state = (await screen.findByText(text, { exact: false })).closest('[data-slot="badge"]') as HTMLElement;
+    expect(state).toHaveTextContent(text);
+    expect(within(state).getByText(ago)).toHaveAttribute('datetime', expect.stringMatching(/^\d{4}-/));
   });
 
   it('shows an offline host that was never seen as just offline', async () => {

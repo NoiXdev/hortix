@@ -1,14 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { Badge, Button, PageHeader } from '@noix-dev/brix-react';
+import { Badge, Button, PageHeader, RelativeTime } from '@noix-dev/brix-react';
 import { api, unwrap } from '../../api/client.ts';
 import { agentQuery, jobsQuery } from '../../api/queries.ts';
-import { formatDateTime, useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
 import { useSession } from '../../lib/session.ts';
-import { Time } from '../../ui/time.tsx';
 import { useConfirm } from '../../lib/confirm.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Table, Td, Th } from '../../ui/table.tsx';
@@ -31,7 +29,6 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 export function AgentPage() {
   const { id } = useParams({ from: '/app/agents/$id' });
   const t = useT();
-  const format = useFormat();
   const { isAdmin } = useSession();
   const confirm = useConfirm();
   const toast = useToast();
@@ -102,19 +99,21 @@ export function AgentPage() {
         </Detail>
         <Detail label={t('agents.details.state')}>
           {state === 'offline' && a.last_seen_at ? (
-            <Badge title={formatDateTime(a.last_seen_at)}>{t('agents.offlineSince', { age: format.age(a.last_seen_at) })}</Badge>
+            <Badge>
+              {t('agents.offlineSince')} <RelativeTime datetime={a.last_seen_at} />
+            </Badge>
           ) : (
             <Badge>{t(`agents.state.${state}`)}</Badge>
           )}
         </Detail>
         <Detail label={t('agents.details.lastSeen')}>
-          {a.last_seen_at ? <Time date={a.last_seen_at} /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}
+          {a.last_seen_at ? <RelativeTime datetime={a.last_seen_at} className="font-mono text-sm" /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}
         </Detail>
         <Detail label={t('agents.details.timezone')}>
           {a.timezone ? <span className="font-mono">{a.timezone}</span> : <span className="text-muted-foreground">{t('agents.details.unknown')}</span>}
         </Detail>
         <Detail label={t('agents.details.enrolled')}>
-          <Time date={a.created_at} />
+          <RelativeTime datetime={a.created_at} className="font-mono text-sm" />
         </Detail>
       </dl>
 

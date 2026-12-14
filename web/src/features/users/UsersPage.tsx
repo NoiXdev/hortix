@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Button, PageHeader } from '@noix-dev/brix-react';
+import { Badge, Button, PageHeader, RelativeTime } from '@noix-dev/brix-react';
 import { usersQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
-import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
@@ -66,7 +65,7 @@ export function UsersPage() {
                 <Td className={u.disabled ? 'text-muted-foreground' : undefined}>{u.disabled ? t('users.status.disabled') : t('users.status.active')}</Td>
                 <Td className={u.totp_enabled ? undefined : 'text-muted-foreground'}>{u.totp_enabled ? t('users.totp.on') : t('users.totp.off')}</Td>
                 <Td>
-                  <Time date={u.created_at} />
+                  <RelativeTime datetime={u.created_at} focusable={false} className="font-mono text-sm" />
                 </Td>
                 <Td>
                   <UserActions user={u} self={u.username === me} />

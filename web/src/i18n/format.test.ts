@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAge, formatBytes, formatDateTime, formatTime } from './format.ts';
+import { formatBytes, formatDateTime, formatTime } from './format.ts';
 
 describe('formatBytes', () => {
   it.each([
@@ -23,32 +23,6 @@ describe('formatBytes', () => {
   it('uses the German decimal comma', () => {
     expect(formatBytes(1536, 'de')).toBe('1,5 KiB');
     expect(formatBytes(2048 * 1024 ** 5, 'de')).toBe('2048,0 PiB');
-  });
-});
-
-describe('formatAge', () => {
-  const now = new Date('2026-12-09T12:00:00Z');
-  const ago = (seconds: number) => new Date(now.getTime() - seconds * 1000);
-
-  it.each([
-    [3, 'just now'],
-    [42, '42 s ago'],
-    [5 * 60, '5 min ago'],
-    [3 * 3600 + 59, '3 h ago'],
-    [2 * 86400, '2 d ago'],
-    [-90 * 60, 'in 1 h'],
-    [-2, 'in a moment'],
-  ])('%d seconds ago reads %s', (seconds, want) => {
-    expect(formatAge(ago(seconds), now)).toBe(want);
-  });
-
-  it('reads German', () => {
-    expect(formatAge(ago(3 * 3600), now, 'de')).toBe('vor 3 h');
-    expect(formatAge(ago(-3 * 3600), now, 'de')).toBe('in 3 h');
-  });
-
-  it('accepts an ISO string', () => {
-    expect(formatAge('2026-12-09T11:55:00Z', now)).toBe('5 min ago');
   });
 });
 

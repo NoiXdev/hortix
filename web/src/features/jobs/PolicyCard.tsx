@@ -4,8 +4,7 @@ import { policiesQuery, targetsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { cn } from '../../lib/cn.ts';
 import { useSession } from '../../lib/session.ts';
-import { Time } from '../../ui/time.tsx';
-import { Badge } from '@noix-dev/brix-react';
+import { Badge, RelativeTime } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { Field } from '../../ui/field.tsx';
 import { useToast } from '../../lib/toast.ts';
@@ -86,7 +85,7 @@ export function PolicyCard({ job }: { job: Job }) {
           <Detail label={t('jobPage.policy.schedule')}>
             <span className="font-mono">{effective.schedule}</span>
           </Detail>
-          <Detail label={t('jobPage.policy.nextRun')}>{job.next_run_at ? <Time date={job.next_run_at} /> : <span className="text-muted-foreground">{t('jobs.none')}</span>}</Detail>
+          <Detail label={t('jobPage.policy.nextRun')}>{job.next_run_at ? <RelativeTime datetime={job.next_run_at} className="font-mono text-sm" /> : <span className="text-muted-foreground">{t('jobs.none')}</span>}</Detail>
           {detail && (
             <>
               <Detail label={t('jobPage.policy.targets')}>

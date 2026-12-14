@@ -1,12 +1,11 @@
 import { useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Button, PageHeader } from '@noix-dev/brix-react';
+import { Button, PageHeader, RelativeTime } from '@noix-dev/brix-react';
 import { agentsQuery, jobsQuery, targetsQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
-import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import type { Health } from '../../ui/status.tsx';
 import { JobsTable } from '../jobs/JobsTable.tsx';
@@ -97,7 +96,7 @@ export function OverviewPage() {
                     <Link to="/agents/$id" params={{ id: a.id }} className="hover:text-primary">
                       {a.name}
                     </Link>
-                    {a.last_seen_at ? <Time date={a.last_seen_at} /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}
+                    {a.last_seen_at ? <RelativeTime datetime={a.last_seen_at} className="font-mono text-sm" /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}
                   </li>
                 ))}
               </ul>

@@ -18,7 +18,7 @@ export const enAgents = {
     unknown: 'unknown',
   },
   state: { online: 'Online', offline: 'Offline', revoked: 'Revoked' },
-  offlineSince: 'Offline since {age}',
+  offlineSince: 'Offline since',
   orphans: {
     title: 'Label problems',
     hint: 'Containers on this host whose labels belong to no job.',

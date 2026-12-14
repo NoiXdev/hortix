@@ -1,8 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Button, PageHeader } from '@noix-dev/brix-react';
+import { Button, PageHeader, RelativeTime } from '@noix-dev/brix-react';
 import { auditQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 
@@ -38,7 +37,7 @@ export function AuditPage() {
             {rows.map((e) => (
               <tr key={e.id} className="align-top">
                 <Td className="whitespace-nowrap">
-                  <Time date={e.at} />
+                  <RelativeTime datetime={e.at} focusable={false} className="font-mono text-sm" />
                 </Td>
                 <Td>
                   <span className="font-mono text-xs">{e.actor}</span>

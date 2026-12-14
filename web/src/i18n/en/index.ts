@@ -5,7 +5,6 @@ import { enAuth } from './auth.ts';
 import { enCommon } from './common.ts';
 import { enCredentials } from './credentials.ts';
 import { enEncryption } from './encryption.ts';
-import { enFormat } from './format.ts';
 import { enJobPage } from './jobPage.ts';
 import { enJobs } from './jobs.ts';
 import { enNotifications } from './notifications.ts';
@@ -32,7 +31,6 @@ export const en = {
   common: enCommon,
   credentials: enCredentials,
   encryption: enEncryption,
-  format: enFormat,
   jobPage: enJobPage,
   jobs: enJobs,
   notifications: enNotifications,

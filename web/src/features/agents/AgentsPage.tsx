@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Badge, Button, PageHeader } from '@noix-dev/brix-react';
+import { Badge, Button, PageHeader, RelativeTime } from '@noix-dev/brix-react';
 import { agentsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { cn } from '../../lib/cn.ts';
 import { useSession } from '../../lib/session.ts';
-import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { EnrollDialog } from './EnrollDialog.tsx';
@@ -63,7 +62,7 @@ export function AgentsPage() {
                   <Td>
                     <Badge>{t(`agents.state.${state}`)}</Badge>
                   </Td>
-                  <Td>{a.last_seen_at ? <Time date={a.last_seen_at} /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}</Td>
+                  <Td>{a.last_seen_at ? <RelativeTime datetime={a.last_seen_at} focusable={false} className="font-mono text-sm" /> : <span className="text-muted-foreground">{t('agents.details.never')}</span>}</Td>
                 </tr>
               );
             })}

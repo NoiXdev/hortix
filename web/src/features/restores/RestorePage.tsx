@@ -2,12 +2,11 @@ import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { AlertTriangle } from 'lucide-react';
-import { PageHeader } from '@noix-dev/brix-react';
+import { PageHeader, RelativeTime } from '@noix-dev/brix-react';
 import { agentsQuery, restoreQuery } from '../../api/queries.ts';
 import { formatDateTime, formatTime } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
-import { Time } from '../../ui/time.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RestoreStateBadge } from '../../ui/status.tsx';
 import { RestoreLink } from './RestoreLink.tsx';
@@ -92,16 +91,16 @@ export function RestorePage() {
           </Detail>
           <Detail label={t('restores.page.createdBy')}>{r.created_by}</Detail>
           <Detail label={t('restores.page.created')}>
-            <Time date={r.created_at} />
+            <RelativeTime datetime={r.created_at} className="font-mono text-sm" />
           </Detail>
           {r.started_at && (
             <Detail label={t('restores.page.started')}>
-              <Time date={r.started_at} />
+              <RelativeTime datetime={r.started_at} className="font-mono text-sm" />
             </Detail>
           )}
           {r.finished_at && (
             <Detail label={t('restores.page.finished')}>
-              <Time date={r.finished_at} />
+              <RelativeTime datetime={r.finished_at} className="font-mono text-sm" />
             </Detail>
           )}
         </dl>
