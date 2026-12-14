@@ -28,7 +28,7 @@ import { restorePollMs, stepState, type StepState } from './restoreState.ts';
 
 // A step's state as the tone of its Timeline marker, and a glyph of its
 // own, so the state is not told by colour alone.
-const STEP_TONE: Record<StepState, StateTone> = { done: 'success', active: 'info', failed: 'danger', unknown: 'neutral' };
+const STEP_TONE: Record<StepState, StateTone> = { done: 'success', active: 'warning', failed: 'danger', unknown: 'neutral' };
 const STEP_GLYPH: Record<StepState, typeof Check> = { done: Check, active: Loader, failed: X, unknown: CircleDashed };
 
 /**
@@ -73,6 +73,7 @@ export function RestorePage() {
   // The facts as text where they are text; the times drawn by the list's
   // `value` render prop, by key.
   const drawn: Record<string, ReactNode> = {
+    archive: <span className="break-all font-mono">{r.archive_key}</span>,
     created: <RelativeTime datetime={r.created_at} className="font-mono text-sm" />,
     started: r.started_at ? <RelativeTime datetime={r.started_at} className="font-mono text-sm" /> : undefined,
     finished: r.finished_at ? <RelativeTime datetime={r.finished_at} className="font-mono text-sm" /> : undefined,

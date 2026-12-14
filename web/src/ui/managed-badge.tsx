@@ -17,7 +17,7 @@ export function ManagedBadge({ removed = false }: { removed?: boolean }) {
     <Tooltip
       content={t('common.managed.hint')}
       trigger={
-        <Badge>
+        <Badge tabIndex={0}>
           {t('common.managed.badge')}
           {path && (
             <>

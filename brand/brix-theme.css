@@ -64,6 +64,10 @@
     --success: #047857;
     --success-foreground: #ffffff;
     --success-on-wash: #065f46;
+    /* Info is a violet: a blue or grey fails the colour-blind floor against success, bound here so it never falls back to --primary. */
+    --info: #6d28d9;
+    --info-foreground: #ffffff;
+    --info-on-wash: #6d28d9;
 
     /* Progress bands follow the states, never the gold. */
     --progress-high: #047857;
@@ -164,6 +168,9 @@
     --success: #34d399;
     --success-foreground: #052e1f;
     --success-on-wash: #6ee7b7;
+    --info: #a78bfa;
+    --info-foreground: #0e1117;
+    --info-on-wash: #a78bfa;
 
     --progress-high: #34d399;
     --progress-mid: #fb923c;

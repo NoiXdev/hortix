@@ -25,7 +25,7 @@ describe('RestoreWizard', () => {
     expect(await screen.findByRole('heading', { name: 'Restore db' })).toBeInTheDocument();
     const contents = await screen.findByRole('table', { name: 'Contents' });
     expect(within(contents).getAllByRole('row').slice(1)).toHaveLength(4);
-    expect(screen.getByText(ARCHIVE.name)).toBeInTheDocument();
+    expect(screen.getByText(ARCHIVE.name)).toHaveClass('font-mono', 'break-all');
     expect(screen.getByText('offsite')).toBeInTheDocument();
     expect(screen.getByText('3.0 MiB')).toBeInTheDocument();
     expect(stepNames()).toEqual([

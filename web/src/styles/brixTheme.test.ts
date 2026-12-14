@@ -68,7 +68,9 @@ describe('the Hortix Brix theme', () => {
   it('never binds a status role to the gold', () => {
     for (const [mode, rule] of Object.entries(modes)) {
       const gold = [resolve(rule, '--brand'), resolve(rule, '--primary')].map(colour);
-      for (const status of ['--success', '--warning', '--destructive']) {
+      // --info is bound explicitly, not left to fall back to --primary.
+      expect(rule['--info'], `--info (${mode})`).toBeDefined();
+      for (const status of ['--success', '--warning', '--destructive', '--info', '--info-on-wash']) {
         expect(gold, `${status} (${mode})`).not.toContain(colour(resolve(rule, status)));
       }
     }

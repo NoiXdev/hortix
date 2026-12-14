@@ -491,9 +491,12 @@ goes.
 - **SelectField cannot render an option with value `''`.** The policy
   picker (`PolicyCard`) uses a `':default'` sentinel for "the default
   policy" and maps it back.
-- **RelativeTime** has no locale prop (it reads `<html lang>`, which
-  `I18nProvider` keeps in step), no absolute-time title, and is not
-  focusable in tables, so keyboard users cannot reach the exact time.
+- **RelativeTime** has a `locale` prop and shows the exact time in a
+  tooltip, but with `focusable={false}` (as in tables) the exact time is
+  unreachable by keyboard, and screen readers only get it while the
+  tooltip is open.
+- **Archive timestamps** are shown as raw ISO 8601 with offset (as on
+  main); a friendlier format is a follow-up.
 - **Timeline** has no time format option; the restore page adds the clock
   time through the action slot.
 - **Flat DataTable cannot name its `<table>`**: `aria-label` lands on the

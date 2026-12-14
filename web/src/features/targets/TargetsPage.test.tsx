@@ -105,3 +105,17 @@ describe('TargetsPage', () => {
     expect(screen.queryByRole('button', { name: 'New target' })).not.toBeInTheDocument();
   });
 });
+
+describe('ManagedBadge reachability', () => {
+  it('is a tab stop whose hint is its accessible description once focused', async () => {
+    const user = userEvent.setup();
+    mockApi(routes('admin', [target({ managed: true })]));
+    renderApp('/targets');
+    const badge = await screen.findByText(/Managed by config/);
+    await user.tab();
+    const stop = badge.closest('[tabindex="0"]') as HTMLElement | null;
+    expect(stop).not.toBeNull();
+    stop!.focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/read-only|config/i);
+  });
+});

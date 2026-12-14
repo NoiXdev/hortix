@@ -89,8 +89,8 @@ Brix `Callout` with the matching tone.
 - **Appearance.** `web/index.html` starts as
   `<html class="dark" data-brix-theme="hortix">` (no inline boot script,
   for the CSP). `startAppearance()` (`web/src/lib/appearance.ts`) applies
-  the stored choice before the first render. Brix's `AppearancePicker` in
-  the user menu stores it in `localStorage` under the `hortix` prefix:
+  the stored choice before the first render. Brix's `AppearancePicker`,
+  below the user menu, stores it in `localStorage` under the `hortix` prefix:
   `hortix.mode` (`light`, `dark` or `system`; missing or unusable means
   dark, never the OS scheme unless `system` was chosen) and `hortix.theme`
   (only `hortix` exists). The UI language is stored separately as

@@ -100,7 +100,11 @@ export function ArchiveStep({
                 { key: 'created', label: t('restores.wizard.archive.created'), value: formatDateTime(archive.created_at) },
               ]}
               value={(item) =>
-                item.key === 'kind' ? <Badge>{t(archive.kind === 'pre-restore' ? 'restores.archives.preRestore' : 'restores.archives.backup')}</Badge> : undefined
+                item.key === 'kind' ? (
+                  <Badge>{t(archive.kind === 'pre-restore' ? 'restores.archives.preRestore' : 'restores.archives.backup')}</Badge>
+                ) : item.key === 'name' ? (
+                  <span className="break-all font-mono">{archive.name}</span>
+                ) : undefined
               }
             />
           </Card>

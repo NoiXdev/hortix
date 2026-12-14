@@ -53,7 +53,7 @@ describe('RestorePage', () => {
   });
 
   it.each([
-    ['running', ['success', 'success', 'success', 'info']],
+    ['running', ['success', 'success', 'success', 'warning']],
     ['finished', ['success', 'success', 'success', 'success']],
     ['failed', ['success', 'success', 'success', 'danger']],
     ['interrupted', ['success', 'success', 'success', 'danger']],
@@ -64,6 +64,14 @@ describe('RestorePage', () => {
     expect(list.closest('[data-slot="timeline"]')).not.toBeNull();
     expect(stepTexts(list)).toEqual(['Downloading the archive', 'Verifying the archive', 'Safety backup', 'Stopping containers']);
     expect(stepTones(list)).toEqual(tones);
+  });
+
+  it('shows the archive key in full, in mono', async () => {
+    mockApi(routes('viewer', () => restoreView({ archive_key: 'db/2026-12-09T03-00-00.tar.zst.age' })));
+    renderApp(`/restores/${RESTORE_ID}`);
+    const key = await screen.findByText('db/2026-12-09T03-00-00.tar.zst.age');
+    expect(key).toHaveClass('font-mono', 'break-all');
+    expect(screen.getByRole('button', { name: /Copy archive/i })).toBeInTheDocument();
   });
 
   it('shows each step with its clock time', async () => {
