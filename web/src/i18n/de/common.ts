@@ -15,6 +15,7 @@ export const deCommon: Catalogue['common'] = {
   newName: 'Neuer Name',
   actions: 'Aktionen',
   secretSet: 'Ein Wert ist gesetzt. Feld leer lassen, um ihn zu behalten.',
+  secretShow: 'Wert anzeigen',
   copy: 'Kopieren',
   copyLabel: '{name} kopieren',
   copied: 'Kopiert.',

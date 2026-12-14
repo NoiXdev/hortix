@@ -1,17 +1,17 @@
 import { useMemo } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { api, unwrap } from '../../api/client.ts';
 import type { components } from '../../api/schema';
+import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
-import { Button } from '@noix-dev/brix-react';
+import { Button, FormField, Input, SelectField } from '@noix-dev/brix-react';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { Field, Input, Select } from '../../ui/field.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { MIN_PASSWORD_LENGTH } from '../auth/SetupPage.tsx';
 import { userIssues } from './userIssues.ts';
@@ -52,11 +52,11 @@ export function UserFormDialog({ user, self = false, onClose }: { user?: User; s
   const queryClient = useQueryClient();
   const editing = user !== undefined;
   const resolver = useMemo(() => zodResolver(schema(t, editing)), [t, editing]);
+  const form = useForm<Values>({ resolver, defaultValues: { username: user?.username ?? '', password: '', role: user?.role ?? 'viewer' } });
   const {
-    register,
     handleSubmit,
     formState: { errors },
-  } = useForm<Values>({ resolver, defaultValues: { username: user?.username ?? '', password: '', role: user?.role ?? 'viewer' } });
+  } = form;
 
   const save = useMutation({
     gcTime: 0,
@@ -78,7 +78,7 @@ export function UserFormDialog({ user, self = false, onClose }: { user?: User; s
   });
 
   const issues = userIssues(save.error);
-  const fieldError = (field: keyof Values) => errors[field]?.message ?? issues.fields[field] ?? null;
+  const fieldError = (field: keyof Values) => errors[field]?.message ?? issues.fields[field];
 
   return (
     <Dialog
@@ -96,27 +96,37 @@ export function UserFormDialog({ user, self = false, onClose }: { user?: User; s
         )}
         {issues.unplaced && <ErrorBanner error={save.error} />}
         {!editing && (
-          <Field id="user-username" label={t('users.form.username')} error={fieldError('username')}>
-            <Input id="user-username" mono autoFocus autoComplete="off" spellCheck={false} {...register('username')} />
-          </Field>
+          <FormField id="user-username" label={t('users.form.username')} error={fieldError('username')}>
+            {(field) => <Input {...field.attrs} className="font-mono" autoFocus autoComplete="off" spellCheck={false} {...bindText(form, 'username')} />}
+          </FormField>
         )}
-        <Field
+        <FormField
           id="user-password"
           label={editing ? t('users.form.newPassword') : t('users.form.password')}
           hint={editing ? t('users.form.newPasswordHint') : undefined}
           error={fieldError('password')}
         >
-          <Input id="user-password" type="password" autoComplete="new-password" {...register('password')} />
-        </Field>
-        <Field id="user-role" label={t('users.form.role')} error={fieldError('role')}>
-          <Select id="user-role" {...register('role')}>
-            {ROLES.map((role) => (
-              <option key={role} value={role}>
-                {t(`shell.roles.${role}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
+          {(field) => <Input {...field.attrs} type="password" autoComplete="new-password" {...bindText(form, 'password')} />}
+        </FormField>
+        <Controller
+          control={form.control}
+          name="role"
+          render={({ field: choice }) => (
+            <FormField id="user-role" label={t('users.form.role')} error={fieldError('role')}>
+              {(field) => (
+                <SelectField
+                  {...field.attrs}
+                  ref={choice.ref}
+                  name={choice.name}
+                  value={choice.value}
+                  onValueChange={choice.onChange}
+                  onBlur={choice.onBlur}
+                  options={ROLES.map((role) => ({ value: role, label: t(`shell.roles.${role}`) }))}
+                />
+              )}
+            </FormField>
+          )}
+        />
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={save.isPending}>
             {t('common.cancel')}

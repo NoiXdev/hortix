@@ -5,6 +5,7 @@ import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts'
 import { FINGERPRINT, sftpTarget, target } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
 import { secretPlaces } from '../../test/secrets.ts';
+import { chooseOption } from '../../test/select.ts';
 
 function routes(overrides = {}) {
   return {
@@ -78,6 +79,19 @@ describe('TargetForm', () => {
     expect(body).toMatchObject({ name: 'second', type: 's3', s3: { bucket: 'b2', access_key: 'AK', secret_key: 'SK' } });
   });
 
+  it('links a field error to its input', async () => {
+    mockApi(routes());
+    renderApp('/targets');
+    await userEvent.click(await screen.findByRole('button', { name: 'New target' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New target' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    const name = within(dialog).getByLabelText('Name');
+    await waitFor(() => expect(name).toHaveAttribute('aria-invalid', 'true'));
+    expect(name).toHaveAttribute('data-slot', 'input');
+    expect(name.closest('[data-slot="form-field"]')).not.toBeNull();
+    expect(name).toHaveAccessibleDescription('Required.');
+  });
+
   it('drops the typed keys from the mutation cache once the dialog closed', async () => {
     mockApi(routes({ 'POST /api/v1/targets': () => json({ id: 't2' }, 201) }));
     const ctx = renderApp('/targets');
@@ -127,7 +141,7 @@ describe('TargetForm', () => {
     async function openNew() {
       await userEvent.click(await screen.findByRole('button', { name: 'New target' }));
       const dialog = await screen.findByRole('dialog', { name: 'New target' });
-      await userEvent.selectOptions(within(dialog).getByLabelText('Type'), 'sftp');
+      await chooseOption('Type', 'SFTP', dialog);
       return dialog;
     }
     async function fill(dialog: HTMLElement, hostKey = FINGERPRINT) {

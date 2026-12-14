@@ -2,11 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { policiesQuery, targetsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
-import { cn } from '../../lib/cn.ts';
 import { useSession } from '../../lib/session.ts';
-import { Badge, RelativeTime } from '@noix-dev/brix-react';
+import { Badge, FormField, RelativeTime, SelectField } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { Field } from '../../ui/field.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { retentionText } from './retentionText.ts';
 import type { Job } from './sortJobs.ts';
@@ -19,6 +17,10 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
     </div>
   );
 }
+
+// The option of the default policy. A select reserves the empty value for
+// "nothing chosen", and no policy id starts with a colon.
+const DEFAULT_POLICY = ':default';
 
 /** PolicySelect assigns the job a policy; "Default policy (name)" clears the
  *  assignment (policy_id null). Admins only. */
@@ -38,22 +40,20 @@ function PolicySelect({ job, agent }: { job: Job; agent: string }) {
     onError: (err) => toast.error(err),
   });
   return (
-    <Field id="job-policy" label={t('jobPage.policy.title')}>
-      <select
-        id="job-policy"
-        value={job.policy_id ?? ''}
-        disabled={assign.isPending || !policies.data}
-        onChange={(e) => assign.mutate(e.target.value || null)}
-        className={cn('h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground', 'focus-visible:border-primary focus-visible:outline-none disabled:opacity-50')}
-      >
-        <option value="">{defaultName ? t('jobPage.policy.defaultOption', { name: defaultName }) : t('jobPage.policy.defaultOptionUnnamed')}</option>
-        {policies.data?.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-    </Field>
+    <FormField id="job-policy" label={t('jobPage.policy.title')}>
+      {(field) => (
+        <SelectField
+          {...field.attrs}
+          value={job.policy_id ?? DEFAULT_POLICY}
+          disabled={assign.isPending || !policies.data}
+          onValueChange={(value) => assign.mutate(value === DEFAULT_POLICY ? null : value)}
+          options={[
+            { value: DEFAULT_POLICY, label: defaultName ? t('jobPage.policy.defaultOption', { name: defaultName }) : t('jobPage.policy.defaultOptionUnnamed') },
+            ...(policies.data ?? []).map((p) => ({ value: p.id, label: p.name })),
+          ]}
+        />
+      )}
+    </FormField>
   );
 }
 

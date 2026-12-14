@@ -7,12 +7,12 @@ import { api, unwrap } from '../../api/client.ts';
 import { fieldIssues } from '../../api/fieldErrors.ts';
 import { channelsQuery, targetsQuery } from '../../api/queries.ts';
 import type { components } from '../../api/schema';
+import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { MessageKey, TFunction } from '../../i18n/types.ts';
-import { Button } from '@noix-dev/brix-react';
+import { Button, Checkbox, FormField, Input, Label } from '@noix-dev/brix-react';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { Field, Input } from '../../ui/field.tsx';
 import { useToast } from '../../lib/toast.ts';
 
 type Policy = components['schemas']['PolicyView'];
@@ -89,13 +89,13 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
   const channels = useQuery(channelsQuery);
   const editing = policy !== undefined;
   const resolver = useMemo(() => zodResolver(schema(t)), [t]);
+  const form = useForm<Values>({ resolver, defaultValues: defaults(policy) });
   const {
-    register,
     handleSubmit,
     control,
     setValue,
     formState: { errors, isSubmitted, dirtyFields },
-  } = useForm<Values>({ resolver, defaultValues: defaults(policy) });
+  } = form;
   const selected = useWatch({ control, name: 'target_ids' });
   const selectedChannels = useWatch({ control, name: 'channel_ids' });
 
@@ -119,7 +119,7 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
     setValue('channel_ids', on ? [...selectedChannels, id] : selectedChannels.filter((x) => x !== id), { shouldDirty: true });
 
   const issues = fieldIssues(save.error, FIELDS);
-  const apiField = (key: string) => issues.fields[key] ?? null;
+  const apiField = (key: string): string | undefined => issues.fields[key];
   const targetsError = errors.target_ids?.message ?? apiField('targets');
   // The hub names a bad channel `notifications[i]` (config rules) or `channel_ids[i]` (request).
   const channelsError = apiField('notifications') ?? apiField('channel_ids');
@@ -134,60 +134,56 @@ export function PolicyFormDialog({ policy, onClose }: { policy?: Policy; onClose
     >
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
         {issues.unplaced && <ErrorBanner error={save.error} />}
-        <Field id="policy-name" label={t('policies.form.name')} error={errors.name?.message ?? apiField('name')}>
-          <Input id="policy-name" autoFocus {...register('name')} />
-        </Field>
-        <Field
+        <FormField id="policy-name" label={t('policies.form.name')} error={errors.name?.message ?? apiField('name')}>
+          {(field) => <Input {...field.attrs} autoFocus {...bindText(form, 'name')} />}
+        </FormField>
+        <FormField
           id="policy-schedule"
           label={t('policies.form.schedule')}
           hint={t('policies.form.scheduleHint')}
           error={errors.schedule?.message ?? apiField('schedule')}
         >
-          <Input id="policy-schedule" mono placeholder="0 3 * * *" {...register('schedule')} />
-        </Field>
-        <fieldset className="flex flex-col gap-1.5">
-          <legend className="mb-1.5 text-sm font-medium">{t('policies.form.targets')}</legend>
-          {targets.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('policies.form.noTargets')}</p>}
-          {targets.data?.map((target) => (
-            <label key={target.id} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={selected.includes(target.id)} onChange={(e) => toggle(target.id, e.target.checked)} />
-              {target.name}
-            </label>
-          ))}
-          {targets.error && <ErrorBanner error={targets.error} />}
-          {targetsError ? (
-            <span role="alert" className="text-xs text-destructive">
-              {targetsError}
-            </span>
-          ) : (
-            <span className="text-xs text-muted-foreground">{t('policies.form.targetsHint')}</span>
+          {(field) => <Input {...field.attrs} className="font-mono" placeholder="0 3 * * *" {...bindText(form, 'schedule')} />}
+        </FormField>
+        <FormField id="policy-targets" label={t('policies.form.targets')} hint={t('policies.form.targetsHint')} error={targetsError}>
+          {(field) => (
+            <div role="group" {...field.attrs} className="flex flex-col gap-1.5">
+              {targets.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('policies.form.noTargets')}</p>}
+              {targets.data?.map((target, i) => (
+                <div key={target.id} className="flex items-center gap-2">
+                  <Checkbox id={`policy-target-${i}`} value={selected.includes(target.id)} onValueChange={(on) => toggle(target.id, on)} />
+                  <Label htmlFor={`policy-target-${i}`} className="font-normal">
+                    {target.name}
+                  </Label>
+                </div>
+              ))}
+              {targets.error && <ErrorBanner error={targets.error} />}
+            </div>
           )}
-        </fieldset>
-        <fieldset className="flex flex-col gap-1.5">
-          <legend className="mb-1.5 text-sm font-medium">{t('policies.form.channels')}</legend>
-          {channels.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('policies.form.noChannels')}</p>}
-          {channels.data?.map((channel) => (
-            <label key={channel.id} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={selectedChannels.includes(channel.id)} onChange={(e) => toggleChannel(channel.id, e.target.checked)} />
-              {channel.name}
-            </label>
-          ))}
-          {channels.error && <ErrorBanner error={channels.error} />}
-          {channelsError ? (
-            <span role="alert" className="text-xs text-destructive">
-              {channelsError}
-            </span>
-          ) : (
-            <span className="text-xs text-muted-foreground">{t('policies.form.channelsHint')}</span>
+        </FormField>
+        <FormField id="policy-channels" label={t('policies.form.channels')} hint={t('policies.form.channelsHint')} error={channelsError}>
+          {(field) => (
+            <div role="group" {...field.attrs} className="flex flex-col gap-1.5">
+              {channels.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('policies.form.noChannels')}</p>}
+              {channels.data?.map((channel, i) => (
+                <div key={channel.id} className="flex items-center gap-2">
+                  <Checkbox id={`policy-channel-${i}`} value={selectedChannels.includes(channel.id)} onValueChange={(on) => toggleChannel(channel.id, on)} />
+                  <Label htmlFor={`policy-channel-${i}`} className="font-normal">
+                    {channel.name}
+                  </Label>
+                </div>
+              ))}
+              {channels.error && <ErrorBanner error={channels.error} />}
+            </div>
           )}
-        </fieldset>
+        </FormField>
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">{t('policies.form.retention')}</legend>
           <div className="grid grid-cols-4 gap-3">
             {KEEPS.map((keep) => (
-              <Field key={keep} id={`policy-${keep}`} label={t(KEEP_LABEL[keep])} error={errors[keep]?.message ?? apiField(`retention.${keep}`)}>
-                <Input id={`policy-${keep}`} type="number" min={0} step={1} mono {...register(keep)} />
-              </Field>
+              <FormField key={keep} id={`policy-${keep}`} label={t(KEEP_LABEL[keep])} error={errors[keep]?.message ?? apiField(`retention.${keep}`)}>
+                {(field) => <Input {...field.attrs} className="font-mono" type="number" min={0} step={1} {...bindText(form, keep)} />}
+              </FormField>
             ))}
           </div>
           <span className="text-xs text-muted-foreground">{t('policies.form.retentionHint')}</span>

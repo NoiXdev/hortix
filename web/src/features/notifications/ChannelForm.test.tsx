@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
 import { channel, webhookChannel } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
+import { chooseOption } from '../../test/select.ts';
 import { secretPlaces } from '../../test/secrets.ts';
 
 function routes(channels = [channel(), webhookChannel()], overrides = {}) {
@@ -41,7 +42,7 @@ describe('ChannelForm', () => {
     const dialog = await openNew();
     await fillEmail(dialog);
     await userEvent.type(within(dialog).getByLabelText('Port'), '2525');
-    await userEvent.selectOptions(within(dialog).getByLabelText('Security'), 'tls');
+    await chooseOption('Security', 'TLS', dialog);
     await userEvent.type(within(dialog).getByLabelText('Username'), 'mailer');
     await userEvent.type(within(dialog).getByLabelText('Password'), 's3cret-pass');
     await save(dialog);
@@ -67,12 +68,12 @@ describe('ChannelForm', () => {
     const fetchMock = mockApi(routes([], { 'POST /api/v1/notifications': () => json({ id: 'c9' }, 201) }));
     renderApp('/notifications');
     const dialog = await openNew();
-    await userEvent.selectOptions(within(dialog).getByLabelText('Type'), 'webhook');
+    await chooseOption('Type', 'Webhook', dialog);
     expect(within(dialog).queryByLabelText('Host')).not.toBeInTheDocument();
     await userEvent.type(within(dialog).getByLabelText('Name'), 'pager');
     await userEvent.type(within(dialog).getByLabelText('URL'), 'https://hooks.example.com/x');
     await userEvent.type(within(dialog).getByLabelText('Signing secret'), 'whsec-1');
-    await userEvent.selectOptions(within(dialog).getByLabelText('Language'), 'de');
+    await chooseOption('Language', 'Deutsch', dialog);
     await save(dialog);
     await waitFor(() => expect(requestsTo(fetchMock, 'POST /api/v1/notifications')).toHaveLength(1));
     expect(await requestsTo(fetchMock, 'POST /api/v1/notifications')[0].clone().json()).toEqual({
@@ -152,7 +153,7 @@ describe('ChannelForm', () => {
     renderApp('/notifications');
     const dialog = await openNew();
     expect(within(dialog).queryByText(/sent unencrypted/)).not.toBeInTheDocument();
-    await userEvent.selectOptions(within(dialog).getByLabelText('Security'), 'none');
+    await chooseOption('Security', 'None', dialog);
     expect(within(dialog).getByText(/sent unencrypted/)).toBeInTheDocument();
   });
 
@@ -163,7 +164,7 @@ describe('ChannelForm', () => {
     expect(within(dialog).queryByRole('combobox', { name: 'Type' })).not.toBeInTheDocument();
     expect(within(dialog).getByLabelText('Host')).toHaveValue('smtp.example.com');
     expect(within(dialog).getByLabelText('Recipients')).toHaveValue('ops@example.com');
-    expect(within(dialog).getByLabelText('Language')).toHaveValue('de');
+    expect(within(dialog).getByRole('combobox', { name: 'Language' })).toHaveTextContent('Deutsch');
     expect(within(dialog).getByLabelText('Password')).toHaveValue('');
     expect(within(dialog).getByText(/is set/)).toBeInTheDocument();
     expect(within(dialog).getByRole('checkbox', { name: /Run failed/ })).toBeChecked();
@@ -211,7 +212,7 @@ describe('ChannelForm', () => {
     await waitFor(() => expect(secretPlaces('smtp-pass-PW1', ctx)).toEqual([]));
 
     dialog = await openNew();
-    await userEvent.selectOptions(within(dialog).getByLabelText('Type'), 'webhook');
+    await chooseOption('Type', 'Webhook', dialog);
     await userEvent.type(within(dialog).getByLabelText('Name'), 'pager');
     await userEvent.type(within(dialog).getByLabelText('URL'), 'https://hooks.example.com/x');
     await userEvent.type(within(dialog).getByLabelText('Signing secret'), 'signing-SEC1');

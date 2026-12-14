@@ -1,9 +1,8 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, PageHeader } from '@noix-dev/brix-react';
+import { Button, FormField, PageHeader } from '@noix-dev/brix-react';
 import { useT } from '../../i18n/useT.ts';
 import { sessionQuery, useSession } from '../../lib/session.ts';
-import { Field } from '../../ui/field.tsx';
 import { LanguageSelect } from '../../ui/language-select.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
 import { PasswordForm } from './PasswordForm.tsx';
@@ -60,9 +59,9 @@ export function AccountPage() {
           </div>
         </Section>
         <Section title={t('account.language.title')}>
-          <Field id="account-language" label={t('account.language.label')} hint={t('account.language.hint')}>
-            <LanguageSelect id="account-language" />
-          </Field>
+          <FormField id="account-language" label={t('account.language.label')} hint={t('account.language.hint')}>
+            {(field) => <LanguageSelect id={field.id} aria-describedby={field.describedBy} />}
+          </FormField>
         </Section>
       </div>
       {dialog === 'enable' && <TotpDialog onClose={() => setDialog(null)} />}

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn, type MockHandler } from '../../test/api.ts';
 import { job, policy, run } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
+import { chooseOption } from '../../test/select.ts';
 
 const AGENT = '11111111-1111-4111-8111-111111111111';
 const PATH = `/jobs/${AGENT}/db`;
@@ -77,12 +78,14 @@ describe('JobPage', () => {
     );
     renderApp(PATH);
     const select = await screen.findByRole('combobox', { name: 'Policy' });
-    expect(await within(select).findByRole('option', { name: 'Default policy (nightly)' })).toBeInTheDocument();
-    expect(within(select).getByRole('option', { name: 'weekly' })).toBeInTheDocument();
-    await userEvent.selectOptions(select, 'weekly');
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(select).toHaveTextContent('Default policy (nightly)');
+    await userEvent.click(select);
+    expect(await screen.findByRole('option', { name: 'Default policy (nightly)' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('option', { name: 'weekly' }));
     await waitFor(() => expect(screen.getByText('0 4 * * 0')).toBeInTheDocument());
     expect(await requestsTo(fetchMock, `PUT /api/v1/jobs/${AGENT}/db/policy`)[0].clone().json()).toEqual({ policy_id: 'p2' });
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Policy' }), 'Default policy (nightly)');
+    await chooseOption('Policy', 'Default policy (nightly)');
     await waitFor(() => expect(screen.getByText('0 3 * * *')).toBeInTheDocument());
     expect(await requestsTo(fetchMock, `PUT /api/v1/jobs/${AGENT}/db/policy`)[1].clone().json()).toEqual({ policy_id: null });
   });

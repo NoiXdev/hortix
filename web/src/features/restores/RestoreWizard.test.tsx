@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { mockApi, problem, requestsTo } from '../../test/api.ts';
 import { archive, RESTORE_ID } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
+import { chooseOption } from '../../test/select.ts';
 import { secretPlaces } from '../../test/secrets.ts';
 import { ARCHIVE, KEY, PLAN, SOURCE, walkToConfirm, wizardPath, wizardRoutes } from '../../test/restoreWizard.ts';
 
@@ -71,12 +72,11 @@ describe('RestoreWizard', () => {
   });
 
   it('says when the archive is not found and lets the admin pick one', async () => {
-    const user = userEvent.setup();
     mockApi(wizardRoutes({ archives: [archive({ key: 'db/y', name: 'y' })] }));
     renderApp(wizardPath('archive=db%2Fgone&target=t1'));
     expect(await screen.findByText('The archive db/gone was not found on any target. Please choose an archive.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-    await user.selectOptions(screen.getByLabelText('Archive'), screen.getByRole('option', { name: /y on offsite/ }));
+    await chooseOption('Archive', /y on offsite/);
     expect(within(screen.getByRole('group', { name: 'Chosen archive' })).getByText('y')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
   });

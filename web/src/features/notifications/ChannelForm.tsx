@@ -1,14 +1,14 @@
 import { useMemo } from 'react';
-import { useForm, useWatch, type Resolver } from 'react-hook-form';
+import { Controller, useForm, useWatch, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { fieldIssues } from '../../api/fieldErrors.ts';
+import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Badge, Button } from '@noix-dev/brix-react';
+import { Badge, Button, Checkbox, FormField, Input, Label, SelectField } from '@noix-dev/brix-react';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { Field, Input, Select } from '../../ui/field.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { EmailFields, WebhookFields } from './ChannelFields.tsx';
 import { EVENT_KINDS, FIELDS, defaults, kindOf, schema, toBody, type Channel, type EventKind, type Kind, type Values } from './channelModel.ts';
@@ -32,13 +32,13 @@ export function ChannelFormDialog({ channel, onClose }: { channel?: Channel; onC
     () => (values, context, options) => (zodResolver(schema(t, values.type)) as unknown as Resolver<Values>)(values, context, options),
     [t],
   );
+  const form = useForm<Values>({ resolver, defaultValues: defaults(channel) });
   const {
-    register,
     handleSubmit,
     control,
     setValue,
     formState: { errors, isSubmitted },
-  } = useForm<Values>({ resolver, defaultValues: defaults(channel) });
+  } = form;
 
   const save = useMutation({
     gcTime: 0,
@@ -58,7 +58,7 @@ export function ChannelFormDialog({ channel, onClose }: { channel?: Channel; onC
   const security = useWatch({ control, name: 'security' });
   const selected = useWatch({ control, name: 'events' });
   const issues = fieldIssues(save.error, FIELDS);
-  const fieldError = (field: keyof Values, key = field as string) => errors[field]?.message ?? issues.fields[key] ?? null;
+  const fieldError = (field: keyof Values, key = field as string) => errors[field]?.message ?? issues.fields[key];
   const toggle = (event: EventKind, on: boolean) =>
     setValue('events', on ? [...selected, event] : selected.filter((e) => e !== event), { shouldValidate: isSubmitted, shouldDirty: true });
   const eventsError = fieldError('events');
@@ -73,9 +73,9 @@ export function ChannelFormDialog({ channel, onClose }: { channel?: Channel; onC
     >
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
         {issues.unplaced && <ErrorBanner error={save.error} />}
-        <Field id="channel-name" label={t('notifications.form.name')} error={fieldError('name')}>
-          <Input id="channel-name" autoFocus {...register('name')} />
-        </Field>
+        <FormField id="channel-name" label={t('notifications.form.name')} error={fieldError('name')}>
+          {(field) => <Input {...field.attrs} autoFocus {...bindText(form, 'name')} />}
+        </FormField>
         <div className="grid grid-cols-2 gap-4">
           {editing ? (
             <div className="flex items-center gap-2 text-sm">
@@ -83,41 +83,71 @@ export function ChannelFormDialog({ channel, onClose }: { channel?: Channel; onC
               <Badge>{t(`notifications.type.${kindOf(channel)}`)}</Badge>
             </div>
           ) : (
-            <Field id="channel-type" label={t('notifications.form.type')}>
-              <Select id="channel-type" {...register('type')}>
-                <option value="email">{t('notifications.type.email')}</option>
-                <option value="webhook">{t('notifications.type.webhook')}</option>
-              </Select>
-            </Field>
+            <Controller
+              control={control}
+              name="type"
+              render={({ field: choice }) => (
+                <FormField id="channel-type" label={t('notifications.form.type')}>
+                  {(field) => (
+                    <SelectField
+                      {...field.attrs}
+                      ref={choice.ref}
+                      name={choice.name}
+                      value={choice.value}
+                      onValueChange={choice.onChange}
+                      onBlur={choice.onBlur}
+                      options={[
+                        { value: 'email', label: t('notifications.type.email') },
+                        { value: 'webhook', label: t('notifications.type.webhook') },
+                      ]}
+                    />
+                  )}
+                </FormField>
+              )}
+            />
           )}
-          <Field id="channel-language" label={t('notifications.form.language')} hint={t('notifications.form.languageHint')} error={fieldError('language')}>
-            <Select id="channel-language" {...register('language')}>
-              <option value="en">{t('notifications.language.en')}</option>
-              <option value="de">{t('notifications.language.de')}</option>
-            </Select>
-          </Field>
+          <Controller
+            control={control}
+            name="language"
+            render={({ field: choice }) => (
+              <FormField id="channel-language" label={t('notifications.form.language')} hint={t('notifications.form.languageHint')} error={fieldError('language')}>
+                {(field) => (
+                  <SelectField
+                    {...field.attrs}
+                    ref={choice.ref}
+                    name={choice.name}
+                    value={choice.value}
+                    onValueChange={choice.onChange}
+                    onBlur={choice.onBlur}
+                    options={[
+                      { value: 'en', label: t('notifications.language.en') },
+                      { value: 'de', label: t('notifications.language.de') },
+                    ]}
+                  />
+                )}
+              </FormField>
+            )}
+          />
         </div>
         {kind === 'webhook' ? (
-          <WebhookFields register={register} error={fieldError} channel={channel} />
+          <WebhookFields form={form} error={fieldError} channel={channel} />
         ) : (
-          <EmailFields register={register} error={fieldError} channel={channel} security={security} />
+          <EmailFields form={form} error={fieldError} channel={channel} security={security} />
         )}
-        <fieldset className="flex flex-col gap-1.5">
-          <legend className="mb-1.5 text-sm font-medium">{t('notifications.form.events')}</legend>
-          {EVENT_KINDS.map((event) => (
-            <label key={event} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={selected.includes(event)} onChange={(e) => toggle(event, e.target.checked)} />
-              {t(`notifications.eventKind.${event}`)}
-            </label>
-          ))}
-          {eventsError ? (
-            <span role="alert" className="text-xs text-destructive">
-              {eventsError}
-            </span>
-          ) : (
-            <span className="text-xs text-muted-foreground">{t('notifications.form.eventsHint')}</span>
+        <FormField id="channel-events" label={t('notifications.form.events')} hint={t('notifications.form.eventsHint')} error={eventsError}>
+          {(field) => (
+            <div role="group" {...field.attrs} className="flex flex-col gap-1.5">
+              {EVENT_KINDS.map((event) => (
+                <div key={event} className="flex items-center gap-2">
+                  <Checkbox id={`channel-event-${event}`} value={selected.includes(event)} onValueChange={(on) => toggle(event, on)} />
+                  <Label htmlFor={`channel-event-${event}`} className="font-normal">
+                    {t(`notifications.eventKind.${event}`)}
+                  </Label>
+                </div>
+              ))}
+            </div>
           )}
-        </fieldset>
+        </FormField>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" variant="default" loading={save.isPending}>

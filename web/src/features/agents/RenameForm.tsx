@@ -2,9 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '@noix-dev/brix-react';
+import { Button, FormField, Input } from '@noix-dev/brix-react';
 import { errorText } from '../../ui/errorText.ts';
-import { Field, Input } from '../../ui/field.tsx';
 import { useToast } from '../../lib/toast.ts';
 
 /** RenameForm is the inline rename of a host (admins only; the caller
@@ -32,9 +31,9 @@ export function RenameForm({ id, name, onDone }: { id: string; name: string; onD
   return (
     <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
       <div className="w-64">
-        <Field id="agent-name" label={t('agents.nameLabel')} error={rename.error ? errorText(rename.error, t) : null}>
-          <Input id="agent-name" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
-        </Field>
+        <FormField id="agent-name" label={t('agents.nameLabel')} error={rename.error ? errorText(rename.error, t) : undefined}>
+          {(field) => <Input {...field.attrs} value={value} onChange={(e) => setValue(e.target.value)} autoFocus />}
+        </FormField>
       </div>
       <Button type="submit" variant="default" loading={rename.isPending}>
         {t('common.save')}

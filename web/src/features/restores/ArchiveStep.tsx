@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
 import { formatDateTime, useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Badge } from '@noix-dev/brix-react';
-import { Field, Select } from '../../ui/field.tsx';
+import { Badge, FormField, SelectField } from '@noix-dev/brix-react';
 import { Table, Td, Th } from '../../ui/table.tsx';
 import { archiveId, type Archive, type Entry } from './wizardModel.ts';
 
@@ -82,16 +81,19 @@ export function ArchiveStep({
       {notFound && (
         <p className="rounded-md border border-warning/40 bg-warning/10 px-4 py-2 text-sm">{t('restores.wizard.archive.notFound', { archive: requested ?? '' })}</p>
       )}
-      <Field id="restore-archive" label={t('restores.wizard.archive.label')}>
-        <Select id="restore-archive" value={archive ? archiveId(archive) : ''} onChange={(e) => onChoose(e.currentTarget.value)}>
-          {!archive && <option value="" disabled />}
-          {archives.map((a) => (
-            <option key={archiveId(a)} value={archiveId(a)}>
-              {t('restores.wizard.archive.option', { created: formatDateTime(a.created_at), name: a.name, target: a.target_name })}
-            </option>
-          ))}
-        </Select>
-      </Field>
+      <FormField id="restore-archive" label={t('restores.wizard.archive.label')}>
+        {(field) => (
+          <SelectField
+            {...field.attrs}
+            value={archive ? archiveId(archive) : ''}
+            onValueChange={onChoose}
+            options={archives.map((a) => ({
+              value: archiveId(a),
+              label: t('restores.wizard.archive.option', { created: formatDateTime(a.created_at), name: a.name, target: a.target_name }),
+            }))}
+          />
+        )}
+      </FormField>
       {archive && (
         <>
           <dl role="group" aria-label={t('restores.wizard.archive.chosen')} className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">

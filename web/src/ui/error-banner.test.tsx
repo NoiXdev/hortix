@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { ErrorBanner } from './error-banner.tsx';
@@ -25,6 +25,23 @@ describe('ErrorBanner', () => {
     render(<ErrorBanner error={new ApiError(409, { detail: 'in use', refs: ['policy daily', 'job web-1/db'] })} />);
     expect(screen.getByRole('alert')).toHaveTextContent('policy daily');
     expect(screen.getByRole('alert')).toHaveTextContent('job web-1/db');
+  });
+
+  it('is a Brix danger callout announced as an alert', () => {
+    render(<ErrorBanner error={new ApiError(502, { detail: 'hub unreachable' })} />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveAttribute('data-slot', 'callout');
+    expect(alert).toHaveAttribute('data-tone', 'danger');
+  });
+
+  it('renders an in-use problem with links to the referencing items', async () => {
+    renderInRouter(<ErrorBanner error={new ApiError(409, { detail: 'in use', refs: ['daily', 'weekly'] })} refs={{ kind: 'target' }} />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveAttribute('data-slot', 'callout');
+    expect(alert).toHaveTextContent('in use');
+    expect(alert).toHaveTextContent('Still used by:');
+    expect(within(alert).getByRole('link', { name: 'daily' })).toHaveAttribute('href', '/policies');
+    expect(within(alert).getByRole('link', { name: 'weekly' })).toHaveAttribute('href', '/policies');
   });
 
   it('links the refs that have a page', async () => {

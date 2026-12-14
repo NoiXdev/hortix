@@ -16,7 +16,8 @@ test('a webhook channel delivers a signed test and is assigned to a policy', asy
     await page.getByRole('button', { name: 'New channel' }).click();
     const dialog = page.getByRole('dialog', { name: 'New channel' });
     await dialog.getByLabel('Name', { exact: true }).fill('ops-hook');
-    await dialog.getByLabel('Type', { exact: true }).selectOption('webhook');
+    await dialog.getByRole('combobox', { name: 'Type', exact: true }).click();
+    await dialog.getByRole('option', { name: 'Webhook' }).click();
     await dialog.getByLabel('URL', { exact: true }).fill(`${receiver.url}/hooks/token-in-path`);
     await dialog.getByLabel('Signing secret').fill(SIGNING_SECRET);
     await dialog.getByRole('button', { name: 'Save' }).click();

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn, type MockHandler } from '../../test/api.ts';
 import { user, type UserFixture } from '../../test/fixtures.ts';
 import { renderApp } from '../../test/render.tsx';
+import { chooseOption } from '../../test/select.ts';
 
 const CONFIG = '/etc/hortix/hortix.yml';
 const ALICE = user({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', username: 'alice', role: 'admin' });
@@ -76,7 +77,7 @@ describe('UsersPage', () => {
     expect(within(dialog).getByLabelText('Password')).toHaveAttribute('type', 'password');
     await userEvent.type(within(dialog).getByLabelText('Username'), 'dave');
     await userEvent.type(within(dialog).getByLabelText('Password'), 'long-enough-1');
-    await userEvent.selectOptions(within(dialog).getByLabelText('Role'), 'admin');
+    await chooseOption('Role', 'Admin', dialog);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(requestsTo(fetchMock, 'POST /api/v1/users')).toHaveLength(1));
     expect(await requestsTo(fetchMock, 'POST /api/v1/users')[0].clone().json()).toEqual({ username: 'dave', password: 'long-enough-1', role: 'admin' });
@@ -102,13 +103,13 @@ describe('UsersPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'New user' });
     await userEvent.type(within(dialog).getByLabelText('Username'), 'bob');
     await userEvent.type(within(dialog).getByLabelText('Password'), 'long-enough-1');
-    await userEvent.selectOptions(within(dialog).getByLabelText('Role'), 'admin');
+    await chooseOption('Role', 'Admin', dialog);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await within(dialog).findByText('username already exists')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Username')).toHaveValue('bob');
     expect(within(dialog).getByLabelText('Username')).toHaveAttribute('aria-invalid', 'true');
     expect(within(dialog).getByLabelText('Password')).toHaveValue('long-enough-1');
-    expect(within(dialog).getByLabelText('Role')).toHaveValue('admin');
+    expect(within(dialog).getByRole('combobox', { name: 'Role' })).toHaveTextContent('Admin');
   });
 
   it('shows why the last admin cannot be demoted and keeps the form input (409)', async () => {
@@ -116,12 +117,12 @@ describe('UsersPage', () => {
     mockApi(routes([ALICE, other], { [`PUT /api/v1/users/${other.id}`]: () => problem(409, LAST_ADMIN) }));
     renderApp('/users');
     const dialog = await openEdit('dora');
-    await userEvent.selectOptions(within(dialog).getByLabelText('Role'), 'viewer');
+    await chooseOption('Role', 'Viewer', dialog);
     await userEvent.type(within(dialog).getByLabelText('New password'), 'long-enough-2');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(LAST_ADMIN);
     expect(screen.getByRole('dialog', { name: 'Edit user dora' })).toBe(dialog);
-    expect(within(dialog).getByLabelText('Role')).toHaveValue('viewer');
+    expect(within(dialog).getByRole('combobox', { name: 'Role' })).toHaveTextContent('Viewer');
     expect(within(dialog).getByLabelText('New password')).toHaveValue('long-enough-2');
   });
 
@@ -150,8 +151,8 @@ describe('UsersPage', () => {
     renderApp('/users');
     const dialog = await openEdit('bob');
     expect(within(dialog).getByLabelText('New password')).toHaveValue('');
-    expect(within(dialog).getByLabelText('Role')).toHaveValue('viewer');
-    await userEvent.selectOptions(within(dialog).getByLabelText('Role'), 'admin');
+    expect(within(dialog).getByRole('combobox', { name: 'Role' })).toHaveTextContent('Viewer');
+    await chooseOption('Role', 'Admin', dialog);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(requestsTo(fetchMock, `PUT /api/v1/users/${BOB.id}`)).toHaveLength(1));
     expect(await requestsTo(fetchMock, `PUT /api/v1/users/${BOB.id}`)[0].clone().json()).toEqual({ role: 'admin' });

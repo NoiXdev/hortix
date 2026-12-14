@@ -93,7 +93,7 @@ describe('PolicyForm', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     const message = await within(dialog).findByText('invalid cron schedule: expected exactly 5 fields, found 1: [x]');
     expect(message).toHaveAttribute('role', 'alert');
-    expect(schedule).toHaveAccessibleDescription('invalid cron schedule: expected exactly 5 fields, found 1: [x]');
+    expect(schedule).toHaveAccessibleDescription(expect.stringContaining('invalid cron schedule: expected exactly 5 fields, found 1: [x]'));
     expect(within(dialog).getByLabelText('Schedule')).toHaveValue('x');
   });
 

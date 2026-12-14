@@ -1,14 +1,14 @@
 import { useMemo } from 'react';
-import { useForm, useWatch, type Resolver } from 'react-hook-form';
+import { Controller, useForm, useWatch, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { fieldIssues } from '../../api/fieldErrors.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Badge, Button } from '@noix-dev/brix-react';
+import { Badge, Button, FormField, Input, SelectField } from '@noix-dev/brix-react';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { Field, Input, Select } from '../../ui/field.tsx';
+import { bindText } from '../../lib/formBinding.ts';
 import { useToast } from '../../lib/toast.ts';
 import { S3Fields } from './S3Fields.tsx';
 import { SFTPFields } from './SFTPFields.tsx';
@@ -33,12 +33,12 @@ export function TargetFormDialog({ target, onClose }: { target?: Target; onClose
     () => (values, context, options) => (zodResolver(schema(t, editing, values.type)) as unknown as Resolver<Values>)(values, context, options),
     [t, editing],
   );
+  const form = useForm<Values>({ resolver, defaultValues: defaults(target) });
   const {
-    register,
     handleSubmit,
     control,
     formState: { errors },
-  } = useForm<Values>({ resolver, defaultValues: defaults(target) });
+  } = form;
 
   const save = useMutation({
     gcTime: 0,
@@ -56,7 +56,7 @@ export function TargetFormDialog({ target, onClose }: { target?: Target; onClose
 
   const kind: Kind = useWatch({ control, name: 'type' });
   const issues = fieldIssues(save.error, FIELDS);
-  const fieldError = (field: keyof Values, key = field as string) => errors[field]?.message ?? issues.fields[key] ?? null;
+  const fieldError = (field: keyof Values, key = field as string) => errors[field]?.message ?? issues.fields[key];
 
   return (
     <Dialog
@@ -68,23 +68,39 @@ export function TargetFormDialog({ target, onClose }: { target?: Target; onClose
     >
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
         {issues.unplaced && <ErrorBanner error={save.error} />}
-        <Field id="target-name" label={t('targets.form.name')} error={fieldError('name')}>
-          <Input id="target-name" autoFocus {...register('name')} />
-        </Field>
+        <FormField id="target-name" label={t('targets.form.name')} error={fieldError('name')}>
+          {(field) => <Input {...field.attrs} autoFocus {...bindText(form, 'name')} />}
+        </FormField>
         {editing ? (
           <div className="flex items-center gap-2 text-sm">
             <span className="font-medium">{t('targets.form.type')}</span>
             <Badge>{t(`targets.type.${kindOf(target)}`)}</Badge>
           </div>
         ) : (
-          <Field id="target-type" label={t('targets.form.type')}>
-            <Select id="target-type" {...register('type')}>
-              <option value="s3">{t('targets.type.s3')}</option>
-              <option value="sftp">{t('targets.type.sftp')}</option>
-            </Select>
-          </Field>
+          <Controller
+            control={control}
+            name="type"
+            render={({ field: type }) => (
+              <FormField id="target-type" label={t('targets.form.type')}>
+                {(field) => (
+                  <SelectField
+                    {...field.attrs}
+                    ref={type.ref}
+                    name={type.name}
+                    value={type.value}
+                    onValueChange={type.onChange}
+                    onBlur={type.onBlur}
+                    options={[
+                      { value: 's3', label: t('targets.type.s3') },
+                      { value: 'sftp', label: t('targets.type.sftp') },
+                    ]}
+                  />
+                )}
+              </FormField>
+            )}
+          />
         )}
-        {kind === 'sftp' ? <SFTPFields register={register} error={fieldError} target={target} /> : <S3Fields register={register} error={fieldError} target={target} />}
+        {kind === 'sftp' ? <SFTPFields form={form} error={fieldError} target={target} /> : <S3Fields form={form} error={fieldError} target={target} />}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" variant="default" loading={save.isPending}>

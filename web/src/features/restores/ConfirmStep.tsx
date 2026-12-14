@@ -2,9 +2,8 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
-import { Button } from '@noix-dev/brix-react';
+import { Button, FormField, Input } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { Field, Input } from '../../ui/field.tsx';
 import { RestoreStateBadge } from '../../ui/status.tsx';
 import { KeyField } from './KeyField.tsx';
 import { requestIssues } from './wizardModel.ts';
@@ -138,9 +137,9 @@ export function ConfirmStep({
       <PlanList label={t('restores.wizard.confirm.lines')} items={restore.plan?.lines ?? []} />
       <p className="rounded-md border border-warning/40 bg-warning/10 px-4 py-2 text-sm">{t('restores.wizard.confirm.warning', { host })}</p>
       {askKey && <KeyField value={keyValue} onChange={onKey} error={startIssues.key} />}
-      <Field id="restore-confirm" label={t('restores.wizard.confirm.job')} hint={t('restores.wizard.confirm.jobHint', { job })} error={startIssues.confirm}>
-        <Input id="restore-confirm" mono autoComplete="off" spellCheck={false} value={confirm} onChange={(e) => setConfirm(e.currentTarget.value)} />
-      </Field>
+      <FormField id="restore-confirm" label={t('restores.wizard.confirm.job')} hint={t('restores.wizard.confirm.jobHint', { job })} error={startIssues.confirm ?? undefined}>
+        {(field) => <Input {...field.attrs} className="font-mono" autoComplete="off" spellCheck={false} value={confirm} onChange={(e) => setConfirm(e.currentTarget.value)} />}
+      </FormField>
       <ErrorBanner error={startIssues.general} />
       <div className="flex gap-2">
         {back}

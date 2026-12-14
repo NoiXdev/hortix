@@ -6,13 +6,13 @@ import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
+import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
 import { setupStatusQuery } from '../../lib/session.ts';
 import { AuthShell } from '../../ui/auth-shell.tsx';
-import { Button } from '@noix-dev/brix-react';
+import { Button, FormField, Input } from '@noix-dev/brix-react';
 import { errorText } from '../../ui/errorText.ts';
-import { Field, Input } from '../../ui/field.tsx';
 import { useToast } from '../../lib/toast.ts';
 
 /** The hub's minimum password length (config.MinPasswordLength). The
@@ -45,11 +45,11 @@ export function SetupPage() {
   const queryClient = useQueryClient();
   const schema = useMemo(() => setupSchema(t), [t]);
   const [error, setError] = useState<string | null>(null);
+  const form = useForm<SetupValues>({ resolver: zodResolver(schema), defaultValues: { token: '', username: '', password: '', repeat: '' } });
   const {
-    register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<SetupValues>({ resolver: zodResolver(schema), defaultValues: { token: '', username: '', password: '', repeat: '' } });
+  } = form;
 
   async function submit(values: SetupValues) {
     setError(null);
@@ -68,18 +68,18 @@ export function SetupPage() {
     <AuthShell title={t('auth.setup.title')}>
       <p className="text-sm text-muted-foreground">{t('auth.setup.intro')}</p>
       <form noValidate onSubmit={handleSubmit(submit)} className="flex flex-col gap-4">
-        <Field id="setup-token" label={t('auth.setup.token')} error={errors.token?.message}>
-          <Input id="setup-token" mono autoComplete="off" spellCheck={false} {...register('token')} />
-        </Field>
-        <Field id="setup-username" label={t('auth.username')} error={errors.username?.message}>
-          <Input id="setup-username" autoComplete="username" {...register('username')} />
-        </Field>
-        <Field id="setup-password" label={t('auth.password')} error={errors.password?.message}>
-          <Input id="setup-password" type="password" autoComplete="new-password" {...register('password')} />
-        </Field>
-        <Field id="setup-repeat" label={t('auth.setup.repeat')} error={errors.repeat?.message}>
-          <Input id="setup-repeat" type="password" autoComplete="new-password" {...register('repeat')} />
-        </Field>
+        <FormField id="setup-token" label={t('auth.setup.token')} error={errors.token?.message}>
+          {(field) => <Input {...field.attrs} className="font-mono" autoComplete="off" spellCheck={false} {...bindText(form, 'token')} />}
+        </FormField>
+        <FormField id="setup-username" label={t('auth.username')} error={errors.username?.message}>
+          {(field) => <Input {...field.attrs} autoComplete="username" {...bindText(form, 'username')} />}
+        </FormField>
+        <FormField id="setup-password" label={t('auth.password')} error={errors.password?.message}>
+          {(field) => <Input {...field.attrs} type="password" autoComplete="new-password" {...bindText(form, 'password')} />}
+        </FormField>
+        <FormField id="setup-repeat" label={t('auth.setup.repeat')} error={errors.repeat?.message}>
+          {(field) => <Input {...field.attrs} type="password" autoComplete="new-password" {...bindText(form, 'repeat')} />}
+        </FormField>
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

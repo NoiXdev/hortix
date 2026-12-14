@@ -7,16 +7,16 @@ import { AlertTriangle } from 'lucide-react';
 import { api, unwrap } from '../../api/client.ts';
 import { fieldIssues } from '../../api/fieldErrors.ts';
 import type { components } from '../../api/schema';
+import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
 import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
 import { statusQuery } from '../../lib/status.ts';
-import { Button, RelativeTime } from '@noix-dev/brix-react';
+import { Button, FormField, Input, RelativeTime } from '@noix-dev/brix-react';
 import { LabelledCopy } from '../../ui/labelled-copy.tsx';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { Field, Input } from '../../ui/field.tsx';
 import { composeSnippet, MAX_TOKEN_USES, validTtl } from './enrollment.ts';
 
 type TokenRequest = components['schemas']['TokenRequest'];
@@ -99,11 +99,11 @@ interface EnrollFormProps {
 function EnrollForm({ busy, waiting, statusError, error, onSubmit, onCancel }: EnrollFormProps) {
   const t = useT();
   const resolver = useMemo(() => zodResolver(schema(t)), [t]);
+  const form = useForm<Values>({ resolver, defaultValues: { name: '', max_uses: '1', ttl: '24h' } });
   const {
-    register,
     handleSubmit,
     formState: { errors },
-  } = useForm<Values>({ resolver, defaultValues: { name: '', max_uses: '1', ttl: '24h' } });
+  } = form;
   const issues = fieldIssues(error, FIELDS);
 
   return (
@@ -111,21 +111,21 @@ function EnrollForm({ busy, waiting, statusError, error, onSubmit, onCancel }: E
       <p className="text-sm text-muted-foreground">{t('agents.enroll.intro')}</p>
       <ErrorBanner error={statusError} />
       {issues.unplaced && <ErrorBanner error={error} />}
-      <Field id="enroll-name" label={t('agents.enroll.name')} hint={t('agents.enroll.nameHint')} error={errors.name?.message}>
-        <Input id="enroll-name" mono autoFocus autoComplete="off" {...register('name')} />
-      </Field>
+      <FormField id="enroll-name" label={t('agents.enroll.name')} hint={t('agents.enroll.nameHint')} error={errors.name?.message}>
+        {(field) => <Input {...field.attrs} className="font-mono" autoFocus autoComplete="off" {...bindText(form, 'name')} />}
+      </FormField>
       <div className="grid grid-cols-2 gap-4">
-        <Field
+        <FormField
           id="enroll-max-uses"
           label={t('agents.enroll.maxUses')}
           hint={t('agents.enroll.maxUsesHint')}
           error={errors.max_uses?.message ?? issues.fields.max_uses}
         >
-          <Input id="enroll-max-uses" mono inputMode="numeric" {...register('max_uses')} />
-        </Field>
-        <Field id="enroll-ttl" label={t('agents.enroll.ttl')} hint={t('agents.enroll.ttlHint')} error={errors.ttl?.message ?? issues.fields.ttl}>
-          <Input id="enroll-ttl" mono {...register('ttl')} />
-        </Field>
+          {(field) => <Input {...field.attrs} className="font-mono" inputMode="numeric" {...bindText(form, 'max_uses')} />}
+        </FormField>
+        <FormField id="enroll-ttl" label={t('agents.enroll.ttl')} hint={t('agents.enroll.ttlHint')} error={errors.ttl?.message ?? issues.fields.ttl}>
+          {(field) => <Input {...field.attrs} className="font-mono" {...bindText(form, 'ttl')} />}
+        </FormField>
       </div>
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onCancel} disabled={busy}>

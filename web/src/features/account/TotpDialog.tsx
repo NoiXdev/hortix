@@ -7,16 +7,16 @@ import { QRCodeSVG } from 'qrcode.react';
 import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
 import type { components } from '../../api/schema';
+import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
 import { useHoldPage } from '../../lib/holdPage.ts';
 import { useOneTimeRequest } from '../../lib/oneTimeRequest.ts';
 import { sessionQuery } from '../../lib/session.ts';
-import { Button } from '@noix-dev/brix-react';
+import { Button, FormField, Input } from '@noix-dev/brix-react';
 import { LabelledCopy } from '../../ui/labelled-copy.tsx';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { Field, Input } from '../../ui/field.tsx';
 import { useToast } from '../../lib/toast.ts';
 
 type TotpKey = components['schemas']['TotpSetupOutputBody'];
@@ -120,11 +120,11 @@ interface ConfirmFormProps {
 function ConfirmForm({ secret, busy, error, onSubmit, onCancel }: ConfirmFormProps) {
   const t = useT();
   const resolver = useMemo(() => zodResolver(schema(t)), [t]);
+  const form = useForm<Values>({ resolver, defaultValues: { password: '', code: '' } });
   const {
-    register,
     handleSubmit,
     formState: { errors },
-  } = useForm<Values>({ resolver, defaultValues: { password: '', code: '' } });
+  } = form;
 
   // A wrong code is a 422 here (a 401 would mean the session ended).
   const wrongCode = isApiError(error, 422) && error.detail === 'invalid code';
@@ -138,12 +138,12 @@ function ConfirmForm({ secret, busy, error, onSubmit, onCancel }: ConfirmFormPro
       </div>
       <LabelledCopy label={t('account.totp.setup.secret')} value={secret.secret} />
       {Boolean(error) && !wrongCode && !wrongPassword && <ErrorBanner error={error} />}
-      <Field id="totp-password" label={t('account.totp.setup.password')} error={errors.password?.message ?? (wrongPassword ? t('account.wrongPassword') : null)}>
-        <Input id="totp-password" type="password" autoComplete="current-password" {...register('password')} />
-      </Field>
-      <Field id="totp-code" label={t('account.totp.setup.code')} error={errors.code?.message ?? (wrongCode ? t('account.totp.setup.wrongCode') : null)}>
-        <Input id="totp-code" mono inputMode="numeric" autoComplete="one-time-code" {...register('code')} />
-      </Field>
+      <FormField id="totp-password" label={t('account.totp.setup.password')} error={errors.password?.message ?? (wrongPassword ? t('account.wrongPassword') : undefined)}>
+        {(field) => <Input {...field.attrs} type="password" autoComplete="current-password" {...bindText(form, 'password')} />}
+      </FormField>
+      <FormField id="totp-code" label={t('account.totp.setup.code')} error={errors.code?.message ?? (wrongCode ? t('account.totp.setup.wrongCode') : undefined)}>
+        {(field) => <Input {...field.attrs} className="font-mono" inputMode="numeric" autoComplete="one-time-code" {...bindText(form, 'code')} />}
+      </FormField>
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onCancel} disabled={busy}>
           {t('common.cancel')}

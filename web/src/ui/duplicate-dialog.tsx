@@ -1,10 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { fieldIssues } from '../api/fieldErrors.ts';
 import { useT } from '../i18n/useT.ts';
-import { Button } from '@noix-dev/brix-react';
+import { Button, FormField, Input } from '@noix-dev/brix-react';
 import { Dialog } from './dialog.tsx';
 import { errorText } from './errorText.ts';
-import { Field, Input } from './field.tsx';
 
 /**
  * DuplicateDialog asks for the new name of a copy (targets, policies,
@@ -33,9 +32,9 @@ export function DuplicateDialog({
   return (
     <Dialog open onClose={onClose} title={title} dismissible={!busy}>
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <Field id="duplicate-name" label={t('common.newName')} error={error ? (fieldIssues(error, ['name']).fields.name ?? errorText(error, t)) : null}>
-          <Input id="duplicate-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-        </Field>
+        <FormField id="duplicate-name" label={t('common.newName')} error={error ? (fieldIssues(error, ['name']).fields.name ?? errorText(error, t)) : undefined}>
+          {(field) => <Input {...field.attrs} value={name} onChange={(e) => setName(e.target.value)} autoFocus />}
+        </FormField>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" variant="default" loading={busy} disabled={!name.trim()}>

@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { PortalTargetProvider } from '@noix-dev/brix-react';
 import { cn } from '../lib/cn.ts';
 
 export interface DialogProps {
@@ -26,9 +27,12 @@ const SIZE: Record<NonNullable<DialogProps['size']>, string> = {
  * and backdrop come from the browser. The title names the dialog, so it is
  * found with `getByRole('dialog', { name })`. Content unmounts when the
  * dialog closes, so state inside it (a one-time secret) is gone with it.
+ * Brix overlays opened inside it (a select list, a tooltip) are drawn
+ * inside the <dialog>: everything outside a modal dialog is inert.
  */
 export function Dialog({ open, onClose, title, children, size = 'default', dismissible = true }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [element, setElement] = useState<HTMLDialogElement | null>(null);
   const titleId = useId();
 
   useEffect(() => {
@@ -40,7 +44,10 @@ export function Dialog({ open, onClose, title, children, size = 'default', dismi
 
   return (
     <dialog
-      ref={ref}
+      ref={(el) => {
+        ref.current = el;
+        setElement(el);
+      }}
       aria-labelledby={titleId}
       // Only this dialog's own events: React bubbles them from nested dialogs.
       onClose={(e) => {
@@ -59,12 +66,12 @@ export function Dialog({ open, onClose, title, children, size = 'default', dismi
       className={cn(SIZE[size], 'm-auto max-w-[92vw] rounded-lg border border-border bg-card p-0 text-foreground backdrop:bg-black/60')}
     >
       {open && (
-        <>
+        <PortalTargetProvider target={element ?? undefined}>
           <h2 id={titleId} className="border-b border-border px-5 py-4 text-base font-semibold">
             {title}
           </h2>
           <div className="p-5">{children}</div>
-        </>
+        </PortalTargetProvider>
       )}
     </dialog>
   );

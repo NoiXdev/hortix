@@ -6,12 +6,12 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
+import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
 import { safeNext, sessionQuery } from '../../lib/session.ts';
 import { AuthShell } from '../../ui/auth-shell.tsx';
-import { Button } from '@noix-dev/brix-react';
+import { Button, FormField, Input } from '@noix-dev/brix-react';
 import { errorText } from '../../ui/errorText.ts';
-import { Field, Input } from '../../ui/field.tsx';
 import { TotpStep } from './TotpStep.tsx';
 
 /** The detail of the 401 for a wrong code: a contract with
@@ -48,12 +48,12 @@ export function LoginPage() {
     () => z.object({ username: z.string().trim().min(1, t('common.required')), password: z.string().min(1, t('common.required')) }),
     [t],
   );
+  const form = useForm<Credentials>({ resolver: zodResolver(schema), defaultValues: { username: '', password: '' } });
   const {
-    register,
     handleSubmit,
     resetField,
     formState: { errors },
-  } = useForm<Credentials>({ resolver: zodResolver(schema), defaultValues: { username: '', password: '' } });
+  } = form;
   const [challenge, setChallenge] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -150,12 +150,12 @@ export function LoginPage() {
   return (
     <AuthShell title={t('auth.login.title')}>
       <form noValidate onSubmit={handleSubmit(submitPassword)} className="flex flex-col gap-4">
-        <Field id="login-username" label={t('auth.username')} error={errors.username?.message}>
-          <Input id="login-username" autoComplete="username" {...register('username')} />
-        </Field>
-        <Field id="login-password" label={t('auth.password')} error={errors.password?.message}>
-          <Input id="login-password" type="password" autoComplete="current-password" {...register('password')} />
-        </Field>
+        <FormField id="login-username" label={t('auth.username')} error={errors.username?.message}>
+          {(field) => <Input {...field.attrs} autoComplete="username" {...bindText(form, 'username')} />}
+        </FormField>
+        <FormField id="login-password" label={t('auth.password')} error={errors.password?.message}>
+          {(field) => <Input {...field.attrs} type="password" autoComplete="current-password" {...bindText(form, 'password')} />}
+        </FormField>
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

@@ -5,13 +5,13 @@ import { z } from 'zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
+import { bindText } from '../../lib/formBinding.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
 import { sessionQuery } from '../../lib/session.ts';
-import { Button } from '@noix-dev/brix-react';
+import { Button, FormField, Input } from '@noix-dev/brix-react';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { Field, Input } from '../../ui/field.tsx';
 import { useToast } from '../../lib/toast.ts';
 
 function schema(t: TFunction) {
@@ -31,11 +31,11 @@ export function TotpDisableDialog({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const queryClient = useQueryClient();
   const resolver = useMemo(() => zodResolver(schema(t)), [t]);
+  const form = useForm<Values>({ resolver, defaultValues: { password: '' } });
   const {
-    register,
     handleSubmit,
     formState: { errors },
-  } = useForm<Values>({ resolver, defaultValues: { password: '' } });
+  } = form;
 
   const disable = useMutation({
     gcTime: 0,
@@ -53,9 +53,9 @@ export function TotpDisableDialog({ onClose }: { onClose: () => void }) {
       <form onSubmit={handleSubmit((v) => disable.mutate(v))} noValidate className="flex flex-col gap-4">
         <p className="text-sm">{t('account.totp.off.message')}</p>
         {Boolean(disable.error) && !wrongPassword && <ErrorBanner error={disable.error} />}
-        <Field id="totp-off-password" label={t('account.totp.off.password')} error={errors.password?.message ?? (wrongPassword ? t('account.wrongPassword') : null)}>
-          <Input id="totp-off-password" type="password" autoComplete="current-password" autoFocus {...register('password')} />
-        </Field>
+        <FormField id="totp-off-password" label={t('account.totp.off.password')} error={errors.password?.message ?? (wrongPassword ? t('account.wrongPassword') : undefined)}>
+          {(field) => <Input {...field.attrs} type="password" autoComplete="current-password" autoFocus {...bindText(form, 'password')} />}
+        </FormField>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={disable.isPending}>
             {t('common.cancel')}

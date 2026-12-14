@@ -7,9 +7,9 @@ import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
-import { Button } from '@noix-dev/brix-react';
+import { Button, FormField, Input } from '@noix-dev/brix-react';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { Field, Input } from '../../ui/field.tsx';
+import { bindText } from '../../lib/formBinding.ts';
 import { useToast } from '../../lib/toast.ts';
 import { MIN_PASSWORD_LENGTH } from '../auth/SetupPage.tsx';
 
@@ -40,12 +40,12 @@ export function PasswordForm() {
   const t = useT();
   const toast = useToast();
   const resolver = useMemo(() => zodResolver(schema(t)), [t]);
+  const form = useForm<Values>({ resolver, defaultValues: EMPTY });
   const {
-    register,
     handleSubmit,
     reset,
     formState: { errors },
-  } = useForm<Values>({ resolver, defaultValues: EMPTY });
+  } = form;
 
   const change = useMutation({
     gcTime: 0,
@@ -62,7 +62,7 @@ export function PasswordForm() {
   const clearRefusal = () => {
     if (change.isError) change.reset();
   };
-  const field = (name: keyof Values) => register(name, { onChange: clearRefusal });
+  const bind = (name: keyof Values) => bindText(form, name, { onChange: clearRefusal });
 
   const wrongCurrent = isApiError(change.error, 403);
   // The hub's minimum length is the client's too; a 422 for it still lands
@@ -72,19 +72,19 @@ export function PasswordForm() {
   return (
     <form aria-label={t('account.password.title')} onSubmit={handleSubmit((v) => change.mutate(v))} noValidate className="flex flex-col gap-4">
       {change.error && !wrongCurrent && !tooShort && <ErrorBanner error={change.error} />}
-      <Field
+      <FormField
         id="password-current"
         label={t('account.password.current')}
-        error={errors.current?.message ?? (wrongCurrent ? t('account.password.wrongCurrent') : null)}
+        error={errors.current?.message ?? (wrongCurrent ? t('account.password.wrongCurrent') : undefined)}
       >
-        <Input id="password-current" type="password" autoComplete="current-password" {...field('current')} />
-      </Field>
-      <Field id="password-new" label={t('account.password.new')} error={errors.next?.message ?? tooShort}>
-        <Input id="password-new" type="password" autoComplete="new-password" {...field('next')} />
-      </Field>
-      <Field id="password-repeat" label={t('account.password.repeat')} error={errors.repeat?.message}>
-        <Input id="password-repeat" type="password" autoComplete="new-password" {...field('repeat')} />
-      </Field>
+        {(field) => <Input {...field.attrs} type="password" autoComplete="current-password" {...bind('current')} />}
+      </FormField>
+      <FormField id="password-new" label={t('account.password.new')} error={errors.next?.message ?? tooShort}>
+        {(field) => <Input {...field.attrs} type="password" autoComplete="new-password" {...bind('next')} />}
+      </FormField>
+      <FormField id="password-repeat" label={t('account.password.repeat')} error={errors.repeat?.message}>
+        {(field) => <Input {...field.attrs} type="password" autoComplete="new-password" {...bind('repeat')} />}
+      </FormField>
       <div className="flex justify-end">
         <Button type="submit" variant="default" loading={change.isPending}>
           {t('account.password.submit')}

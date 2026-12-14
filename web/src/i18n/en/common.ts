@@ -13,6 +13,7 @@ export const enCommon = {
   newName: 'New name',
   actions: 'Actions',
   secretSet: 'A value is set. Leave the field empty to keep it.',
+  secretShow: 'Show value',
   copy: 'Copy',
   copyLabel: 'Copy {name}',
   copied: 'Copied.',

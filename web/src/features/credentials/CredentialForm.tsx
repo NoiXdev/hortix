@@ -8,11 +8,11 @@ import { fieldIssues } from '../../api/fieldErrors.ts';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
 import type { TFunction } from '../../i18n/types.ts';
-import { Button } from '@noix-dev/brix-react';
+import { Button, FormField, Input } from '@noix-dev/brix-react';
 import { Dialog } from '../../ui/dialog.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { Field, Input } from '../../ui/field.tsx';
 import { SecretField } from '../../ui/secret-field.tsx';
+import { bindText } from '../../lib/formBinding.ts';
 import { useToast } from '../../lib/toast.ts';
 
 type Credential = components['schemas']['CredentialView'];
@@ -50,11 +50,11 @@ export function CredentialFormDialog({ credential, onClose }: { credential?: Cre
   const queryClient = useQueryClient();
   const editing = credential !== undefined;
   const resolver = useMemo(() => zodResolver(schema(t, editing)), [t, editing]);
+  const form = useForm<Values>({ resolver, defaultValues: { id: credential?.id ?? '', user: credential?.user ?? '', password: '' } });
   const {
-    register,
     handleSubmit,
     formState: { errors },
-  } = useForm<Values>({ resolver, defaultValues: { id: credential?.id ?? '', user: credential?.user ?? '', password: '' } });
+  } = form;
 
   const save = useMutation({
     gcTime: 0,
@@ -75,7 +75,7 @@ export function CredentialFormDialog({ credential, onClose }: { credential?: Cre
   });
 
   const issues = fieldIssues(save.error, FIELDS);
-  const fieldError = (field: keyof Values) => errors[field]?.message ?? issues.fields[field] ?? null;
+  const fieldError = (field: keyof Values) => errors[field]?.message ?? issues.fields[field];
 
   return (
     <Dialog
@@ -87,19 +87,19 @@ export function CredentialFormDialog({ credential, onClose }: { credential?: Cre
       <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="flex flex-col gap-4">
         {issues.unplaced && <ErrorBanner error={save.error} />}
         {!editing && (
-          <Field id="credential-id" label={t('credentials.form.id')} hint={t('credentials.form.idHint')} error={fieldError('id')}>
-            <Input id="credential-id" mono autoFocus autoComplete="off" {...register('id')} />
-          </Field>
+          <FormField id="credential-id" label={t('credentials.form.id')} hint={t('credentials.form.idHint')} error={fieldError('id')}>
+            {(field) => <Input {...field.attrs} className="font-mono" autoFocus autoComplete="off" {...bindText(form, 'id')} />}
+          </FormField>
         )}
-        <Field id="credential-user" label={t('credentials.form.user')} error={fieldError('user')}>
-          <Input id="credential-user" mono autoFocus={editing} autoComplete="off" {...register('user')} />
-        </Field>
+        <FormField id="credential-user" label={t('credentials.form.user')} error={fieldError('user')}>
+          {(field) => <Input {...field.attrs} className="font-mono" autoFocus={editing} autoComplete="off" {...bindText(form, 'user')} />}
+        </FormField>
         <SecretField
           id="credential-password"
           label={t('credentials.form.password')}
           isSet={credential?.password_set ?? false}
           error={fieldError('password')}
-          {...register('password')}
+          {...bindText(form, 'password')}
         />
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
