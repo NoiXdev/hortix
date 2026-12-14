@@ -305,10 +305,11 @@ export async function signIn(page: Page, user: Credentials): Promise<void> {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
-/** logOut signs out through the user menu and waits for the login page. */
-export async function logOut(page: Page): Promise<void> {
-  await page.getByTitle('User menu').click();
-  await page.getByRole('button', { name: 'Log out' }).click();
+/** logOut signs out through the user menu (its trigger is named by the
+ *  signed-in user) and waits for the login page. */
+export async function logOut(page: Page, user: Credentials): Promise<void> {
+  await page.getByRole('button', { name: user.username, exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 }

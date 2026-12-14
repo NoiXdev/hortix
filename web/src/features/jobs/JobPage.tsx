@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
+import { PageHeader } from '@noix-dev/brix-react';
 import { jobQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
 import { useSession } from '../../lib/session.ts';
 import { Badge } from '../../ui/badge.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import { StatusBadge } from '../../ui/status.tsx';
 import { Table, Td, Th } from '../../ui/table.tsx';
 import { ArchivesCard } from '../restores/ArchivesCard.tsx';
@@ -39,7 +39,7 @@ export function JobPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <PageHeader title={<span className="font-mono">{j.name}</span>}>{isAdmin && j.present && <RunNowButton agent={agent} job={j.name} />}</PageHeader>
+        <PageHeader title={<span className="font-mono">{j.name}</span>} actions={isAdmin && j.present && <RunNowButton agent={agent} job={j.name} />} />
         <div className="-mt-4 flex flex-wrap items-center gap-3 text-sm">
           <StatusBadge health={j.health} />
           <Link to="/agents/$id" params={{ id: j.agent_id }} className="hover:text-primary">

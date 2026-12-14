@@ -1,12 +1,12 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { PageHeader } from '@noix-dev/brix-react';
 import { useT } from '../../i18n/useT.ts';
 import { sessionQuery, useSession } from '../../lib/session.ts';
 import { Button } from '../../ui/button.tsx';
 import { Field } from '../../ui/field.tsx';
 import { LanguageSelect } from '../../ui/language-select.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import { PasswordForm } from './PasswordForm.tsx';
 import { TotpDialog } from './TotpDialog.tsx';
 import { TotpDisableDialog } from './TotpDisableDialog.tsx';

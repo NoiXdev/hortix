@@ -20,7 +20,8 @@ describe('AccountPage', () => {
     mockApi(signedIn('viewer', 'victor'));
     renderApp('/account');
     const section = await screen.findByRole('region', { name: 'Language' });
-    await userEvent.selectOptions(within(section).getByRole('combobox', { name: 'Language of the interface' }), 'de');
+    await userEvent.click(within(section).getByRole('combobox', { name: 'Language of the interface' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Deutsch' }));
     expect(await screen.findByRole('heading', { name: 'Konto' })).toBeInTheDocument();
     expect(localStorage.getItem('hortix.lang')).toBe('de');
   });

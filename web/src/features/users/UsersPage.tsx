@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { PageHeader } from '@noix-dev/brix-react';
 import { usersQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
@@ -8,7 +9,6 @@ import { Badge } from '../../ui/badge.tsx';
 import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { UserActions } from './UserActions.tsx';
 import { UserFormDialog } from './UserForm.tsx';
@@ -27,11 +27,16 @@ export function UsersPage() {
 
   return (
     <>
-      <PageHeader title={t('shell.nav.users')}>
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          {t('users.new')}
-        </Button>
-      </PageHeader>
+      <PageHeader
+        title={t('shell.nav.users')}
+        actions={
+          <>
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              {t('users.new')}
+            </Button>
+          </>
+        }
+      />
       <div className="flex flex-col gap-4">
         <ErrorBanner error={users.error} />
         <Table label={t('shell.nav.users')}>

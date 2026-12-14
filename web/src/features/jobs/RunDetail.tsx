@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
+import { PageHeader } from '@noix-dev/brix-react';
 import { runQuery, targetsQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
 import { POLL_MS } from '../../lib/queryClient.ts';
 import { Age } from '../../ui/age.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import { RunStatusBadge } from '../../ui/status.tsx';
 import { Table, Td, Th } from '../../ui/table.tsx';
 import { formatDuration, runDuration } from './duration.ts';

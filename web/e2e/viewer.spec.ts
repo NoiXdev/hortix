@@ -26,7 +26,7 @@ test('a viewer sees no mutating controls and no admin pages', async ({ page, hub
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('row', { name: new RegExp(VIEWER.username) })).toContainText('Viewer');
-    await logOut(page);
+    await logOut(page, ADMIN);
   });
 
   await signIn(page, VIEWER);

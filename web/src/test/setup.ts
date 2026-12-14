@@ -18,6 +18,13 @@ globalThis.Request = PageRequest as typeof Request;
 // position on every navigation.
 window.scrollTo = () => {};
 
+// jsdom implements neither pointer capture nor scrollIntoView; Brix's
+// select (Radix) calls both while it opens and highlights an option.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.setPointerCapture ??= () => {};
+Element.prototype.releasePointerCapture ??= () => {};
+Element.prototype.scrollIntoView ??= () => {};
+
 // jsdom does not implement <dialog>'s modal API; ui/dialog.tsx uses the
 // native element. showModal/close toggle `open` as a browser does, and
 // close fires the `close` event the component listens for. Escape cancels

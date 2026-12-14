@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import { PageHeader } from '@noix-dev/brix-react';
 import { agentsQuery, jobsQuery, targetsQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
@@ -8,7 +9,6 @@ import { POLL_MS } from '../../lib/queryClient.ts';
 import { Age } from '../../ui/age.tsx';
 import { buttonClass } from '../../ui/buttonStyles.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import type { Health } from '../../ui/status.tsx';
 import { JobsTable } from '../jobs/JobsTable.tsx';
 import type { Job } from '../jobs/sortJobs.ts';

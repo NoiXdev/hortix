@@ -1,31 +1,29 @@
-import type { ComponentProps } from 'react';
+import { SelectField } from '@noix-dev/brix-react';
 import { useLang, useT } from '../i18n/useT.ts';
 import { LANG_NAMES, LANGS, isLang } from '../i18n/types.ts';
 
+const OPTIONS = LANGS.map((l) => ({ value: l, label: LANG_NAMES[l] }));
+
 /**
- * LanguageSelect switches the UI language and stores the choice (useLang).
- * Without an `id` it names itself "Language"; with one, a Field's label
- * names it (the account page).
+ * LanguageSelect switches the UI language and stores the choice (useLang),
+ * as a Brix select (Brix's appearance picker has no language). Without an
+ * `id` it names itself "Language"; with one, a Field's label names it (the
+ * account page).
  */
-export function LanguageSelect({ id, ...aria }: Pick<ComponentProps<'select'>, 'id' | 'aria-describedby'>) {
+export function LanguageSelect({ id, className, ...aria }: { id?: string; className?: string; 'aria-describedby'?: string }) {
   const t = useT();
   const { lang, setLang } = useLang();
   return (
-    <select
+    <SelectField
       id={id}
       aria-label={id ? undefined : t('shell.language')}
       {...aria}
+      className={className}
       value={lang}
-      onChange={(e) => {
-        if (isLang(e.target.value)) setLang(e.target.value);
+      onValueChange={(value) => {
+        if (isLang(value)) setLang(value);
       }}
-      className="h-8 rounded-md border border-border bg-background px-2 text-sm text-foreground"
-    >
-      {LANGS.map((l) => (
-        <option key={l} value={l}>
-          {LANG_NAMES[l]}
-        </option>
-      ))}
-    </select>
+      options={OPTIONS}
+    />
   );
 }

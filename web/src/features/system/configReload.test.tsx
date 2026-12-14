@@ -15,11 +15,11 @@ function routes(role: 'admin' | 'viewer', reload: () => Response) {
 }
 
 async function reload() {
-  await userEvent.click(await screen.findByRole('button', { name: /User menu|alice/ }));
-  await userEvent.click(screen.getByRole('button', { name: 'Reload config' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'alice' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Reload config' }));
 }
 
-describe('ReloadButton', () => {
+describe('the config reload', () => {
   it('lists the warnings of a reload in a dialog', async () => {
     const fetchMock = mockApi(routes('admin', () => json({ warnings: ['policy nightly: target old is unknown', 'credential pg: unused'] })));
     renderApp('/');
@@ -57,8 +57,8 @@ describe('ReloadButton', () => {
   it('is not offered to a viewer', async () => {
     mockApi(routes('viewer', () => json({ warnings: [] })));
     renderApp('/');
-    await userEvent.click(await screen.findByRole('button', { name: /User menu|victor/ }));
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Reload config' })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'victor' }));
+    expect(screen.getByRole('menuitem', { name: 'Log out' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Reload config' })).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { PageHeader } from '@noix-dev/brix-react';
 import { agentsQuery, policiesQuery, targetsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
@@ -7,7 +8,6 @@ import { Badge } from '../../ui/badge.tsx';
 import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import { RefList } from '../../ui/ref-list.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { retentionText } from '../jobs/retentionText.ts';
@@ -31,13 +31,14 @@ export function PoliciesPage() {
 
   return (
     <>
-      <PageHeader title={t('shell.nav.policies')}>
-        {isAdmin && (
+      <PageHeader
+        title={t('shell.nav.policies')}
+        actions={isAdmin && (
           <Button variant="primary" onClick={() => setCreating(true)}>
             {t('policies.new')}
           </Button>
         )}
-      </PageHeader>
+      />
       <div className="flex flex-col gap-4">
         <ErrorBanner error={policies.error} />
         <ErrorBanner error={actionError} />

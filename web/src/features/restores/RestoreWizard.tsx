@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { PageHeader } from '@noix-dev/brix-react';
 import { api, unwrap } from '../../api/client.ts';
 import { agentsQuery, archivesQuery, jobsQuery, restoreQuery, runQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
@@ -8,7 +9,6 @@ import { POLL_MS } from '../../lib/queryClient.ts';
 import { cn } from '../../lib/cn.ts';
 import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { ArchiveStep } from './ArchiveStep.tsx';
 import { ConfirmStep } from './ConfirmStep.tsx';

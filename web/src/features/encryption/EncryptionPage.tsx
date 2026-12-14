@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { PageHeader } from '@noix-dev/brix-react';
 import { recipientsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
 import { Button } from '../../ui/button.tsx';
 import { CopyButton } from '../../ui/copy.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import { RevealDialog } from './RevealDialog.tsx';
 
 /** EncryptionPage lists the age recipients every archive is encrypted to
@@ -20,13 +20,14 @@ export function EncryptionPage() {
 
   return (
     <>
-      <PageHeader title={t('shell.nav.encryption')}>
-        {isAdmin && (
+      <PageHeader
+        title={t('shell.nav.encryption')}
+        actions={isAdmin && (
           <Button variant="danger" onClick={() => setRevealing(true)}>
             {t('encryption.reveal.button')}
           </Button>
         )}
-      </PageHeader>
+      />
       <section className="flex flex-col gap-3">
         <div>
           <h2 className="text-base font-semibold">{t('encryption.recipients.title')}</h2>

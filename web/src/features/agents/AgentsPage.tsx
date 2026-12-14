@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import { PageHeader } from '@noix-dev/brix-react';
 import { agentsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { cn } from '../../lib/cn.ts';
@@ -9,7 +10,6 @@ import { Age } from '../../ui/age.tsx';
 import { Badge } from '../../ui/badge.tsx';
 import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { EnrollDialog } from './EnrollDialog.tsx';
 
@@ -24,13 +24,14 @@ export function AgentsPage() {
 
   return (
     <>
-      <PageHeader title={t('shell.nav.agents')}>
-        {isAdmin && (
+      <PageHeader
+        title={t('shell.nav.agents')}
+        actions={isAdmin && (
           <Button variant="primary" onClick={() => setEnrolling(true)}>
             {t('agents.add')}
           </Button>
         )}
-      </PageHeader>
+      />
       <div className="flex flex-col gap-4">
         <ErrorBanner error={agents.error} />
         <Table label={t('shell.nav.agents')}>

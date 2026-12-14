@@ -27,7 +27,7 @@ test('first-run setup, logout and login', async ({ page, hub }) => {
   });
 
   await test.step('logout ends the session', async () => {
-    await logOut(page);
+    await logOut(page, ADMIN);
     await page.goto('/');
     await expect(page).toHaveURL(/\/login\?next=/);
   });

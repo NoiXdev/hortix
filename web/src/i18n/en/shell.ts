@@ -13,7 +13,6 @@ export const enShell = {
     account: 'Account',
   },
   language: 'Language',
-  userMenu: 'User menu',
   logout: 'Log out',
   version: 'v{version}',
   roles: { admin: 'Admin', viewer: 'Viewer' },

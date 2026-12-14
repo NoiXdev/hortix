@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { PageHeader } from '@noix-dev/brix-react';
 import { targetsQuery } from '../../api/queries.ts';
 import { useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
@@ -8,7 +9,6 @@ import { Badge } from '../../ui/badge.tsx';
 import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import { RefList } from '../../ui/ref-list.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 import { TargetActions } from './TargetActions.tsx';
@@ -37,13 +37,14 @@ export function TargetsPage() {
 
   return (
     <>
-      <PageHeader title={t('shell.nav.targets')}>
-        {isAdmin && (
+      <PageHeader
+        title={t('shell.nav.targets')}
+        actions={isAdmin && (
           <Button variant="primary" onClick={() => setCreating(true)}>
             {t('targets.new')}
           </Button>
         )}
-      </PageHeader>
+      />
       <div className="flex flex-col gap-4">
         <ErrorBanner error={targets.error} />
         <Table label={t('shell.nav.targets')}>

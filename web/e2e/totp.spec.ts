@@ -55,7 +55,7 @@ test('TOTP enrollment and login with a code', async ({ page, hub }) => {
     await expect(page.getByText('Enabled: you sign in with a code from your authenticator app after the password.')).toBeVisible();
   });
 
-  await logOut(page);
+  await logOut(page, ADMIN);
 
   await test.step('login asks for the code after the password and refuses a wrong one', async () => {
     await page.getByLabel('Username').fill(ADMIN.username);

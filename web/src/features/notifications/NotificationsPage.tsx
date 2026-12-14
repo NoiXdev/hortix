@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { PageHeader } from '@noix-dev/brix-react';
 import { channelsQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
@@ -8,7 +9,6 @@ import { Badge } from '../../ui/badge.tsx';
 import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import { RefList } from '../../ui/ref-list.tsx';
 import { StatusBadge, type Health } from '../../ui/status.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
@@ -65,13 +65,14 @@ export function NotificationsPage() {
 
   return (
     <>
-      <PageHeader title={t('shell.nav.notifications')}>
-        {isAdmin && (
+      <PageHeader
+        title={t('shell.nav.notifications')}
+        actions={isAdmin && (
           <Button variant="primary" onClick={() => setCreating(true)}>
             {t('notifications.new')}
           </Button>
         )}
-      </PageHeader>
+      />
       <div className="flex flex-col gap-4">
         <ErrorBanner error={channels.error} />
         <Table label={t('shell.nav.notifications')}>

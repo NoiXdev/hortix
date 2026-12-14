@@ -18,6 +18,7 @@ function copy(from, to) {
 copy(join(brand, 'tokens.css'), join(web, 'src', 'styles', 'tokens.css'));
 copy(join(brand, 'brix-theme.css'), join(web, 'src', 'styles', 'brix-theme.css'));
 copy(join(brand, 'logo', 'hortix-mark.svg'), join(web, 'src', 'brand', 'hortix-mark.svg'));
+copy(join(brand, 'logo', 'hortix-mark-light.svg'), join(web, 'src', 'brand', 'hortix-mark-light.svg'));
 for (const name of readdirSync(join(brand, 'favicon'))) {
   copy(join(brand, 'favicon', name), join(web, 'public', 'brand', name));
 }

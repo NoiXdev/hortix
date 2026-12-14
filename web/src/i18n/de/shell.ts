@@ -15,7 +15,6 @@ export const deShell: Catalogue['shell'] = {
     account: 'Konto',
   },
   language: 'Sprache',
-  userMenu: 'Benutzermenü',
   logout: 'Abmelden',
   version: 'v{version}',
   roles: { admin: 'Admin', viewer: 'Betrachter' },

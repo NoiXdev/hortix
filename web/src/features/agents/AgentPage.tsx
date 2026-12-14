@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
+import { PageHeader } from '@noix-dev/brix-react';
 import { api, unwrap } from '../../api/client.ts';
 import { agentQuery, jobsQuery } from '../../api/queries.ts';
 import { formatDateTime, useFormat } from '../../i18n/format.ts';
@@ -12,7 +13,6 @@ import { Badge } from '../../ui/badge.tsx';
 import { Button } from '../../ui/button.tsx';
 import { useConfirm } from '../../lib/confirm.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import { Table, Td, Th } from '../../ui/table.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { JobsTable } from '../jobs/JobsTable.tsx';
@@ -76,14 +76,19 @@ export function AgentPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={a.name}>
-        {canManage && !renaming && <Button onClick={() => setRenaming(true)}>{t('agents.rename')}</Button>}
-        {canManage && (
-          <Button variant="danger" busy={revoke.isPending} onClick={() => void askRevoke()}>
-            {t('agents.revoke')}
-          </Button>
-        )}
-      </PageHeader>
+      <PageHeader
+        title={a.name}
+        actions={
+          <>
+            {canManage && !renaming && <Button onClick={() => setRenaming(true)}>{t('agents.rename')}</Button>}
+            {canManage && (
+              <Button variant="danger" busy={revoke.isPending} onClick={() => void askRevoke()}>
+                {t('agents.revoke')}
+              </Button>
+            )}
+          </>
+        }
+      />
       <Link to="/" className="-mt-4 text-sm text-muted-foreground hover:text-primary">
         ← {t('agents.back')}
       </Link>

@@ -18,7 +18,8 @@ describe('BrixLabels', () => {
     );
     expect(screen.getByRole('button', { name: 'Nächste Seite' })).toBeInTheDocument();
 
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sprache' }), 'en');
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sprache' }));
+    await userEvent.click(screen.getByRole('option', { name: 'English' }));
 
     expect(screen.getByRole('button', { name: 'Next page' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nächste Seite' })).not.toBeInTheDocument();

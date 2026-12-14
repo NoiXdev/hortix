@@ -1,10 +1,10 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { PageHeader } from '@noix-dev/brix-react';
 import { auditQuery } from '../../api/queries.ts';
 import { useT } from '../../i18n/useT.ts';
 import { Age } from '../../ui/age.tsx';
 import { Button } from '../../ui/button.tsx';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
-import { PageHeader } from '../../ui/page-header.tsx';
 import { EmptyRow, Table, Td, Th } from '../../ui/table.tsx';
 
 /**
