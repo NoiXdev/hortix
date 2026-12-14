@@ -18,6 +18,8 @@ export interface TextForm<T extends FieldValues> {
  * form focuses a failed field through).
  */
 export function bindText<T extends FieldValues, N extends FieldPath<T>>(form: TextForm<T>, name: N, options?: RegisterOptions<T, N>) {
+  // watch, not useController: register keeps its own ref, validation and
+  // onChange semantics; only the displayed value is added.
   const value: unknown = form.watch(name);
-  return { ...form.register(name, options), value: typeof value === 'number' ? value : String(value ?? '') };
+  return { ...form.register(name, options), value: String(value ?? '') };
 }

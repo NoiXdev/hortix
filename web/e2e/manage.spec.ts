@@ -83,9 +83,10 @@ test('targets, policies and adding a host', async ({ page, hub }) => {
     const dialog = page.getByRole('dialog', { name: 'Add a host' });
     await dialog.getByLabel('Host name').fill('web-1');
     await dialog.getByRole('button', { name: 'Create token' }).click();
-    const tokenBlock = dialog.getByLabel('Enrollment token', { exact: true });
-    await expect(tokenBlock).not.toBeEmpty();
-    token = (await tokenBlock.textContent())?.trim() ?? '';
+    // The copy field holds the value in a code element, beside its copy button.
+    const tokenValue = dialog.getByLabel('Enrollment token', { exact: true }).getByRole('code');
+    await expect(tokenValue).not.toBeEmpty();
+    token = (await tokenValue.textContent())?.trim() ?? '';
     expect(token).not.toBe('');
     const snippet = dialog.getByLabel('Docker Compose for the new host', { exact: true });
     // The compose snippet quotes it: "hub.test:8443".

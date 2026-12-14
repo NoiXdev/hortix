@@ -40,9 +40,10 @@ test('TOTP enrollment and login with a code', async ({ page, hub }) => {
   await test.step('enable TOTP with a code from the secret', async () => {
     await page.getByRole('button', { name: 'Enable' }).click();
     const dialog = page.getByRole('dialog', { name: 'Set up two-factor authentication' });
-    const secretBlock = dialog.getByLabel('Secret', { exact: true });
-    await expect(secretBlock).not.toBeEmpty();
-    codes = totpCodes((await secretBlock.textContent())?.trim() ?? '');
+    // The copy field holds the value in a code element, beside its copy button.
+    const secretValue = dialog.getByLabel('Secret', { exact: true }).getByRole('code');
+    await expect(secretValue).not.toBeEmpty();
+    codes = totpCodes((await secretValue.textContent())?.trim() ?? '');
 
     await dialog.getByLabel('Password').fill(ADMIN.password);
     await dialog.getByLabel('Code from the app').fill(codes.wrong());
