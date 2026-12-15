@@ -126,6 +126,38 @@ describe('EncryptionKeysCard', () => {
     expect(c.getByRole('textbox', { name: 'Add keys' })).toHaveValue(`${NEW}\nnonsense`);
   });
 
+  it('names the textarea line when blank lines and a duplicate come before the bad key', async () => {
+    mockApi(routes('admin', detail.encryption, { 'PUT /api/v1/agents/a-web/recipients': () => problem(422, 'recipients[1]: not an age recipient') }));
+    renderApp('/agents/a-web');
+    const c = await card();
+    // Sent: [OWN, nonsense]; nonsense stands on textarea line 3.
+    await userEvent.type(c.getByRole('textbox', { name: 'Add keys' }), `\n${OWN}\nnonsense`);
+    await userEvent.click(c.getByRole('button', { name: 'Add' }));
+    expect(await c.findByText('Line 3: not an age recipient')).toBeInTheDocument();
+  });
+
+  it('names the line of the first key before a duplicate of a pasted key', async () => {
+    mockApi(routes('admin', detail.encryption, { 'PUT /api/v1/agents/a-web/recipients': () => problem(422, 'recipients[2]: not an age recipient') }));
+    renderApp('/agents/a-web');
+    const c = await card();
+    // Sent: [OWN, NEW, nonsense]; the second NEW is dropped, nonsense is on line 3.
+    await userEvent.type(c.getByRole('textbox', { name: 'Add keys' }), `${NEW}\n${NEW}\nnonsense`);
+    await userEvent.click(c.getByRole('button', { name: 'Add' }));
+    expect(await c.findByText('Line 3: not an age recipient')).toBeInTheDocument();
+  });
+
+  it('keeps the shown line number when the textarea is edited after a refusal', async () => {
+    mockApi(routes('admin', detail.encryption, { 'PUT /api/v1/agents/a-web/recipients': () => problem(422, 'recipients[1]: not an age recipient') }));
+    renderApp('/agents/a-web');
+    const c = await card();
+    const box = c.getByRole('textbox', { name: 'Add keys' });
+    await userEvent.type(box, 'nonsense');
+    await userEvent.click(c.getByRole('button', { name: 'Add' }));
+    expect(await c.findByText('Line 1: not an age recipient')).toBeInTheDocument();
+    await userEvent.type(box, '{Control>}a{/Control}x\n\ny', { initialSelectionStart: 0, initialSelectionEnd: 8 });
+    expect(c.getByText('Line 1: not an age recipient')).toBeInTheDocument();
+  });
+
   it('shows the problem text as a warning', async () => {
     const text = 'encryption keys from the config file match more than one host named web-1; rename the hosts';
     mockApi(routes('viewer', { ...detail.encryption, problem: text }));

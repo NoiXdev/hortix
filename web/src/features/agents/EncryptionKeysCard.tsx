@@ -11,26 +11,29 @@ import { errorText } from '../../ui/errorText.ts';
 
 type Encryption = components['schemas']['AgentEncryptionView'];
 
-/** parseKeys reads the textarea: one key per line, blank lines dropped. */
-function parseKeys(text: string): string[] {
-  return text
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l !== '');
+/** keyLines maps each key of the textarea (one per line, blank lines
+ *  dropped) to the first textarea line it stands on, counted from 1. */
+function keyLines(text: string): Map<string, number> {
+  const lines = new Map<string, number>();
+  text.split('\n').forEach((l, i) => {
+    const key = l.trim();
+    if (key !== '' && !lines.has(key)) lines.set(key, i + 1);
+  });
+  return lines;
 }
 
 /** refusalLines turns a 422 into lines the user can match to what they
  *  pasted: `recipients[i]` counts into the list sent (own keys, then the
  *  pasted ones), so an index past the own keys becomes "Line N" of the
  *  pasted text. The hub's message arrives as the detail or as errors[]. */
-function refusalLines(err: unknown, sent: string[], own: number, pasted: string[], fallback: string): string[] {
+function refusalLines(err: unknown, sent: string[], own: number, lineOf: Map<string, number>, fallback: string): string[] {
   const raw = isApiError(err) && err.errors.length > 0 ? err.errors : [(isApiError(err) ? err.detail : undefined) ?? fallback];
   const lines = raw.flatMap((r) => r.split('\n')).map((line) =>
     line.replace(/(?:body\.)?recipients\[(\d+)\]/g, (whole, n: string) => {
       const i = Number(n);
       if (i < own || i >= sent.length) return whole;
-      const at = pasted.indexOf(sent[i]);
-      return at >= 0 ? `Line ${at + 1}` : whole;
+      const at = lineOf.get(sent[i]);
+      return at !== undefined ? `Line ${at}` : whole;
     }),
   );
   return [...new Set(lines)];
@@ -48,6 +51,9 @@ export function EncryptionKeysCard({ id, encryption, canEdit }: { id: string; en
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [text, setText] = useState('');
+  // The textarea's key lines as they were when last submitted, so a refusal
+  // keeps naming the right line while the user edits.
+  const [submitted, setSubmitted] = useState<Map<string, number>>(new Map());
   const own = encryption.keys.filter((k) => !k.managed).map((k) => k.recipient);
 
   const save = useMutation({
@@ -59,12 +65,13 @@ export function EncryptionKeysCard({ id, encryption, canEdit }: { id: string; en
     },
   });
 
-  const pasted = parseKeys(text);
   const listed = new Set([...encryption.hub_wide, ...encryption.keys.map((k) => k.recipient)]);
   const add = (e: FormEvent) => {
     e.preventDefault();
     // Keys already listed (hub-wide, config or own) are not added twice.
-    const added = [...new Set(pasted)].filter((k) => !listed.has(k));
+    const lineOf = keyLines(text);
+    const added = [...lineOf.keys()].filter((k) => !listed.has(k));
+    setSubmitted(lineOf);
     if (added.length > 0) save.mutate([...own, ...added]);
   };
   const remove = async (key: string) => {
@@ -72,7 +79,7 @@ export function EncryptionKeysCard({ id, encryption, canEdit }: { id: string; en
     if (ok) save.mutate(own.filter((k) => k !== key));
   };
 
-  const refusal = save.error ? refusalLines(save.error, save.variables ?? [], own.length, pasted, errorText(save.error, t)).join('\n') : undefined;
+  const refusal = save.error ? refusalLines(save.error, save.variables ?? [], own.length, submitted, errorText(save.error, t)).join('\n') : undefined;
 
   return (
     <section aria-label={t('agents.keys.title')} className="flex flex-col gap-2">
