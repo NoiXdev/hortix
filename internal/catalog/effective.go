@@ -20,7 +20,8 @@ import (
 //   - the default policy and every policy assigned to one of the agent's jobs
 //   - the targets those policies use
 //   - the credentials referenced by the agent's present jobs (its latest
-//     inventory); unknown credential ids are skipped
+//     inventory) that an admin released to those jobs; unknown credential
+//     ids are skipped
 //
 // Assignments holds only explicit assignments (job -> policy id); other jobs
 // use DefaultPolicyId. Repeated fields are sorted by id, a policy's target ids
@@ -140,20 +141,33 @@ func (c *Catalog) targetSpec(ctx context.Context, tx *sql.Tx, id string) (*agent
 	return spec, nil
 }
 
+// credentialSpecs adds the credentials the agent's present jobs name, each
+// only for the jobs an admin released it to (credential_bindings). A
+// credential no allowed job names is left out, so a label alone never
+// fetches a secret; the spec's jobs let the agent refuse it for other jobs.
 func (c *Catalog) credentialSpecs(ctx context.Context, tx *sql.Tx, agentID string, ep *agentpb.EffectivePolicy) error {
 	jobs, err := presentJobs(ctx, tx, agentID)
 	if err != nil {
 		return err
 	}
-	ids := map[string]bool{}
+	allowed, err := allowedJobs(ctx, tx, agentID)
+	if err != nil {
+		return err
+	}
+	released := map[string]map[string]bool{} // credential id -> jobs
 	for _, j := range jobs {
 		for _, m := range j.inv.GetMembers() {
-			if m.GetCredential() != "" {
-				ids[m.GetCredential()] = true
+			id, name := m.GetCredential(), j.inv.GetName()
+			if id == "" || !allowed[id][name] {
+				continue
 			}
+			if released[id] == nil {
+				released[id] = map[string]bool{}
+			}
+			released[id][name] = true
 		}
 	}
-	for _, id := range sortedKeys(ids) {
+	for _, id := range sortedKeys(released) {
 		cr, err := getCredential(ctx, tx, id)
 		if errors.Is(err, ErrNotFound) {
 			continue // unknown ids are skipped
@@ -169,7 +183,9 @@ func (c *Catalog) credentialSpecs(ctx context.Context, tx *sql.Tx, agentID strin
 		if err != nil {
 			return err
 		}
-		ep.Credentials = append(ep.Credentials, &agentpb.CredentialSpec{Id: cr.ID, User: cr.User, Password: pw})
+		ep.Credentials = append(ep.Credentials, &agentpb.CredentialSpec{
+			Id: cr.ID, User: cr.User, Password: pw, Jobs: sortedKeys(released[id]),
+		})
 	}
 	return nil
 }
@@ -183,7 +199,7 @@ func count32(n int) int32 {
 	return int32(n) //nolint:gosec // bounded above; config validation rejects negatives
 }
 
-func sortedKeys(m map[string]bool) []string {
+func sortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)

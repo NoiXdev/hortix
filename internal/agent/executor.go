@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -237,14 +238,20 @@ func problemsPB(ps []discovery.Problem) []*agentpb.Problem {
 }
 
 // credentialLookup resolves hortix.db.credential ids from p's credentials.
-// Its errors name the id only, never the password.
+// A credential with jobs is released only to those jobs, so a container of
+// another job on this host that names it does not get the password. Its
+// errors name the id and job only, never the password.
 func credentialLookup(p *agentpb.EffectivePolicy) dbcreds.Lookup {
-	return func(_ context.Context, id string) (dbcreds.Credentials, error) {
+	return func(_ context.Context, job, id string) (dbcreds.Credentials, error) {
 		for _, c := range p.GetCredentials() {
-			if c.GetId() == id {
-				return dbcreds.Credentials{User: c.GetUser(), Password: c.GetPassword()}, nil
+			if c.GetId() != id {
+				continue
 			}
+			if len(c.GetJobs()) > 0 && !slices.Contains(c.GetJobs(), job) {
+				return dbcreds.Credentials{}, fmt.Errorf("credential %s is not released for job %s: an admin must allow it on the hub", id, job)
+			}
+			return dbcreds.Credentials{User: c.GetUser(), Password: c.GetPassword()}, nil
 		}
-		return dbcreds.Credentials{}, fmt.Errorf("credential %s is not available on this agent", id)
+		return dbcreds.Credentials{}, fmt.Errorf("credential %s is not available on this agent: an admin must allow it for this job on the hub", id)
 	}
 }

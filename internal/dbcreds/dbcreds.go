@@ -15,17 +15,19 @@ import (
 // Credentials are database login details. Never log or wrap the Password.
 type Credentials struct{ User, Password string }
 
-// Lookup resolves a named hub credential; nil in CLI mode.
-type Lookup func(ctx context.Context, name string) (Credentials, error)
+// Lookup resolves a named hub credential for the job that asks for it; nil
+// in CLI mode. It refuses a credential that is not released to the job.
+type Lookup func(ctx context.Context, job, name string) (Credentials, error)
 
-// Resolve finds credentials: hub credential, then explicit label settings,
-// then image conventions. Errors never contain secret values.
-func Resolve(ctx context.Context, eng dockerx.Engine, c dockerx.Container, db labels.DBSpec, lookup Lookup) (Credentials, error) {
+// Resolve finds credentials for container c of job: hub credential, then
+// explicit label settings, then image conventions. Errors never contain
+// secret values.
+func Resolve(ctx context.Context, eng dockerx.Engine, c dockerx.Container, job string, db labels.DBSpec, lookup Lookup) (Credentials, error) {
 	if db.Credential != "" {
 		if lookup == nil {
 			return Credentials{}, fmt.Errorf("credential %q needs a hub", db.Credential)
 		}
-		cr, err := lookup(ctx, db.Credential)
+		cr, err := lookup(ctx, job, db.Credential)
 		if err != nil {
 			return Credentials{}, fmt.Errorf("look up credential %q: %w", db.Credential, err)
 		}

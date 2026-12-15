@@ -6,17 +6,19 @@ import { useT } from '../../i18n/useT.ts';
 import { useSession } from '../../lib/session.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { ManagedBadge } from '../../ui/managed-badge.tsx';
-import { RefList } from '../../ui/ref-list.tsx';
 import { CredentialActions } from './CredentialActions.tsx';
 import { CredentialFormDialog } from './CredentialForm.tsx';
+import { CredentialUses } from './CredentialUses.tsx';
 
-/** CredentialsPage lists the database credentials (never their passwords).
- *  Admins create, edit and delete; config-managed ones are read-only. */
+/** CredentialsPage lists the database credentials (never their passwords)
+ *  and the jobs that use them. Admins create, edit and delete; config-managed
+ *  ones are read-only. Admins also allow a credential per job, managed or
+ *  not: the hub sends it only to allowed jobs. */
 export function CredentialsPage() {
   const t = useT();
   const { isAdmin } = useSession();
   const credentials = useQuery(credentialsQuery);
-  // Only resolves the job refs of used_by into links; a failure leaves text.
+  // Resolves the job refs of a refused delete into links; a failure leaves text.
   const agents = useQuery(agentsQuery).data ?? [];
   const [creating, setCreating] = useState(false);
   const rows = credentials.data ?? [];
@@ -42,7 +44,7 @@ export function CredentialsPage() {
                 <TableHead>{t('credentials.columns.id')}</TableHead>
                 <TableHead>{t('credentials.columns.user')}</TableHead>
                 <TableHead>{t('credentials.columns.password')}</TableHead>
-                <TableHead>{t('credentials.columns.usedBy')}</TableHead>
+                <TableHead>{t('credentials.columns.jobs')}</TableHead>
                 {isAdmin && (
                   <TableHead>
                     <span className="sr-only">{t('common.actions')}</span>
@@ -69,7 +71,7 @@ export function CredentialsPage() {
                     {c.password_set ? t('credentials.passwordSet') : t('credentials.passwordMissing')}
                   </TableCell>
                   <TableCell>
-                    <RefList kind="credential" refs={c.used_by ?? []} agents={agents} />
+                    <CredentialUses id={c.id} uses={c.uses ?? []} isAdmin={isAdmin} />
                   </TableCell>
                   {isAdmin && <TableCell>{!c.managed && <CredentialActions credential={c} agents={agents} />}</TableCell>}
                 </TableRow>

@@ -20,7 +20,8 @@ const rowOf = async (id: string) => (await screen.findByRole('cell', { name: new
 
 describe('CredentialsPage', () => {
   it('lists id, user, whether a password is set and the jobs using it as links', async () => {
-    mockApi(routes('viewer', [credential({ used_by: ['web-1/db'] })]));
+    const uses = [{ agent_id: agent().id, agent: 'web-1', job: 'db', allowed: true, present: true }];
+    mockApi(routes('viewer', [credential({ used_by: ['web-1/db'], uses })]));
     renderApp('/credentials');
     const row = await rowOf('pg-main');
     expect(within(row).getByText('pg-main')).toHaveClass('font-mono');
@@ -96,6 +97,43 @@ describe('CredentialsPage', () => {
     renderApp('/credentials');
     const row = await rowOf('pg-main');
     expect(within(row).getByText(/Managed by config/)).toHaveTextContent(`Managed by config · ${CONFIG}`);
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('shows each job that names a credential, waiting until an admin allows it', async () => {
+    const id = agent().id;
+    const uses = [
+      { agent_id: id, agent: 'web-1', job: 'db', allowed: false, present: true },
+      { agent_id: id, agent: 'web-1', job: 'shop', allowed: true, present: true },
+    ];
+    const fetchMock = mockApi(
+      routes('admin', [credential({ managed: true, uses })], {
+        'POST /api/v1/credentials/pg-main/allow': () => new Response(null, { status: 204 }),
+        'POST /api/v1/credentials/pg-main/disallow': () => new Response(null, { status: 204 }),
+      }),
+    );
+    renderApp('/credentials');
+    const row = await rowOf('pg-main');
+    const waiting = within(row).getByText('Waiting for approval').closest('li') as HTMLElement;
+    expect(await within(waiting).findByRole('link', { name: 'web-1/db' })).toHaveAttribute('href', `/jobs/${id}/db`);
+    const allowed = within(row).getByText('Allowed').closest('li') as HTMLElement;
+    expect(within(allowed).getByRole('link', { name: 'web-1/shop' })).toBeInTheDocument();
+
+    await userEvent.click(within(waiting).getByRole('button', { name: 'Allow' }));
+    await waitFor(() => expect(requestsTo(fetchMock, 'POST /api/v1/credentials/pg-main/allow')).toHaveLength(1));
+    expect(await requestsTo(fetchMock, 'POST /api/v1/credentials/pg-main/allow')[0].clone().json()).toEqual({ agent_id: id, job: 'db' });
+
+    await userEvent.click(within(allowed).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(requestsTo(fetchMock, 'POST /api/v1/credentials/pg-main/disallow')).toHaveLength(1));
+    expect(await requestsTo(fetchMock, 'POST /api/v1/credentials/pg-main/disallow')[0].clone().json()).toEqual({ agent_id: id, job: 'shop' });
+  });
+
+  it('marks an allowed job that is gone and gives a viewer no buttons', async () => {
+    const uses = [{ agent_id: agent().id, agent: 'web-1', job: 'old', allowed: true, present: false }];
+    mockApi(routes('viewer', [credential({ uses })]));
+    renderApp('/credentials');
+    const row = await rowOf('pg-main');
+    expect(within(row).getByText('Allowed, job gone')).toBeInTheDocument();
     expect(within(row).queryByRole('button')).not.toBeInTheDocument();
   });
 });

@@ -37,6 +37,8 @@ func TestEffectiveContents(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	f.allow(t, "db", web, "shop")
+
 	got, err := f.cat.Effective(ctx, web, []string{"age1z", "age1a"}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +64,7 @@ func TestEffectiveContents(t *testing.T) {
 		Policies:        policies,
 		DefaultPolicyId: "nightly",
 		Assignments:     map[string]string{"shop": assigned.ID},
-		Credentials:     []*agentpb.CredentialSpec{{Id: "db", User: "root", Password: "file-pw"}},
+		Credentials:     []*agentpb.CredentialSpec{{Id: "db", User: "root", Password: "file-pw", Jobs: []string{"shop"}}},
 	}
 	rev := got.GetRevision()
 	got.Revision = ""
@@ -161,13 +163,16 @@ func TestEffectiveCredentialsScoped(t *testing.T) {
 	f.inventory(t, web, job("old", "gone-db"))
 	f.inventory(t, web, job("shop", "web-db", "web-db", "missing-db"), job("blog"))
 	f.inventory(t, other, job("shop", "other-db"))
+	f.allow(t, "web-db", web, "shop")
+	f.allow(t, "gone-db", web, "old")
+	f.allow(t, "other-db", other, "shop")
 
 	tests := []struct {
 		agent uuid.UUID
 		want  []*agentpb.CredentialSpec
 	}{
-		{web, []*agentpb.CredentialSpec{{Id: "web-db", User: "u-web-db", Password: "pw-web-db"}}},         //nolint:gosec // test fixture
-		{other, []*agentpb.CredentialSpec{{Id: "other-db", User: "u-other-db", Password: "pw-other-db"}}}, //nolint:gosec // test fixture
+		{web, []*agentpb.CredentialSpec{{Id: "web-db", User: "u-web-db", Password: "pw-web-db", Jobs: []string{"shop"}}}},         //nolint:gosec // test fixture
+		{other, []*agentpb.CredentialSpec{{Id: "other-db", User: "u-other-db", Password: "pw-other-db", Jobs: []string{"shop"}}}}, //nolint:gosec // test fixture
 		{f.addAgent(t, "new"), nil},
 	}
 	for _, tt := range tests {

@@ -28,6 +28,8 @@ func TestCredentialLookup(t *testing.T) {
 		{name: "known credential", credential: "pg", want: agentpb.Status_STATUS_OK},
 		{name: "unknown credential", credential: "missing", want: agentpb.Status_STATUS_FAILED,
 			wantErr: "credential missing is not available on this agent"},
+		{name: "credential released to another job", credential: "billing", want: agentpb.Status_STATUS_FAILED,
+			wantErr: "credential billing is not released for job shop"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -46,7 +48,10 @@ func TestCredentialLookup(t *testing.T) {
 				return dockerx.ExecResult{}, nil
 			}
 			pol, p := execPolicy(t, "a")
-			p.Credentials = []*agentpb.CredentialSpec{{Id: "pg", User: "backup", Password: password}}
+			p.Credentials = []*agentpb.CredentialSpec{
+				{Id: "pg", User: "backup", Password: password, Jobs: []string{"shop"}},
+				{Id: "billing", User: "billing", Password: password, Jobs: []string{"billing"}},
+			}
 
 			r := fx.ex.Run(context.Background(), fx.job(), pol, p, agentpb.Trigger_TRIGGER_MANUAL)
 
@@ -71,17 +76,21 @@ func TestCredentialLookup(t *testing.T) {
 func TestCredentialLookupFunc(t *testing.T) {
 	p := &agentpb.EffectivePolicy{Credentials: []*agentpb.CredentialSpec{
 		{Id: "pg", User: "u1", Password: "pw1"}, {Id: "maria", User: "u2", Password: "pw2"},
+		{Id: "bound", User: "u3", Password: "pw3", Jobs: []string{"billing", "shop"}},
 	}}
 	tests := []struct {
-		id, wantUser, wantPassword, wantErr string
+		name, job, id, wantUser, wantPassword, wantErr string
 	}{
-		{id: "pg", wantUser: "u1", wantPassword: "pw1"},
-		{id: "maria", wantUser: "u2", wantPassword: "pw2"},
-		{id: "nope", wantErr: "credential nope is not available on this agent"},
+		{name: "unbound pg", job: "any", id: "pg", wantUser: "u1", wantPassword: "pw1"},
+		{name: "unbound maria", job: "any", id: "maria", wantUser: "u2", wantPassword: "pw2"},
+		{name: "unknown", job: "shop", id: "nope", wantErr: "credential nope is not available on this agent: an admin must allow it for this job on the hub"},
+		{name: "bound to job", job: "shop", id: "bound", wantUser: "u3", wantPassword: "pw3"},
+		{name: "bound to other jobs", job: "evil", id: "bound",
+			wantErr: "credential bound is not released for job evil: an admin must allow it on the hub"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.id, func(t *testing.T) {
-			cr, err := credentialLookup(p)(context.Background(), tt.id)
+		t.Run(tt.name, func(t *testing.T) {
+			cr, err := credentialLookup(p)(context.Background(), tt.job, tt.id)
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
 					t.Fatalf("err = %v, want %q", err, tt.wantErr)

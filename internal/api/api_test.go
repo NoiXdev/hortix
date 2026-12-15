@@ -47,6 +47,8 @@ func adminMutations(s seeded) []routeCase {
 		{http.MethodPost, "/api/v1/credentials", "/api/v1/credentials", map[string]any{"id": "c1", "user": "u", "password": "p"}},
 		{http.MethodPut, "/api/v1/credentials/{id}", "/api/v1/credentials/dbcred", map[string]any{"user": "u"}},
 		{http.MethodDelete, "/api/v1/credentials/{id}", "/api/v1/credentials/dbcred", nil},
+		{http.MethodPost, "/api/v1/credentials/{id}/allow", "/api/v1/credentials/dbcred/allow", map[string]any{"agent_id": s.agent.String(), "job": "shop"}},
+		{http.MethodPost, "/api/v1/credentials/{id}/disallow", "/api/v1/credentials/dbcred/disallow", map[string]any{"agent_id": s.agent.String(), "job": "shop"}},
 		{http.MethodPost, "/api/v1/users", "/api/v1/users", map[string]any{"username": "u1", "password": "u1-password-1", "role": "viewer"}},
 		{http.MethodPut, "/api/v1/users/{id}", "/api/v1/users/" + anyUserID, map[string]any{"role": "viewer"}},
 		{http.MethodDelete, "/api/v1/users/{id}", "/api/v1/users/" + anyUserID, nil},

@@ -127,6 +127,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/credentials/{id}/allow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release a credential to one job of one agent */
+        post: operations["allow-credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/credentials/{id}/disallow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw a credential's release to one job of one agent */
+        post: operations["disallow-credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/encryption/recipients": {
         parameters: {
             query?: never;
@@ -972,6 +1006,29 @@ export interface components {
             readonly $schema?: string;
             id: string;
         };
+        CredentialBindingInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/CredentialBindingInputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: uuid */
+            agent_id: string;
+            /** @description The agent's job the credential is released to */
+            job: string;
+        };
+        CredentialUseView: {
+            /** @description The agent's name */
+            agent: string;
+            /** Format: uuid */
+            agent_id: string;
+            /** @description An admin released the credential to this job */
+            allowed: boolean;
+            job: string;
+            /** @description The job is in the agent's latest inventory and names the credential */
+            present: boolean;
+        };
         CredentialView: {
             /** @description The config file no longer lists the credential, but a job still uses it */
             config_removed: boolean;
@@ -982,6 +1039,8 @@ export interface components {
             /** @description agent/job of each present job that uses the credential */
             used_by: string[] | null;
             user: string;
+            /** @description Every job that names the credential or that an admin released it to; the hub sends it only to allowed, present jobs */
+            uses: components["schemas"]["CredentialUseView"][] | null;
         };
         CredentialsOutputBody: {
             /**
@@ -2160,6 +2219,72 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "allow-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialBindingInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "disallow-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialBindingInputBody"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {

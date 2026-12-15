@@ -150,6 +150,16 @@ explicit `*-env` labels → image conventions (`MYSQL_ROOT_PASSWORD`, `MARIADB_R
 `MYSQL_USER`/`MYSQL_PASSWORD`, `POSTGRES_USER`/`POSTGRES_PASSWORD`, incl. `*_FILE` variants
 read via `docker exec cat`). Plain-text passwords in labels are **not supported** (anti-goal).
 
+**Credential release (2026-12-15).** Naming a hub credential in a label is not enough to get
+it: an admin releases a credential per (agent, job) on the Credentials page. The hub sends a
+credential to an agent only while one of the agent's present jobs names it and that job is
+released (`credential_bindings`); the pushed spec lists the released jobs, and the agent
+refuses the credential for any other job before it dumps or restores. A job that names an
+unreleased credential shows as "waiting for approval" and its dump fails with a message that
+says so. Migration 00016 released every reference that existed at upgrade time, so running
+setups keep working. A standalone agent's config credentials carry no job list and are not
+job-bound.
+
 ### 5.2 Hub-side configuration
 
 - **Targets:** S3 (endpoint, region, bucket, prefix, access key, secret, path-style flag) and

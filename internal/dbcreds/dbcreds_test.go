@@ -51,11 +51,14 @@ func TestResolve(t *testing.T) {
 			labels.DBSpec{Kind: labels.DBMySQL, PasswordEnv: "NOPE"}, nil, dbcreds.Credentials{}, "NOPE", "rootpw"},
 		{"credential without hub", nil, true, labels.DBSpec{Kind: labels.DBMySQL, Credential: "shop-db"}, nil, dbcreds.Credentials{}, `credential "shop-db" needs a hub`, ""},
 		{"credential via lookup", nil, true, labels.DBSpec{Kind: labels.DBMySQL, Credential: "shop-db"},
-			func(context.Context, string) (dbcreds.Credentials, error) {
+			func(_ context.Context, job, name string) (dbcreds.Credentials, error) {
+				if job != "shop" || name != "shop-db" {
+					return dbcreds.Credentials{}, errors.New("wrong job or name")
+				}
 				return dbcreds.Credentials{User: "hub", Password: "hubpw"}, nil
 			}, dbcreds.Credentials{User: "hub", Password: "hubpw"}, "", ""},
 		{"credential lookup error", nil, true, labels.DBSpec{Kind: labels.DBMySQL, Credential: "shop-db"},
-			func(context.Context, string) (dbcreds.Credentials, error) {
+			func(context.Context, string, string) (dbcreds.Credentials, error) {
 				return dbcreds.Credentials{}, errors.New("denied")
 			},
 			dbcreds.Credentials{}, `credential "shop-db"`, ""},
@@ -73,7 +76,7 @@ func TestResolve(t *testing.T) {
 				}
 				return dockerx.ExecResult{ExitCode: 1, Stderr: "no such file"}, nil
 			}
-			got, err := dbcreds.Resolve(context.Background(), eng, c, tc.db, tc.lookup)
+			got, err := dbcreds.Resolve(context.Background(), eng, c, "shop", tc.db, tc.lookup)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("err = %v, want containing %q", err, tc.wantErr)
@@ -102,7 +105,7 @@ func TestResolveFileUsesCat(t *testing.T) {
 		_, _ = io.WriteString(out, "pw\r\n")
 		return dockerx.ExecResult{}, nil
 	}
-	got, err := dbcreds.Resolve(context.Background(), eng, c, labels.DBSpec{Kind: labels.DBMySQL}, nil)
+	got, err := dbcreds.Resolve(context.Background(), eng, c, "shop", labels.DBSpec{Kind: labels.DBMySQL}, nil)
 	if err != nil || got.Password != "pw" {
 		t.Fatalf("got %+v, err %v", got, err)
 	}

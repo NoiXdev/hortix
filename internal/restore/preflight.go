@@ -91,7 +91,7 @@ func (r *Restorer) preflight(ctx context.Context, p Plan, job discovery.Job, arc
 		if !running[mem.Container.ID] {
 			return prepared{}, fmt.Errorf("database container %s is not running", containerName(mem))
 		}
-		cred, err := dbcreds.Resolve(ctx, r.eng, mem.Container, *mem.Spec.DB, r.lookup)
+		cred, err := dbcreds.Resolve(ctx, r.eng, mem.Container, mem.Spec.Job, *mem.Spec.DB, r.lookup)
 		if err != nil {
 			return prepared{}, fmt.Errorf("resolve credentials for %s: %w", containerName(mem), err)
 		}

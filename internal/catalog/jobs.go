@@ -190,8 +190,8 @@ func decodeProblems(raw string) ([]*agentpb.Problem, error) {
 
 // presentJob is a job of its agent's latest inventory.
 type presentJob struct {
-	agentName string
-	inv       *agentpb.InventoryJob
+	agentID, agentName string
+	inv                *agentpb.InventoryJob
 }
 
 // presentJobs returns the present jobs (see hub.Inventory: jobs.last_seen
@@ -200,7 +200,7 @@ type presentJob struct {
 // again, and its last inventory must not pin the credentials it used.
 func presentJobs(ctx context.Context, q querier, agentID string) ([]presentJob, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT a.name, j.inventory_json FROM jobs j
+		`SELECT a.id, a.name, j.inventory_json FROM jobs j
 		 JOIN orphans o ON o.agent_id = j.agent_id AND o.updated_at = j.last_seen
 		 JOIN agents a ON a.id = j.agent_id AND a.revoked_at IS NULL
 		 WHERE ? = '' OR j.agent_id = ?`, agentID, agentID)
@@ -212,7 +212,7 @@ func presentJobs(ctx context.Context, q querier, agentID string) ([]presentJob, 
 	for rows.Next() {
 		var pj presentJob
 		var raw string
-		if err := rows.Scan(&pj.agentName, &raw); err != nil {
+		if err := rows.Scan(&pj.agentID, &pj.agentName, &raw); err != nil {
 			return nil, fmt.Errorf("scan present job: %w", err)
 		}
 		pj.inv = &agentpb.InventoryJob{}

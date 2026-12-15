@@ -3,9 +3,18 @@ import type { Catalogue } from '../types.ts';
 export const deCredentials: Catalogue['credentials'] = {
   new: 'Neue Zugangsdaten',
   empty: 'Noch keine Zugangsdaten.',
-  columns: { id: 'ID', user: 'Benutzer', password: 'Passwort', usedBy: 'Verwendet von' },
+  columns: { id: 'ID', user: 'Benutzer', password: 'Passwort', jobs: 'Jobs' },
   passwordSet: 'Gesetzt',
   passwordMissing: 'Nicht gesetzt',
+  uses: {
+    waiting: 'Wartet auf Freigabe',
+    allowed: 'Freigegeben',
+    gone: 'Freigegeben, Job fehlt',
+    allow: 'Freigeben',
+    remove: 'Entziehen',
+    done: 'Zugangsdaten {id} für {job} freigegeben.',
+    removed: 'Freigabe von {id} für {job} entzogen.',
+  },
   form: {
     titleNew: 'Neue Zugangsdaten',
     titleEdit: 'Zugangsdaten {id} bearbeiten',

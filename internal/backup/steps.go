@@ -94,7 +94,7 @@ func (rn *run) resolve(ctx context.Context, m discovery.Member) (dbcreds.Credent
 	if !m.Container.Running {
 		return dbcreds.Credentials{}, fmt.Errorf("database container %s is not running", m.Container.Name)
 	}
-	cred, err := dbcreds.Resolve(ctx, rn.eng, m.Container, *m.Spec.DB, rn.opts.Lookup)
+	cred, err := dbcreds.Resolve(ctx, rn.eng, m.Container, m.Spec.Job, *m.Spec.DB, rn.opts.Lookup)
 	if err != nil {
 		return dbcreds.Credentials{}, fmt.Errorf("resolve credentials for %s: %w", m.Container.Name, err)
 	}

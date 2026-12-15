@@ -91,3 +91,89 @@ func TestCredentialPasswordWriteOnly(t *testing.T) {
 		t.Errorf("logs hold a secret: %s", logs)
 	}
 }
+
+type credentialUseResp struct {
+	AgentID string `json:"agent_id"`
+	Agent   string `json:"agent"`
+	Job     string `json:"job"`
+	Allowed bool   `json:"allowed"`
+	Present bool   `json:"present"`
+}
+
+func (f *fixture) credentialUses(t *testing.T, c *http.Cookie, id string) []credentialUseResp {
+	t.Helper()
+	all := decode[struct {
+		Credentials []struct {
+			ID   string              `json:"id"`
+			Uses []credentialUseResp `json:"uses"`
+		} `json:"credentials"`
+	}](t, f.do(request{method: http.MethodGet, path: "/api/v1/credentials", cookie: c})).Credentials
+	for _, cr := range all {
+		if cr.ID == id {
+			return cr.Uses
+		}
+	}
+	t.Fatalf("credential %s not listed", id)
+	return nil
+}
+
+// An admin releases a credential to one job of one agent and withdraws it
+// again; each change is audited and pushed to that agent only.
+func TestCredentialAllowDisallow(t *testing.T) {
+	f := newFixture(t)
+	s := f.seed()
+	adminC := f.adminCookie()
+	agent := s.agent.String()
+
+	if got := f.credentialUses(t, adminC, "dbcred"); !slices.Equal(got, []credentialUseResp{
+		{AgentID: agent, Agent: "web", Job: "shop", Allowed: false, Present: true},
+	}) {
+		t.Fatalf("uses before allow = %+v", got)
+	}
+
+	body := map[string]any{"agent_id": agent, "job": "shop"}
+	if w := f.do(request{method: http.MethodPost, path: "/api/v1/credentials/dbcred/allow", body: body, cookie: adminC}); w.Code != http.StatusNoContent {
+		t.Fatalf("allow: %d %s", w.Code, w.Body)
+	}
+	if got := f.waitPush(); got != agent {
+		t.Fatalf("push after allow = %q, want the agent %s", got, agent)
+	}
+	if got := f.credentialUses(t, f.viewerCookie(), "dbcred"); !slices.Equal(got, []credentialUseResp{
+		{AgentID: agent, Agent: "web", Job: "shop", Allowed: true, Present: true},
+	}) {
+		t.Fatalf("uses after allow = %+v", got)
+	}
+
+	if w := f.do(request{method: http.MethodPost, path: "/api/v1/credentials/dbcred/disallow", body: body, cookie: adminC}); w.Code != http.StatusNoContent {
+		t.Fatalf("disallow: %d %s", w.Code, w.Body)
+	}
+	if got := f.waitPush(); got != agent {
+		t.Fatalf("push after disallow = %q, want the agent %s", got, agent)
+	}
+	for _, action := range []string{"credential.allow", "credential.disallow"} {
+		rows := f.auditRows(action)
+		if len(rows) != 1 || !strings.Contains(rows[0], "admin "+action+" dbcred ") || !strings.Contains(rows[0], `"job":"shop"`) {
+			t.Errorf("audit rows for %s = %q", action, rows)
+		}
+	}
+
+	tests := []struct {
+		name string
+		path string
+		body map[string]any
+		code int
+	}{
+		{"disallow twice", "/api/v1/credentials/dbcred/disallow", body, http.StatusNotFound},
+		{"unknown credential", "/api/v1/credentials/ghost/allow", body, http.StatusNotFound},
+		{"unknown agent", "/api/v1/credentials/dbcred/allow", map[string]any{"agent_id": "00000000-0000-4000-8000-000000000001", "job": "shop"}, http.StatusNotFound},
+		{"empty job", "/api/v1/credentials/dbcred/allow", map[string]any{"agent_id": agent, "job": ""}, http.StatusUnprocessableEntity},
+		{"bad agent id", "/api/v1/credentials/dbcred/allow", map[string]any{"agent_id": "nope", "job": "shop"}, http.StatusUnprocessableEntity},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if w := f.do(request{method: http.MethodPost, path: tt.path, body: tt.body, cookie: adminC}); w.Code != tt.code {
+				t.Fatalf("status = %d, want %d: %s", w.Code, tt.code, w.Body)
+			}
+		})
+	}
+}

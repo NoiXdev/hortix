@@ -1948,11 +1948,15 @@ func (x *PolicySpec) GetKeepMonthly() int32 {
 	return 0
 }
 
+// CredentialSpec is a database login. jobs lists the agent's jobs an admin
+// released it to; the agent refuses it for any other job. A spec without
+// jobs (a standalone agent's config credential) is not job-bound.
 type CredentialSpec struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	User          string                 `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
 	Password      string                 `protobuf:"bytes,3,opt,name=password,proto3" json:"password,omitempty"`
+	Jobs          []string               `protobuf:"bytes,4,rep,name=jobs,proto3" json:"jobs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2006,6 +2010,13 @@ func (x *CredentialSpec) GetPassword() string {
 		return x.Password
 	}
 	return ""
+}
+
+func (x *CredentialSpec) GetJobs() []string {
+	if x != nil {
+		return x.Jobs
+	}
+	return nil
 }
 
 // RestoreSelection picks what a restore writes: everything, or the listed
@@ -2811,11 +2822,12 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"keep_daily\x18\x06 \x01(\x05R\tkeepDaily\x12\x1f\n" +
 	"\vkeep_weekly\x18\a \x01(\x05R\n" +
 	"keepWeekly\x12!\n" +
-	"\fkeep_monthly\x18\b \x01(\x05R\vkeepMonthly\"P\n" +
+	"\fkeep_monthly\x18\b \x01(\x05R\vkeepMonthly\"d\n" +
 	"\x0eCredentialSpec\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04user\x18\x02 \x01(\tR\x04user\x12\x1a\n" +
-	"\bpassword\x18\x03 \x01(\tR\bpassword\"c\n" +
+	"\bpassword\x18\x03 \x01(\tR\bpassword\x12\x12\n" +
+	"\x04jobs\x18\x04 \x03(\tR\x04jobs\"c\n" +
 	"\x10RestoreSelection\x12\x10\n" +
 	"\x03all\x18\x01 \x01(\bR\x03all\x12\x14\n" +
 	"\x05paths\x18\x02 \x03(\tR\x05paths\x12'\n" +

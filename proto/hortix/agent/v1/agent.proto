@@ -217,10 +217,14 @@ message PolicySpec {
   int32 keep_monthly = 8;
 }
 
+// CredentialSpec is a database login. jobs lists the agent's jobs an admin
+// released it to; the agent refuses it for any other job. A spec without
+// jobs (a standalone agent's config credential) is not job-bound.
 message CredentialSpec {
   string id = 1;
   string user = 2;
   string password = 3;
+  repeated string jobs = 4;
 }
 
 // RestoreSelection picks what a restore writes: everything, or the listed

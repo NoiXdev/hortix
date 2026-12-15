@@ -141,6 +141,7 @@ export function credential(over: Partial<CredentialFixture> = {}): CredentialFix
     password_set: true,
     used_by: [],
     user: 'postgres',
+    uses: [],
     ...over,
   };
 }

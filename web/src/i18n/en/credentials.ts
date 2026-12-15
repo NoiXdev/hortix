@@ -1,9 +1,18 @@
 export const enCredentials = {
   new: 'New credential',
   empty: 'No credentials yet.',
-  columns: { id: 'ID', user: 'User', password: 'Password', usedBy: 'Used by' },
+  columns: { id: 'ID', user: 'User', password: 'Password', jobs: 'Jobs' },
   passwordSet: 'Set',
   passwordMissing: 'Not set',
+  uses: {
+    waiting: 'Waiting for approval',
+    allowed: 'Allowed',
+    gone: 'Allowed, job gone',
+    allow: 'Allow',
+    remove: 'Remove',
+    done: 'Credential {id} allowed for {job}.',
+    removed: 'Credential {id} no longer allowed for {job}.',
+  },
   form: {
     titleNew: 'New credential',
     titleEdit: 'Edit credential {id}',
