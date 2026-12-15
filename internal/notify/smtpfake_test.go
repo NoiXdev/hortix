@@ -114,11 +114,20 @@ func (s *smtpServer) session(c net.Conn) {
 	defer func() { _ = c.Close() }()
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 	m := smtpMail{TLS: s.implicit}
-	defer func() {
+	// The session is recorded before the reply to QUIT, since the client
+	// returns as soon as it reads that reply and the test then reads the
+	// sessions; a session that ends without QUIT is recorded on return.
+	recorded := false
+	record := func() {
+		if recorded {
+			return
+		}
+		recorded = true
 		s.mu.Lock()
 		s.mails = append(s.mails, m)
 		s.mu.Unlock()
-	}()
+	}
+	defer record()
 	tc := textproto.NewConn(c)
 	reply := func(lines ...string) {
 		for i, l := range lines {
@@ -192,6 +201,7 @@ func (s *smtpServer) session(c net.Conn) {
 		case "RSET", "NOOP":
 			reply("250 ok")
 		case "QUIT":
+			record()
 			reply("221 bye")
 			return
 		default:
