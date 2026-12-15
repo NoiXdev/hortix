@@ -56,6 +56,7 @@ export const deJobPage: Catalogue['jobPage'] = {
     archive: 'Archiv',
     size: 'Größe',
     noArchive: 'keins',
+    recipients: { title: 'Verschlüsselt für', notRecorded: 'nicht erfasst' },
     error: 'Fehler',
     warnings: 'Warnungen',
     problems: 'Label-Probleme',

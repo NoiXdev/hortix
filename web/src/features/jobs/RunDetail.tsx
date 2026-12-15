@@ -9,6 +9,7 @@ import { POLL_MS } from '../../lib/queryClient.ts';
 import { useRouteNavigate } from '../../lib/routeNavigate.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { RunStatusBadge } from '../../ui/status.tsx';
+import { manifestRecipients } from './manifestRecipients.ts';
 import { formatDuration, runDuration } from './duration.ts';
 
 /**
@@ -43,6 +44,7 @@ export function RunDetail() {
   const outcomes = result?.targets ?? [];
   const warnings = result?.warnings ?? [];
   const problems = result?.problems ?? [];
+  const recipients = manifestRecipients(result?.manifest);
   const targetName = (tid: string) => targets.data?.find((x) => x.id === tid)?.name ?? tid;
   // The facts as text where they are text; the rest drawn by the list's
   // `value` render prop, by key.
@@ -75,6 +77,23 @@ export function RunDetail() {
           value={(item) => drawn[item.key ?? '']}
         />
       </Card>
+
+      {result && (
+        <section aria-label={t('jobPage.run.recipients.title')} className="flex flex-col gap-2">
+          <h2 className="text-base font-semibold">{t('jobPage.run.recipients.title')}</h2>
+          {recipients ? (
+            <ul className="flex flex-col gap-1">
+              {recipients.map((k) => (
+                <li key={k} className="break-all font-mono text-xs">
+                  {k}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t('jobPage.run.recipients.notRecorded')}</p>
+          )}
+        </section>
+      )}
 
       {result?.error && (
         <Callout tone="danger" role="group" aria-label={t('jobPage.run.error')} title={t('jobPage.run.error')} titleAs="h2">

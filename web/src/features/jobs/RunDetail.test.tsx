@@ -87,6 +87,20 @@ describe('RunDetail', () => {
     expect(await screen.findByText('Running')).toBeInTheDocument();
   });
 
+  it('lists the recipients the archive was encrypted to, or says they were not recorded', async () => {
+    const withKeys = run({ result: { ...partial.result!, manifest: { recipients: ['age1aaa', 'age1bbb'] } } });
+    mockApi(routes({ [`GET /api/v1/runs/${RUN_ID}`]: () => json(withKeys) }));
+    const view = renderApp(PATH);
+    const list = await screen.findByRole('region', { name: 'Encrypted to' });
+    expect(within(list).getByText('age1aaa')).toBeInTheDocument();
+    expect(within(list).getByText('age1bbb')).toBeInTheDocument();
+    view.unmount();
+    mockApi(routes());
+    renderApp(PATH);
+    const none = await screen.findByRole('region', { name: 'Encrypted to' });
+    expect(within(none).getByText('not recorded')).toBeInTheDocument();
+  });
+
   it('shows the problem when the run is not found', async () => {
     mockApi(routes({ [`GET /api/v1/runs/${RUN_ID}`]: () => problem(404, 'run not found') }));
     renderApp(PATH);

@@ -54,6 +54,7 @@ export const enJobPage = {
     archive: 'Archive',
     size: 'Size',
     noArchive: 'none',
+    recipients: { title: 'Encrypted to', notRecorded: 'not recorded' },
     error: 'Error',
     warnings: 'Warnings',
     problems: 'Label problems',

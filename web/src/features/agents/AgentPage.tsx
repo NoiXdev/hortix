@@ -26,6 +26,7 @@ import { useRouteNavigate } from '../../lib/routeNavigate.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { JobsTable } from '../jobs/JobsTable.tsx';
+import { EncryptionKeysCard } from './EncryptionKeysCard.tsx';
 import { RenameForm } from './RenameForm.tsx';
 
 /** AgentPage is the host page, keyed by the agent id: details (an offline
@@ -128,6 +129,8 @@ export function AgentPage() {
           value={(item) => drawn[item.key ?? '']}
         />
       </Card>
+
+      <EncryptionKeysCard id={a.id} encryption={a.encryption} canEdit={canManage} />
 
       {orphans.length > 0 && (
         <section className="flex flex-col gap-3">

@@ -15,6 +15,7 @@ const detail = {
   created_at: '2026-12-01T10:00:00Z',
   timezone: 'Europe/Berlin',
   orphans: [{ container: 'stray', label: 'hortix.schedule', message: 'unknown label' }],
+  encryption: { hub_wide: [], keys: [], problem: '' },
 };
 
 function routes(role: 'admin' | 'viewer', overrides = {}) {
