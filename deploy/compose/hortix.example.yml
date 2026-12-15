@@ -47,7 +47,7 @@ encryption:
   # Optional: keys for the archives of one host only (for example one per
   # customer), added to the hub's keys. `name` is the host's name as shown in
   # the hub; it must match exactly, and exactly one active host may carry it.
-  # Only X25519 keys (age1...) are accepted here, at most 32 per host.
+  # Only X25519 keys (age1...) are accepted here.
   # agents:
   #   - name: shop-prod
   #     recipients:
