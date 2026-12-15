@@ -48,6 +48,9 @@ type hubProc struct {
 	// pushAll pushes every online agent's policy (h.pusher; tests swap it).
 	pushAll func(context.Context) error
 	keys    *hubKeys
+	// keyLog logs how encryption.agents entries meet the hosts after an
+	// enrolment, rename, revoke or config apply.
+	keyLog *catalog.KeyLog
 	// The restores: records, archive listing and orchestration (the API
 	// reaches them through an adapter, Plan 5 Task 6).
 	restoreStore *restores.Store
@@ -74,6 +77,7 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 	h.ca = ca.New(st, box, d.Now)
 	h.enroll = enroll.New(db, d.Now)
 	h.catalog = catalog.New(db, box, d.Now)
+	h.keyLog = catalog.NewKeyLog(h.catalog, d.Log)
 	h.auth = &auth.Service{DB: db, Now: d.Now, Log: d.Log, Box: box}
 	h.setup = &auth.Setup{Store: st, Service: h.auth}
 	h.runs = &runs.Service{DB: db, Now: d.Now, Log: d.Log, Drain: h.drain}
@@ -108,6 +112,7 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 // failure is logged (the revoke itself stands).
 func (h *hubProc) revoked(ctx context.Context, agentID uuid.UUID) {
 	h.reg.Cut(agentID)
+	h.keyLog.NameFreed(ctx, agentID)
 	if err := h.restores.AgentRevoked(context.WithoutCancel(ctx), agentID); err != nil {
 		h.log.ErrorContext(ctx, "end the restores of a revoked agent", "agent_id", agentID.String(), "error", err)
 	}
@@ -140,7 +145,8 @@ func (h *hubProc) prepare(ctx context.Context) error {
 }
 
 // apply makes the file's targets, policies, credentials and users the
-// managed items. Reconcile warnings are logged and returned.
+// managed items. Reconcile warnings are logged and returned, and so is
+// (at info level) every encryption.agents entry that matches no host.
 func (h *hubProc) apply(ctx context.Context, f config.File) ([]string, error) {
 	warnings, err := h.catalog.Reconcile(ctx, f)
 	if err != nil {
@@ -149,6 +155,7 @@ func (h *hubProc) apply(ctx context.Context, f config.File) ([]string, error) {
 	for _, w := range warnings {
 		h.log.WarnContext(ctx, "config", "warning", w)
 	}
+	h.keyLog.Unmatched(ctx)
 	if err := h.auth.ReconcileUsers(ctx, f.Users); err != nil {
 		return nil, err
 	}
@@ -209,8 +216,10 @@ const enrolPushTimeout = 2 * time.Minute
 // agents enrolled before: every online agent gets its policy again. The new
 // agent is not connected yet and gets its own when it connects. The push
 // outlives the enrolment, bounded by enrolPushTimeout and the hub's drain;
-// a failure is logged.
-func (h *hubProc) enrolled(_ context.Context, agentID uuid.UUID) {
+// a failure is logged. Whether the new name now gets or makes ambiguous a
+// config entry is logged first.
+func (h *hubProc) enrolled(reqCtx context.Context, agentID uuid.UUID) {
+	h.keyLog.NameTaken(reqCtx, agentID)
 	ctx, cancel := context.WithTimeout(h.drain, enrolPushTimeout)
 	go func() {
 		defer cancel()

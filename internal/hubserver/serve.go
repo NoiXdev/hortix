@@ -113,7 +113,7 @@ func (h *hubProc) apiHandler(publicURL, grpcPublicAddr, configPath string, start
 	metricsH, healthH := h.metricsHandlers(started)
 	return api.New(api.Deps{
 		Auth: h.auth, Setup: h.setup, Enroll: h.enroll, Catalog: h.catalog, Runs: h.runs, Notify: h.notify,
-		Registry: h.reg, Pusher: h.pusher, HubKey: h.keys, Reload: h.reload,
+		Registry: h.reg, Pusher: h.pusher, HubKey: h.keys, AgentKeys: h.keyLog, Reload: h.reload,
 		Restores: restoreAPI{Orchestrator: h.restores, store: h.restoreStore, lister: h.archives},
 		CAPin:    h.ca.Pin, PublicURL: publicURL, HubURL: grpcPublicAddr, ConfigPath: configPath, Version: h.d.Version, Now: h.d.Now, Log: h.log,
 		Metrics: metricsH, Health: healthH,

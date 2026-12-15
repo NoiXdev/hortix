@@ -42,6 +42,12 @@ type Pusher interface {
 	PushAll(ctx context.Context) error
 }
 
+// AgentKeyLog logs how the config file's encryption.agents entries match
+// the hosts after a host took a name.
+type AgentKeyLog interface {
+	NameTaken(ctx context.Context, agentID uuid.UUID)
+}
+
 // HubKeyAPI is the hub's own age key as the API exposes it.
 type HubKeyAPI interface {
 	// Recipients returns every recipient archives are encrypted to.
@@ -74,7 +80,10 @@ type Deps struct {
 	Registry Registry
 	Pusher   Pusher
 	HubKey   HubKeyAPI
-	Restores Restores
+	// AgentKeys, when set, logs after a rename whether the new name now
+	// gets or makes ambiguous a config entry of encryption.agents.
+	AgentKeys AgentKeyLog
+	Restores  Restores
 	// Reload re-reads the config file and returns the reconcile warnings.
 	// Its error is shown to the caller as a 422 listing its lines, so it
 	// must hold config errors only, which are secret-free.

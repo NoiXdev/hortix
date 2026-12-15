@@ -239,6 +239,9 @@ func (s *server) renameAgent(ctx context.Context, in *renameAgentInput) (*struct
 		return nil, err
 	}
 	s.audit(ctx, actor(ctx), "agent.rename", id.String(), renameAudit{Name: in.Body.Name})
+	if s.d.AgentKeys != nil {
+		s.d.AgentKeys.NameTaken(ctx, id)
+	}
 	// Config keys apply by name: the renamed agent and its old and new
 	// namesakes may all change.
 	s.pushAsync(ctx, "agent.rename", s.d.Pusher.PushAll)

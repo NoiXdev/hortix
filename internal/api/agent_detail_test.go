@@ -136,6 +136,10 @@ func TestRenameAgent(t *testing.T) {
 	if len(rows) != 1 || !strings.HasPrefix(rows[0], "admin agent.rename "+s.agent.String()+" ") {
 		t.Errorf("audit rows = %q, want one rename row", rows)
 	}
+	// Only the successful rename logs how config keys now match.
+	if got := f.keyLog.names(); len(got) != 1 || got[0] != s.agent {
+		t.Errorf("key log ran for %v, want only %s", got, s.agent)
+	}
 }
 
 func TestJobsFilterByAgent(t *testing.T) {

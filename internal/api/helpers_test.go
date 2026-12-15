@@ -62,6 +62,7 @@ type fixture struct {
 	sender *fakeSender
 	reg    *fakeRegistry
 	pusher *fakePusher
+	keyLog *fakeKeyLog
 	key    *fakeHubKey
 	rest   *fakeRestores
 	logs   *syncBuf
@@ -97,6 +98,7 @@ func newFixture(t *testing.T, opts ...option) *fixture {
 		clk:    &clock{now: t0},
 		reg:    &fakeRegistry{online: map[uuid.UUID]bool{}},
 		pusher: &fakePusher{calls: make(chan string, 16)},
+		keyLog: &fakeKeyLog{},
 		key:    &fakeHubKey{},
 		rest:   newFakeRestores(),
 		logs:   &syncBuf{},
@@ -112,7 +114,7 @@ func newFixture(t *testing.T, opts ...option) *fixture {
 		Senders: map[string]notify.Sender{"email": f.sender, "webhook": f.sender}}
 	d := Deps{
 		Auth: f.auth, Setup: f.setup, Enroll: f.enroll, Catalog: f.cat, Runs: f.runs, Notify: f.notify,
-		Registry: f.reg, Pusher: f.pusher, HubKey: f.key, Restores: f.rest,
+		Registry: f.reg, Pusher: f.pusher, HubKey: f.key, Restores: f.rest, AgentKeys: f.keyLog,
 		Reload: func(ctx context.Context) ([]string, error) {
 			f.reloadMu.Lock()
 			fn := f.reload

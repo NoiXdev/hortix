@@ -93,6 +93,24 @@ func (p *fakePusher) PushAll(context.Context) error {
 	return nil
 }
 
+// fakeKeyLog records the agents NameTaken ran for.
+type fakeKeyLog struct {
+	mu    sync.Mutex
+	taken []uuid.UUID
+}
+
+func (k *fakeKeyLog) NameTaken(_ context.Context, id uuid.UUID) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.taken = append(k.taken, id)
+}
+
+func (k *fakeKeyLog) names() []uuid.UUID {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return append([]uuid.UUID(nil), k.taken...)
+}
+
 // fakeHubKey reveals hubIdentity once, or never when it is not kept.
 type fakeHubKey struct {
 	mu      sync.Mutex
