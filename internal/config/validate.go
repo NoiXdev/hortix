@@ -259,30 +259,17 @@ func (v *validator) encryption(e Encryption) {
 	}
 }
 
-// ValidRecipient checks that s, trimmed, is exactly one age recipient
-// (X25519 or post-quantum hybrid), the kinds encryption.recipients accepts.
-// The error starts with "invalid age recipient"; callers prefix the field.
-func ValidRecipient(s string) error {
-	_, err := CanonicalRecipient(s)
-	return err
-}
-
-// CanonicalRecipient returns the stored form of s: the string of the one age
-// recipient s holds once trimmed. s must be a single line, so no comment
-// line can hide in it.
-func CanonicalRecipient(s string) (string, error) {
-	_, canon, err := parseOneRecipient(s)
-	return canon, err
-}
-
 // errPQAgentKey refuses a post-quantum per-host key: age encrypts to
 // post-quantum and X25519 recipients only separately, and the hub's own key
 // (in every host's list) is X25519, so every backup of the host would fail.
 var errPQAgentKey = errors.New("post-quantum keys cannot be combined with the hub's key; use an X25519 key (age1...)")
 
-// CanonicalAgentRecipient is CanonicalRecipient for a per-host key
-// (encryption.agents and the web interface): it accepts X25519 recipients
-// only.
+// CanonicalAgentRecipient returns the stored form of a per-host key
+// (encryption.agents and the web interface): the string of the one X25519
+// age recipient s holds once trimmed. s must be a single line, so no
+// comment line or second key can hide in it. A malformed entry's error
+// starts with "invalid age recipient"; a post-quantum key gets
+// errPQAgentKey. Callers prefix the field.
 func CanonicalAgentRecipient(s string) (string, error) {
 	r, canon, err := parseOneRecipient(s)
 	if err != nil {

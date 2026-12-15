@@ -193,6 +193,10 @@ func TestCanonicalAgentRecipient(t *testing.T) {
 		{"surrounding space", " " + testRecipientA + " \r\n", testRecipientA, ""},
 		{"hybrid", hybrid.Recipient().String(), "", pqAgentKey},
 		{"comment line", "# note\n" + testRecipientA, "", "invalid age recipient: must be a single line"},
+		{"two keys", testRecipientA + "\n" + testRecipientB, "", "invalid age recipient: must be a single line"},
+		{"inner carriage return", testRecipientA + "\r" + testRecipientB, "", "invalid age recipient: must be a single line"},
+		{"empty", "", "", "invalid age recipient"},
+		{"comment only", "# key", "", "invalid age recipient"},
 		{"nonsense", "nonsense", "", "invalid age recipient"},
 	}
 	for _, tt := range tests {
@@ -206,67 +210,6 @@ func TestCanonicalAgentRecipient(t *testing.T) {
 			}
 			if err != nil || got != tt.want {
 				t.Fatalf("CanonicalAgentRecipient(%q) = %q, %v; want %q", tt.in, got, err, tt.want)
-			}
-		})
-	}
-}
-
-func TestCanonicalRecipient(t *testing.T) {
-	hybrid, err := age.GenerateHybridIdentity()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tests := []struct {
-		name, in, want string
-	}{
-		{"x25519", testRecipientA, testRecipientA},
-		{"surrounding space", " " + testRecipientA + " \r\n", testRecipientA},
-		{"hybrid", "\t" + hybrid.Recipient().String(), hybrid.Recipient().String()},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := CanonicalRecipient(tt.in)
-			if err != nil || got != tt.want {
-				t.Fatalf("CanonicalRecipient(%q) = %q, %v; want %q", tt.in, got, err, tt.want)
-			}
-		})
-	}
-	if got, err := CanonicalRecipient("# note\n" + testRecipientA); err == nil {
-		t.Fatalf("CanonicalRecipient with a comment line = %q, want an error", got)
-	}
-}
-
-func TestValidRecipient(t *testing.T) {
-	hybrid, err := age.GenerateHybridIdentity()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tests := []struct {
-		name string
-		in   string
-		want string // substring of the error; "" means valid
-	}{
-		{"x25519", testRecipientA, ""},
-		{"surrounding space", "  " + testRecipientA + "\n", ""},
-		{"hybrid", hybrid.Recipient().String(), ""},
-		{"empty", "", "invalid age recipient"},
-		{"comment only", "# key", "invalid age recipient"},
-		{"nonsense", "nonsense", "invalid age recipient"},
-		{"two keys", testRecipientA + "\n" + testRecipientB, "invalid age recipient: must be a single line"},
-		{"comment line", "# note\n" + testRecipientA, "invalid age recipient: must be a single line"},
-		{"inner carriage return", testRecipientA + "\r" + testRecipientB, "invalid age recipient: must be a single line"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := ValidRecipient(tt.in)
-			if tt.want == "" {
-				if err != nil {
-					t.Fatalf("ValidRecipient(%q) = %v, want nil", tt.in, err)
-				}
-				return
-			}
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("ValidRecipient(%q) = %v, want an error containing %q", tt.in, err, tt.want)
 			}
 		})
 	}
