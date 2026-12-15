@@ -101,6 +101,18 @@ describe('RunDetail', () => {
     expect(within(none).getByText('not recorded')).toBeInTheDocument();
   });
 
+  it('has no recipients section for a run without an archive', async () => {
+    mockApi(
+      routes({
+        [`GET /api/v1/runs/${RUN_ID}`]: () =>
+          json(run({ status: 'failed', archive_name: '', size_bytes: 0, result: { error: 'docker daemon unreachable', problems: null, steps: null, targets: null, warnings: null } })),
+      }),
+    );
+    renderApp(PATH);
+    expect(await screen.findByText('docker daemon unreachable')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Encrypted to' })).not.toBeInTheDocument();
+  });
+
   it('shows the problem when the run is not found', async () => {
     mockApi(routes({ [`GET /api/v1/runs/${RUN_ID}`]: () => problem(404, 'run not found') }));
     renderApp(PATH);

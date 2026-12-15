@@ -45,6 +45,9 @@ export function RunDetail() {
   const warnings = result?.warnings ?? [];
   const problems = result?.problems ?? [];
   const recipients = manifestRecipients(result?.manifest);
+  // A run that wrote no archive (a failed one) has no manifest and nothing
+  // was encrypted, so it gets no recipients section.
+  const archived = result?.manifest != null;
   const targetName = (tid: string) => targets.data?.find((x) => x.id === tid)?.name ?? tid;
   // The facts as text where they are text; the rest drawn by the list's
   // `value` render prop, by key.
@@ -78,7 +81,7 @@ export function RunDetail() {
         />
       </Card>
 
-      {result && (
+      {archived && (
         <section aria-label={t('jobPage.run.recipients.title')} className="flex flex-col gap-2">
           <h2 className="text-base font-semibold">{t('jobPage.run.recipients.title')}</h2>
           {recipients ? (
