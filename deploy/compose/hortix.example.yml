@@ -44,6 +44,14 @@ encryption:
   # standalone agent (no hub) needs at least one.
   # recipients:
   #   - age1...
+  # Optional: keys for the archives of one host only (for example one per
+  # customer), added to the hub's keys. `name` is the host's name as shown in
+  # the hub; it must match exactly, and exactly one active host may carry it.
+  # Only X25519 keys (age1...) are accepted here, at most 32 per host.
+  # agents:
+  #   - name: shop-prod
+  #     recipients:
+  #       - age1...
   # false: the hub forgets its private key once it was shown in the UI;
   # restores then need your saved copy.
   keep_private_key: true

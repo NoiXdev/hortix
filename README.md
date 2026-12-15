@@ -25,6 +25,9 @@ cannot lose.
   container for a consistent copy. One encrypted archive per job.
 - **Hub and agents**: a central hub with an agent on each Docker host, an
   all-in-one mode for a single server, and a standalone agent mode without a hub.
+- **Encryption keys per host**: besides the hub's keys, archives of a host can be
+  encrypted to keys of its own (for example one per customer), set on the
+  host's page or in the config file (`encryption.agents`).
 - **Policies** with cron schedules and grandfather-father-son retention,
   **storage targets** (S3-compatible and SFTP) and credentials. Define them in
   a config file (read-only in the web interface) or in the web interface.
