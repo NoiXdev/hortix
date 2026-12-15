@@ -181,6 +181,42 @@ func TestValidateGlobalHybridRecipient(t *testing.T) {
 	}
 }
 
+// The hub's key is X25519 and in every list the hub sends, so a hub refuses
+// post-quantum keys in encryption.recipients; a standalone agent (Validate
+// alone) keeps them.
+func TestValidateHub(t *testing.T) {
+	hybrid, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pq := hybrid.Recipient().String()
+	tests := []struct {
+		name       string
+		recipients []string
+		want       string
+	}{
+		{"none", nil, ""},
+		{"x25519", []string{testRecipientA, testRecipientB}, ""},
+		{"comment and x25519", []string{"# offsite\n" + testRecipientA}, ""},
+		{"hybrid", []string{testRecipientA, pq}, "encryption.recipients[1]: " + pqAgentKey},
+		{"hybrid among lines", []string{testRecipientA + "\n" + pq}, "encryption.recipients[0]: " + pqAgentKey},
+		{"invalid is Validate's", []string{"nonsense"}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := validFile()
+			f.Encryption.Recipients = tt.recipients
+			errs := ValidateHub(f)
+			switch {
+			case tt.want == "" && len(errs) != 0:
+				t.Fatalf("errors = %v, want none", errs)
+			case tt.want != "" && (len(errs) != 1 || errs[0].Error() != tt.want):
+				t.Fatalf("errors = %v, want [%s]", errs, tt.want)
+			}
+		})
+	}
+}
+
 func TestCanonicalAgentRecipient(t *testing.T) {
 	hybrid, err := age.GenerateHybridIdentity()
 	if err != nil {

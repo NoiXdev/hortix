@@ -31,11 +31,11 @@ import (
 //     a whole; an entry whose name more than one active agent has applies to
 //     none of them and adds a warning
 //
-// The file is validated first (config.Validate); a failure is ErrInvalid and
-// changes nothing. Users and the rest of encryption are not part of the
+// The file is validated first (config.Validate and, the catalog being the
+// hub's, config.ValidateHub); a failure is ErrInvalid and changes nothing. Users and the rest of encryption are not part of the
 // catalog.
 func (c *Catalog) Reconcile(ctx context.Context, f config.File) ([]string, error) {
-	if errs := config.Validate(f); len(errs) > 0 {
+	if errs := append(config.Validate(f), config.ValidateHub(f)...); len(errs) > 0 {
 		return nil, fmt.Errorf("reconcile config: %w", invalid(errs...))
 	}
 	r := &reconciler{c: c, now: millis(c.now())}

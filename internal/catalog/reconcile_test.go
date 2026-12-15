@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"filippo.io/age"
+
 	"github.com/noixdev/hortix/internal/config"
 	"github.com/noixdev/hortix/internal/retention"
 )
@@ -339,6 +341,10 @@ func TestReconcile(t *testing.T) {
 
 func TestReconcileInvalid(t *testing.T) {
 	ctx := context.Background()
+	hybrid, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name  string
 		setup func(t *testing.T, f *fixture)
@@ -352,6 +358,9 @@ func TestReconcileInvalid(t *testing.T) {
 				f.Targets = append(f.Targets, config.Target{ID: "b", Name: "Main", Type: "s3",
 					S3: &config.S3{Bucket: "b", AccessKey: "a", SecretKey: "s"}})
 			}), `targets[1].name: duplicate name "Main"`},
+		{"post-quantum key next to the hub's", nil,
+			fileWith(func(f *config.File) { f.Encryption.Recipients = []string{hybrid.Recipient().String()} }),
+			"encryption.recipients[0]: post-quantum keys cannot be combined with the hub's key"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

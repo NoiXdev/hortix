@@ -23,7 +23,9 @@ Goal: an archive is additionally encrypted to keys that belong to the agent
   be combined with the hub's key; use an X25519 key (age1...)", because age
   cannot encrypt one archive to post-quantum and X25519 recipients together
   and the hub's own key, on every archive, is X25519. (Ruling after the
-  first build; `encryption.recipients` keeps accepting both kinds.)
+  first build. A later fix applies the same rule to `encryption.recipients`
+  on a hub (`config.ValidateHub`, run by reconcile); a standalone agent, with
+  no hub key, keeps accepting both kinds there.)
 - Settable in the web interface (host page) and declarable in the hub's config
   file before the agent enrolls (the infra role `noixdev.infra.hortix` passes
   the config file through and relies on it).
@@ -95,7 +97,8 @@ encryption:
 - `encryption.agents[].name` is required and unique within the file;
   `recipients` must be non-empty; each entry must be exactly one X25519 age
   recipient on one line (post-quantum keys are refused with the message
-  under Goals). `encryption.recipients` keeps its looser check.
+  under Goals). `encryption.recipients` keeps its looser check, except that a
+  hub refuses post-quantum keys there too.
 - On load and reload the hub reconciles: for every config entry it finds the
   active (not revoked) agents with that name.
   - Exactly one: its managed recipients become the config list (replacing any

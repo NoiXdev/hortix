@@ -259,10 +259,31 @@ func (v *validator) encryption(e Encryption) {
 	}
 }
 
-// errPQAgentKey refuses a post-quantum per-host key: age encrypts to
-// post-quantum and X25519 recipients only separately, and the hub's own key
-// (in every host's list) is X25519, so every backup of the host would fail.
+// errPQAgentKey refuses a post-quantum key wherever the hub's key joins it:
+// age encrypts to post-quantum and X25519 recipients only separately, and the
+// hub's own key (in every host's list) is X25519, so every backup would fail.
 var errPQAgentKey = errors.New("post-quantum keys cannot be combined with the hub's key; use an X25519 key (age1...)")
+
+// ValidateHub checks what only a hub needs on top of Validate: the hub's own
+// X25519 key joins encryption.recipients in every policy, so a post-quantum
+// key there would fail every backup. A standalone agent has no hub key and
+// keeps them. Entries Validate refuses are left to it.
+func ValidateHub(f File) []error {
+	var errs []error
+	for i, r := range f.Encryption.Recipients {
+		rs, err := age.ParseRecipients(strings.NewReader(r)) //nolint:staticcheck // X25519 recipients are the default kind
+		if err != nil {
+			continue
+		}
+		for _, rc := range rs {
+			if _, ok := rc.(*age.X25519Recipient); !ok {
+				errs = append(errs, fmt.Errorf("encryption.recipients[%d]: %w", i, errPQAgentKey))
+				break
+			}
+		}
+	}
+	return errs
+}
 
 // CanonicalAgentRecipient returns the stored form of a per-host key
 // (encryption.agents and the web interface): the string of the one X25519

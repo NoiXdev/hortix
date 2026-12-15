@@ -41,7 +41,8 @@ encryption:
   # Optional: extra age recipients every archive is also encrypted to. The hub
   # has its own key, so none are needed; add your own (from `hortix keygen`)
   # to be able to restore without the hub. Keep the identities offline. A
-  # standalone agent (no hub) needs at least one.
+  # standalone agent (no hub) needs at least one. With a hub, only X25519
+  # keys (age1...): post-quantum keys cannot be combined with the hub's key.
   # recipients:
   #   - age1...
   # Optional: keys for the archives of one host only (for example one per
