@@ -1,4 +1,31 @@
-## 1.0.0-rc.1 (2026-12-15)
+## [1.0.0-rc.2](https://github.com/NoiXdev/hortix/compare/v1.0.0-rc.1...v1.0.0-rc.2) (2026-12-15)
+
+
+### Features
+
+* **api:** manage a host's encryption keys ([9458b22](https://github.com/NoiXdev/hortix/commit/9458b22e73e0c271c6529308b22c80853bebc4c9))
+* **archive:** record the recipients an archive is encrypted to ([877825b](https://github.com/NoiXdev/hortix/commit/877825bf30e82988058394b97ed96ca9f4c7d9d3))
+* **catalog:** encryption keys per agent ([d38ea14](https://github.com/NoiXdev/hortix/commit/d38ea14f97ba48b8c56f91806d4724eea27283df))
+* **hub:** push policies after an enrolment ([df4accc](https://github.com/NoiXdev/hortix/commit/df4accc14344342380729f46f2bb52b9b77f05fa))
+* log when per-host config keys start or stop matching a host ([063a65e](https://github.com/NoiXdev/hortix/commit/063a65ee6e8ba6ef6b48baf4f7304a6c9bc914d9))
+* **web:** encryption keys on the host page ([93411fd](https://github.com/NoiXdev/hortix/commit/93411fdc7cd4bca8419affc77f86cc29b8db4884))
+
+
+### Bug Fixes
+
+* **api:** log for the old name when a host is renamed ([89d0682](https://github.com/NoiXdev/hortix/commit/89d06827a02e2b16de348ecec2e440a85de88005))
+* **hubserver:** read the key log off the enrol RPC path ([44656f5](https://github.com/NoiXdev/hortix/commit/44656f5b2a4d4f34c03f54eba579a2270f4191a5))
+* refuse post-quantum keys as per-host keys ([60f30b5](https://github.com/NoiXdev/hortix/commit/60f30b539348b6c23df814d10b2b07f5abc635d3))
+* refuse post-quantum keys in encryption.recipients on a hub ([e586ef7](https://github.com/NoiXdev/hortix/commit/e586ef717859c845b0a8c0811f537ab147afbbf2))
+* store recipient keys in canonical single-line form ([ee57e84](https://github.com/NoiXdev/hortix/commit/ee57e84463fb2c997454549f9cea29a6a73a0061))
+* **web:** confirm key removal and point 422s at the pasted line ([84676e9](https://github.com/NoiXdev/hortix/commit/84676e925c524e5acd8be2a42d454fea0d3bd3ed))
+* **web:** give config and own key rows distinct React keys ([070d3cd](https://github.com/NoiXdev/hortix/commit/070d3cdfdeffcdd930e92afd9958219e4af653b2))
+* **web:** hide the recipients section of runs without an archive ([1dfcab5](https://github.com/NoiXdev/hortix/commit/1dfcab5b4f2225bdc41f7187d47132874bc914aa))
+* **web:** keep a refusal's line numbers when Add sends nothing ([ed3edef](https://github.com/NoiXdev/hortix/commit/ed3edefa160954c3b86e840de7a8b19bff537455))
+* **web:** name the pasted line in key errors ([f6cf465](https://github.com/NoiXdev/hortix/commit/f6cf465ae99483ed02842a7c5f7ab523bf47a7ba))
+* **web:** translate the line label of a refused key ([329c961](https://github.com/NoiXdev/hortix/commit/329c9614d8e4e84856e191aff8fd2bf819224911))
+
+## [1.0.0-rc.1](https://github.com/NoiXdev/hortix/compare/e1cae55d750648a6d08fd507d6c1ed6d6eda731e...v1.0.0-rc.1) (2026-12-15)
 
 
 ### Features
