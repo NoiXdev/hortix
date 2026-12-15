@@ -188,11 +188,18 @@ func startHubWith(t *testing.T, ctx context.Context, nw *testcontainers.DockerNe
 // the hub's and its own output when the test fails.
 func startAgent(t *testing.T, ctx context.Context, nw *testcontainers.DockerNetwork, hub testcontainers.Container, token string) testcontainers.Container {
 	t.Helper()
+	return startAgentNamed(t, ctx, nw, hub, token, e2eAgentName)
+}
+
+// startAgentNamed is startAgent for an agent called name, reachable as name
+// on nw.
+func startAgentNamed(t *testing.T, ctx context.Context, nw *testcontainers.DockerNetwork, hub testcontainers.Container, token, name string) testcontainers.Container {
+	t.Helper()
 	ctr, err := testcontainers.Run(ctx, helperImage,
 		testcontainers.WithCmd("agent"),
-		network.WithNetwork([]string{"agent"}, nw),
+		network.WithNetwork([]string{name}, nw),
 		testcontainers.WithEnv(map[string]string{
-			"HORTIX_HUB_URL": "hub:8443", "HORTIX_ENROLL_TOKEN": token, "HORTIX_AGENT_NAME": e2eAgentName,
+			"HORTIX_HUB_URL": "hub:8443", "HORTIX_ENROLL_TOKEN": token, "HORTIX_AGENT_NAME": name,
 			"HORTIX_AGENT_DISCOVERY_INTERVAL": "10s",
 		}),
 		dockerSocket(),
