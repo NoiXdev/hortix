@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Backward compatible: no `encryption.agents` and no UI keys means exactly today's recipient list and today's policy revision for every agent.
-- Recipient validation is the same as `encryption.recipients` (`age.ParseRecipients` on the trimmed line; X25519 and hybrid accepted); every error names its field.
+- Per-host recipients (config `encryption.agents` and the web interface) must each be exactly one X25519 age recipient on one line, stored in canonical form; post-quantum keys are refused with "post-quantum keys cannot be combined with the hub's key; use an X25519 key (age1...)". `encryption.recipients` keeps its looser check. Every error names its field. (Amended after the rulings during execution; the spec is the current reference.)
 - List order for an agent: hub recipient, global `encryption.recipients`, config keys of the agent (file order), UI keys (entered order); deduplicated, first occurrence wins.
 - A config entry whose name matches more than one active (not revoked) agent applies to none of them; each match shows the problem text `encryption keys from the config file match more than one host named <name>; rename the hosts`.
 - Only admins edit keys; viewers read them. Config keys cannot be removed in the UI ("managed by config").

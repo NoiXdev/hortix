@@ -18,8 +18,12 @@ Goal: an archive is additionally encrypted to keys that belong to the agent
 
 ## Goals
 
-- Per-agent extra recipients (age recipients, X25519 and post-quantum hybrid,
-  same kinds as `encryption.recipients`).
+- Per-agent extra recipients: X25519 age recipients (`age1...`) only. A
+  post-quantum hybrid key is refused per host with "post-quantum keys cannot
+  be combined with the hub's key; use an X25519 key (age1...)", because age
+  cannot encrypt one archive to post-quantum and X25519 recipients together
+  and the hub's own key, on every archive, is X25519. (Ruling after the
+  first build; `encryption.recipients` keeps accepting both kinds.)
 - Settable in the web interface (host page) and declarable in the hub's config
   file before the agent enrolls (the infra role `noixdev.infra.hortix` passes
   the config file through and relies on it).
@@ -69,8 +73,13 @@ Goal: an archive is additionally encrypted to keys that belong to the agent
     file's `encryption.agents`, replaced as a whole on every reconcile.
   The config keys are matched to an agent by name when the effective policy
   is built, so enrolment, rename and revoke need no copy step, only a push.
-- Duplicates of a hub-wide recipient are allowed and removed when the list is
-  built. **(call)**
+- Every key is stored in its canonical single-line form: the string of the
+  one recipient the trimmed entry parses to. An entry with a line break (a
+  comment line, a second key) is refused, so no hidden recipient can come
+  along when the agent joins its list with line breaks.
+- Duplicates inside one config entry or one web interface save are removed
+  before they are stored, first one kept (ruling). Duplicates of a hub-wide
+  recipient are allowed and removed when the list is built. **(call)**
 
 ### Config file
 
@@ -84,8 +93,9 @@ encryption:
 ```
 
 - `encryption.agents[].name` is required and unique within the file;
-  `recipients` must be non-empty; each entry is validated exactly like
-  `encryption.recipients` (parses as an age recipient; X25519 or hybrid).
+  `recipients` must be non-empty; each entry must be exactly one X25519 age
+  recipient on one line (post-quantum keys are refused with the message
+  under Goals). `encryption.recipients` keeps its looser check.
 - On load and reload the hub reconciles: for every config entry it finds the
   active (not revoked) agents with that name.
   - Exactly one: its managed recipients become the config list (replacing any
@@ -94,13 +104,30 @@ encryption:
     that name enrolls or is renamed to it.
   - More than one: applied to none of them, and every matching agent shows a
     problem "encryption keys from the config file match more than one host
-    named <name>; rename the hosts" (host list and host page, hub log warning).
+    named <name>; rename the hosts" on its host page. The host list shows no
+    badge (ruling: the host page shows the problem; the log lines below
+    cover operators without a new API shape).
   **(call)** — "apply to all" could hand customer A's key to customer B.
+- Hub log lines (ruling), so a key that moves to or away from a host leaves a
+  trail:
+  - after a successful enrolment or rename, when a config entry has the
+    host's new name: info "host <name> now gets the encryption keys of its
+    config entry" when the host is the single active match, or a warning
+    with the problem text above when the name is now ambiguous;
+  - after a revoke, when a config entry has the revoked host's name: the
+    same info line for the one namesake that is now the single match, or an
+    info line that the entry matches no active host;
+  - on start and reload: the problem text as a warning for each ambiguous
+    entry, and an info line `encryption.agents entry "<name>" matches no
+    active host` for each entry that matches no active host (a typo in a
+    name would otherwise wait silently).
 - A config entry removed from the file removes its managed recipients on the
   next reload.
-- After a rename or a revoke the hub pushes to all agents, because the match
-  of other agents with the old or new name can change; an enrolling agent
-  gets its list with its first policy.
+- After a rename, a revoke or an enrolment (over the network and of the
+  embedded agent) the hub pushes to every online agent, because the match of
+  other agents with the old or new name can change: a new namesake makes an
+  entry ambiguous for the hosts enrolled before. The enrolling agent gets
+  its list with its first policy.
 
 ### Web interface and API
 
@@ -110,10 +137,14 @@ encryption:
   "managed by config" and cannot be removed in the UI. Help text: "Archives of
   this host are encrypted to these keys as well as the hub's keys. Archives
   made before a change keep the keys they were made with."
-- API: `GET /agents/{id}` returns `recipients` (own: value, managed) and the
-  match problem if any; `PUT /agents/{id}/recipients` replaces the host's
-  non-managed list (admin only, 422 on an invalid recipient, audit-logged).
-  **(call)** Exact route shape is the builder's.
+- API: `GET /agents/{id}` returns `encryption {hub_wide, keys[{recipient,
+  managed}], problem}`. `PUT /agents/{id}/recipients` replaces the host's
+  non-managed list and answers 204 (admin only). Blank entries are skipped.
+  422 on an entry that is not one X25519 recipient on one line (a
+  post-quantum key included), on more than 32 entries and on an entry over
+  2048 characters. 404 for an unknown or revoked host. The stored list goes
+  into the audit detail. The 32-key cap applies to the keys set here only,
+  not to the config file.
 - Viewers see the list; only admins edit.
 - en/de strings.
 
@@ -123,18 +154,21 @@ encryption:
   `encryption.recipients` + that agent's recipients (managed then UI-added, in
   position order), deduplicated, first occurrence wins.
 - The policy revision covers the list already, so a change pushes a new
-  revision to that agent (the pusher pushes the one agent after a UI edit, and
-  all agents after a reload, as today).
+  revision: to the one agent after a UI edit, and to every agent after a
+  reload, rename, revoke or enrolment.
 - All-in-one: the embedded agent is an agent like any other and gets its own
   list the same way.
 
 ### Visibility: which keys open an archive
 
 - `archive.Manifest` gains `recipients []string` (the public recipient strings
-  the archive was encrypted to). The agent writes it; the hub already stores
-  the manifest JSON with each run.
-- The UI shows the recipients on the archive/run detail, marking the hub key
-  and the global ones; the API exposes them.
+  the archive was encrypted to). It records the strings of the parsed
+  recipients age actually used, on the agent, the safety archive and the
+  one-shot CLI alike; the hub already stores the manifest JSON with each run.
+- The UI lists the recipients, unmarked, on the run detail of a run that
+  wrote an archive (a run without a manifest has no such section); the API
+  exposes them. Marking the hub key and the global ones is a possible later
+  addition.
 - `hortix archive inspect` prints them.
 - Archives from earlier versions show "not recorded".
 - **(call)** No unencrypted sidecar file: age headers do not reveal recipients
@@ -172,8 +206,13 @@ encryption:
 ## Docs
 
 - noix-docs: configuration reference (`encryption.agents`), the hosts guide
-  (encryption keys section), security page (per-customer keys), known
-  limitations if any remain.
+  (encryption keys section), security page (per-customer keys), and the
+  known limitations of matching by name: a host enrolled under a configured
+  name before the real host gets that entry's keys; and after a revoke the
+  name is free, so the next host enrolled or renamed under it would get the
+  keys. Names default to the machine's hostname and can collide, so the docs
+  tell readers to remove a host's `encryption.agents` entry when they revoke
+  the host.
 - README feature list: one line. CHANGELOG: comes from the commit messages at
   release.
 
