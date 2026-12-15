@@ -16,6 +16,9 @@ import (
 // streamed uploads of unknown size.
 const defaultPartSize = 64 << 20
 
+// amazonS3Endpoint is used when a target has no endpoint.
+const amazonS3Endpoint = "s3.amazonaws.com"
+
 // S3Config configures an S3-compatible target. Insecure means plain HTTP;
 // TLS verification is never disabled.
 type S3Config struct {
@@ -34,14 +37,14 @@ type s3Target struct {
 
 // NewS3 creates an S3 target. No network access happens until first use.
 func NewS3(cfg S3Config) (Target, error) {
-	if cfg.Endpoint == "" || cfg.Bucket == "" {
-		return nil, errors.New("s3 target: endpoint and bucket are required")
+	if cfg.Bucket == "" {
+		return nil, errors.New("s3 target: bucket is required")
 	}
 	lookup := minio.BucketLookupAuto
 	if cfg.PathStyle {
 		lookup = minio.BucketLookupPath
 	}
-	client, err := minio.New(cfg.Endpoint, &minio.Options{
+	client, err := minio.New(s3Endpoint(cfg), &minio.Options{
 		Creds:        credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
 		Secure:       !cfg.Insecure,
 		Region:       cfg.Region,
@@ -59,6 +62,15 @@ func NewS3(cfg S3Config) (Target, error) {
 
 		partSize: defaultPartSize,
 	}, nil
+}
+
+// s3Endpoint is the endpoint the client talks to: the configured one, or
+// Amazon S3 when it is empty.
+func s3Endpoint(cfg S3Config) string {
+	if cfg.Endpoint == "" {
+		return amazonS3Endpoint
+	}
+	return cfg.Endpoint
 }
 
 func (t *s3Target) Name() string { return t.name }
