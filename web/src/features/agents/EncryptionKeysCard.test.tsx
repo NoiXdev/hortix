@@ -171,6 +171,15 @@ describe('EncryptionKeysCard', () => {
     }
   });
 
+  it('names the line in the German interface', async () => {
+    mockApi(routes('admin', detail.encryption, { 'PUT /api/v1/agents/a-web/recipients': () => problem(422, 'recipients[1]: not an age recipient') }));
+    renderApp('/agents/a-web', { lang: 'de' });
+    const c = within(await screen.findByRole('region', { name: 'Verschlüsselungsschlüssel' }));
+    await userEvent.type(c.getByRole('textbox', { name: 'Schlüssel hinzufügen' }), 'nonsense');
+    await userEvent.click(c.getByRole('button', { name: 'Hinzufügen' }));
+    expect(await c.findByText('Zeile 1: not an age recipient')).toBeInTheDocument();
+  });
+
   it('shows the problem text as a warning', async () => {
     const text = 'encryption keys from the config file match more than one host named web-1; rename the hosts';
     mockApi(routes('viewer', { ...detail.encryption, problem: text }));

@@ -41,6 +41,7 @@ export const deAgents: Catalogue['agents'] = {
     addHint: 'Ein age-Empfänger pro Zeile.',
     add: 'Hinzufügen',
     saved: 'Verschlüsselungsschlüssel gespeichert.',
+    line: 'Zeile {n}',
   },
   jobsTitle: 'Jobs',
   add: 'Host hinzufügen',

@@ -39,6 +39,7 @@ export const enAgents = {
     addHint: 'One age recipient per line.',
     add: 'Add',
     saved: 'Encryption keys saved.',
+    line: 'Line {n}',
   },
   jobsTitle: 'Jobs',
   add: 'Add host',

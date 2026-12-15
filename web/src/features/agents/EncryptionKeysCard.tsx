@@ -25,15 +25,16 @@ function keyLines(text: string): Map<string, number> {
 /** refusalLines turns a 422 into lines the user can match to what they
  *  pasted: `recipients[i]` counts into the list sent (own keys, then the
  *  pasted ones), so an index past the own keys becomes "Line N" of the
- *  pasted text. The hub's message arrives as the detail or as errors[]. */
-function refusalLines(err: unknown, sent: string[], own: number, lineOf: Map<string, number>, fallback: string): string[] {
+ *  pasted text (lineLabel words it). The hub's message arrives as the detail
+ *  or as errors[]. */
+function refusalLines(err: unknown, sent: string[], own: number, lineOf: Map<string, number>, fallback: string, lineLabel: (n: number) => string): string[] {
   const raw = isApiError(err) && err.errors.length > 0 ? err.errors : [(isApiError(err) ? err.detail : undefined) ?? fallback];
   const lines = raw.flatMap((r) => r.split('\n')).map((line) =>
     line.replace(/(?:body\.)?recipients\[(\d+)\]/g, (whole, n: string) => {
       const i = Number(n);
       if (i < own || i >= sent.length) return whole;
       const at = lineOf.get(sent[i]);
-      return at !== undefined ? `Line ${at}` : whole;
+      return at !== undefined ? lineLabel(at) : whole;
     }),
   );
   return [...new Set(lines)];
@@ -79,7 +80,7 @@ export function EncryptionKeysCard({ id, encryption, canEdit }: { id: string; en
     if (ok) save.mutate(own.filter((k) => k !== key));
   };
 
-  const refusal = save.error ? refusalLines(save.error, save.variables ?? [], own.length, submitted, errorText(save.error, t)).join('\n') : undefined;
+  const refusal = save.error ? refusalLines(save.error, save.variables ?? [], own.length, submitted, errorText(save.error, t), (n) => t('agents.keys.line', { n })).join('\n') : undefined;
 
   return (
     <section aria-label={t('agents.keys.title')} className="flex flex-col gap-2">
