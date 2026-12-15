@@ -53,3 +53,26 @@ func TestHelperImage(t *testing.T) {
 		}
 	})
 }
+
+func TestHelperImageTag(t *testing.T) {
+	tests := []struct {
+		version string
+		want    string
+	}{
+		{"v1.0.0-rc.1", "1.0.0-rc.1"},
+		{"1.2.3", "1.2.3"},
+		{"v1.2.3", "1.2.3"},
+		{"dev", "dev"},
+		{"vv1.0.0", "vv1.0.0"},
+		{"version", "version"},
+		{"v", "v"},
+		{"", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.version, func(t *testing.T) {
+			if got := helperImageTag(tt.version); got != tt.want {
+				t.Errorf("helperImageTag(%q) = %q, want %q", tt.version, got, tt.want)
+			}
+		})
+	}
+}
