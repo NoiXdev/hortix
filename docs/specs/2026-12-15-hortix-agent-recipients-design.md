@@ -34,8 +34,11 @@ Goal: an archive is additionally encrypted to keys that belong to the agent
 - No "hub cannot read" mode (removing the hub key from some archives).
 - No re-encryption of existing archives; the UI says so where keys are edited.
 - No change to the infra role.
-- No per-policy or per-job recipients (the owner chose per agent because each
-  customer has their own host).
+- No per-policy or per-job recipients now (the owner chose per agent because
+  each customer has their own host). Per policy stays a possible later
+  addition for shared hosts: it would add to the list (hub + global + agent +
+  policy) without changing this design, but needs a proto field and a gate for
+  old agents, which ignore unknown fields.
 - Anti-goal: a customer's key must never be added to another customer's
   archives, not even through a naming mistake (see "Config matching").
 
@@ -58,10 +61,14 @@ Goal: an archive is additionally encrypted to keys that belong to the agent
 
 ### Data
 
-- New table `agent_recipients` (migration 00020): `agent_id` (FK agents),
-  `recipient` (text), `position` (order as entered), `managed` (1 when it comes
-  from the config file), primary key (`agent_id`, `recipient`). **(call)**
-  A table, not a JSON column, to match how the catalog stores lists.
+- Two tables (migration 00020) **(call)**, tables rather than JSON columns to
+  match how the catalog stores lists:
+  - `agent_recipients` (`agent_id` FK agents, `recipient`, `position`): keys
+    added in the web interface.
+  - `config_agent_recipients` (`name`, `recipient`, `position`): the config
+    file's `encryption.agents`, replaced as a whole on every reconcile.
+  The config keys are matched to an agent by name when the effective policy
+  is built, so enrolment, rename and revoke need no copy step, only a push.
 - Duplicates of a hub-wide recipient are allowed and removed when the list is
   built. **(call)**
 
@@ -91,7 +98,9 @@ encryption:
   **(call)** — "apply to all" could hand customer A's key to customer B.
 - A config entry removed from the file removes its managed recipients on the
   next reload.
-- Enrolment and rename re-run the match for the affected name(s).
+- After a rename or a revoke the hub pushes to all agents, because the match
+  of other agents with the old or new name can change; an enrolling agent
+  gets its list with its first policy.
 
 ### Web interface and API
 
