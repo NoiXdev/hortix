@@ -8,7 +8,7 @@
 #
 # Create the encryption key once and keep the identity file OFFLINE and safe:
 #
-#   docker run --rm -v "$PWD:/out" noixdev/hortix:1.0.0-rc.1 keygen --out /out/hortix-key.txt
+#   docker run --rm -v "$PWD:/out" noixdev/hortix:1.0.0-rc.2 keygen --out /out/hortix-key.txt
 #
 # It prints the recipient (age1...) to put into HORTIX_RECIPIENT below. Without
 # the identity file the archives cannot be restored.
@@ -25,7 +25,7 @@
 
 services:
   hortix:
-    image: ${HORTIX_IMAGE:-noixdev/hortix:1.0.0-rc.1}
+    image: ${HORTIX_IMAGE:-noixdev/hortix:1.0.0-rc.2}
     # Cron-style run: back up all jobs once, then exit.
     command: ["backup", "--all"]
     restart: "no"

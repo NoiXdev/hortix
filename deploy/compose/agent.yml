@@ -30,7 +30,7 @@
 
 services:
   agent:
-    image: ${HORTIX_IMAGE:-noixdev/hortix:1.0.0-rc.1}
+    image: ${HORTIX_IMAGE:-noixdev/hortix:1.0.0-rc.2}
     command: agent
     restart: unless-stopped
     # Let a running backup restart the containers it stopped (hortix.stop).

@@ -14,7 +14,7 @@ its databases, volumes and paths, and ships them to storage you control.
 
 ## Release candidate
 
-Hortix is at release candidate `1.0.0-rc.1`. It works and is being tested, but
+Hortix is at release candidate `1.0.0-rc.2`. It works and is being tested, but
 it may change between candidates. Do not yet make it the only copy of data you
 cannot lose.
 
@@ -65,7 +65,7 @@ Backblaze B2, ...).
    ```yaml
    services:
      hortix:
-       image: ${HORTIX_IMAGE:-noixdev/hortix:1.0.0-rc.1}
+       image: ${HORTIX_IMAGE:-noixdev/hortix:1.0.0-rc.2}
        command: all-in-one
        restart: unless-stopped
        stop_grace_period: 2m
@@ -139,7 +139,7 @@ the full label reference.
 ## Image
 
 `noixdev/hortix` on Docker Hub (linux/amd64, linux/arm64). The release candidate is
-`noixdev/hortix:1.0.0-rc.1`; the Compose files pin it.
+`noixdev/hortix:1.0.0-rc.2`; the Compose files pin it.
 
 ## Contributing
 
