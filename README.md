@@ -46,9 +46,9 @@ Compose and an S3-compatible bucket with an access key (Amazon S3, MinIO,
 Backblaze B2, ...).
 
 1. Create a directory with a `.env` file holding the key that seals what the
-   hub stores: S3 and SFTP logins, credentials, the hub's own private
-   encryption key, the key of its internal certificate authority and
-   two-factor secrets. Keep a copy somewhere safe: without it the hub can no
+   hub stores: S3 and SFTP logins, the hub's own private encryption key, the key of its
+   internal certificate authority, notification-channel secrets, database
+   credential passwords and two-factor secrets. Keep a copy somewhere safe: without it the hub can no
    longer open any of these. Your archives stay readable only with the hub
    private key from step 5 (or your own age key), so keep that as well.
 

@@ -46,13 +46,24 @@ and the docs.
 
 ## Go-live checklist (first release candidate, v1.0.0-rc.1)
 
-Do these in order, in one sitting. The release runs while the repository is
-still private (the image on Docker Hub is public either way), so the pinned tag
-exists before anyone can read the README. The repository goes public right
-before the docs deploy, so a dead docs link from the README, or a dead
-repository link from the docs, lasts minutes.
+Do these in order, in one sitting. GitHub environments are not available for
+private repositories on the organization's Free plan, and the release job
+needs the `release` environment for its Docker Hub secrets. So the repository
+goes public first, and the release runs on a public repository.
 
-1. **Prepare the repository settings and Docker Hub.**
+The cost: during the release run (steps 3 to 5) the public README pins the tag
+`1.0.0-rc.1`, which does not exist on Docker Hub yet, and links to docs at
+`https://docs.noix.dev/hortix/` that are not deployed yet. Keep that window
+short. Alternatives the owner may choose instead: the GitHub Team plan
+(environments for private repositories), or repository-level secrets without an
+environment, which is a change to `release.yml`.
+
+1. **Push `main`.** Local `main` is ahead of `origin/main` with the dependency
+   merges and a hub fix: push it. Then merge `chore/release-candidate` into
+   `main`, push, and wait until the `ci` run on `main` is green (the release
+   guard requires it).
+2. **Make the repository public.**
+3. **Prepare the release environment and Docker Hub.**
    - Create the environment `release` on `NoiXdev/hortix` with the deployment
      rule "selected branches: `main`".
    - Add the environment secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`
@@ -60,25 +71,30 @@ repository link from the docs, lasts minutes.
    - Add the environment variables `DOCKERHUB_NAMESPACE=noixdev` and
      `DOCKERHUB_IMAGE=hortix`.
    - Optional: the secret `DISCORD_WEBHOOK_RELEASE_NOTIFICATION` for the
-     release announcement.
+     release announcement. Leave it unset for rc.1 unless the raw release
+     notes (see step 5) are acceptable.
    - Make sure the repository `noixdev/hortix` exists on Docker Hub and is
      public.
    - Put secrets on the environment, not on the repository or organization, so
      only the release job receives them.
-2. **Merge the Hortix branch** `chore/release-candidate` into `main` and wait
-   for the `ci` run on `main` to turn green.
+4. **Release.**
    - Run the `release` workflow as a dry run: `bump: major`,
      `prerelease_id: rc`, `dry_run: true`. It must report `1.0.0-rc.1`.
    - Run it for real: same inputs, `dry_run: false`.
-   - Pull the tag once and walk the quick start with it:
-     `docker pull noixdev/hortix:1.0.0-rc.1`.
-3. **Make the repository public.**
-4. **Merge and deploy** the noix-docs branch `docs/hortix`. It lives in the
-   worktree `/Users/noidee/_dev/noix-docs-hortix`; do not use the main
-   checkout `/Users/noidee/_dev/noix-docs`.
-5. **noix.dev:** in the worktree `/Users/noidee/_dev/noix.dev-hortix` (branch
-   `feat/hortix`), set the Logbuch post date and `updated:` to the day of the
-   release and set `docs: https://docs.noix.dev/hortix/` in both project pages
+   - Pull the tag and check it: `docker pull noixdev/hortix:1.0.0-rc.1`, then
+     `docker run --rm noixdev/hortix:1.0.0-rc.1 version`. Walk the quick start
+     with it.
+5. **Replace the GitHub pre-release body.** The first release's notes are
+   generated from the whole history (about 175 commits) and include
+   implementation details. Replace the body with a short user-facing summary:
+   the README's "What it does" list plus links to
+   <https://docs.noix.dev/hortix/> and the website. The committed
+   `CHANGELOG.md` keeps the raw list.
+6. **Merge and deploy** the noix-docs branch `docs/hortix` (its own worktree;
+   do not use the main checkout).
+7. **noix.dev:** on the branch `feat/hortix`, set the Logbuch post date and
+   `updated:` to the day of the release and set
+   `docs: https://docs.noix.dev/hortix/` in both project pages
    (`src/content/projects/{de,en}/hortix.md`), then merge and deploy
    `feat/hortix`.
 
