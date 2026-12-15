@@ -28,11 +28,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Enrollment tokens, newest first, without their secrets */
+        get: operations["list-enrollment-tokens"];
         put?: never;
         /** Create an enrollment token */
         post: operations["create-enrollment-token"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke an enrollment token; agents it enrolled stay */
+        delete: operations["revoke-enrollment-token"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1826,6 +1844,35 @@ export interface components {
             /** @description How long the token is valid, 5m to 720h (default 24h) */
             ttl?: string;
         };
+        TokenView: {
+            /** @description The agents that enrolled with the token */
+            agents: string[] | null;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            max_uses: number;
+            /**
+             * Format: date-time
+             * @description Set once revoked: directly, or by revoking an agent that enrolled with it
+             */
+            revoked_at: string | null;
+            /** Format: int64 */
+            uses: number;
+        };
+        TokensOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/TokensOutputBody.json
+             */
+            readonly $schema?: string;
+            tokens: components["schemas"]["TokenView"][] | null;
+        };
         TotpConfirmInputBody: {
             /**
              * Format: uri
@@ -1973,6 +2020,35 @@ export interface operations {
             };
         };
     };
+    "list-enrollment-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokensOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "create-enrollment-token": {
         parameters: {
             query?: never;
@@ -1995,6 +2071,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CreateTokenOutputBody"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "revoke-enrollment-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

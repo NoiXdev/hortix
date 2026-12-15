@@ -124,6 +124,10 @@ func (s *Service) Claim(ctx context.Context, t Token, name string) (uuid.UUID, e
 	if err != nil {
 		return uuid.Nil, err
 	}
+	if _, err := tx.ExecContext(ctx, `UPDATE agents SET enroll_token_id = ? WHERE id = ?`,
+		t.ID.String(), id.String()); err != nil {
+		return uuid.Nil, fmt.Errorf("link agent to token: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return uuid.Nil, fmt.Errorf("commit claim: %w", err)
 	}
@@ -203,7 +207,9 @@ func (s *Service) Confirm(ctx context.Context, agentID uuid.UUID, serial string)
 	return nil
 }
 
-// Revoke revokes the agent and all of its certificates.
+// Revoke revokes the agent, all of its certificates and the enrollment
+// token it claimed, so the revoked host cannot enroll again with that
+// token's remaining uses.
 func (s *Service) Revoke(ctx context.Context, agentID uuid.UUID) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -223,6 +229,12 @@ func (s *Service) Revoke(ctx context.Context, agentID uuid.UUID) error {
 		`UPDATE agent_certs SET revoked_at = ? WHERE agent_id = ? AND revoked_at IS NULL`,
 		now, agentID.String()); err != nil {
 		return fmt.Errorf("revoke certificates: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE enroll_tokens SET revoked_at = COALESCE(revoked_at, ?)
+		 WHERE id = (SELECT enroll_token_id FROM agents WHERE id = ?)`,
+		now, agentID.String()); err != nil {
+		return fmt.Errorf("revoke enrollment token: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit revoke: %w", err)

@@ -104,6 +104,14 @@ Follow Pulsix `proto/pulsix/agent/v1/agent.proto` and `internal/agentenroll`, `i
    - hub → agent: policy updates, "run job now", restore commands, cancel.
    - agent → hub: heartbeat, discovered jobs (label inventory), run events/logs, run results, restore progress.
 
+**Token revocation (security fix, 2026-12-15).** A token may allow up to 1000 enrollments, so
+revoking an agent alone did not stop its host from enrolling again with the token's remaining
+uses. Each agent now records the token it claimed (`agents.enroll_token_id`, migration 00019),
+and revoking the agent revokes that token in the same transaction. Admins see every token (uses,
+expiry, state, the hosts it enrolled; never the secret) on the Agents page and can revoke one
+there (`GET /agents/tokens`, `DELETE /agents/tokens/{id}`, audit `token.revoke`) or with
+`hortix token list` / `hortix token revoke <id>`. Agents a revoked token already enrolled stay.
+
 Code is copied/adapted from Pulsix, not imported (separate repos). Extracting a shared Go
 module is out of scope for v1.
 

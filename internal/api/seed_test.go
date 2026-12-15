@@ -22,6 +22,7 @@ type seeded struct {
 	absent  string // a job that dropped out of it
 	run     uuid.UUID
 	restore uuid.UUID // a planned restore of the present job
+	token   uuid.UUID // the enrollment token the agent claimed
 }
 
 // seed creates an enrolled agent with one present and one absent job, a
@@ -86,5 +87,5 @@ func (f *fixture) seed() seeded {
 	r.SourceAgentID, r.TargetAgentID, r.TargetID = agent, agent, tg.ID
 	r.ArchiveKey = agent.String() + "/shop/shop-20261208T090000Z.tar.zst.age"
 	f.rest.put(r)
-	return seeded{agent: agent, policy: p, target: tg, channel: ch, present: "shop", absent: "blog", run: run, restore: r.ID}
+	return seeded{agent: agent, policy: p, target: tg, channel: ch, present: "shop", absent: "blog", run: run, restore: r.ID, token: tok.ID}
 }

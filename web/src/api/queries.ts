@@ -12,6 +12,12 @@ export const agentsQuery = queryOptions({
   queryFn: async () => (await unwrap(api.GET('/api/v1/agents'))).agents ?? [],
 });
 
+/** GET /agents/tokens: the enrollment tokens, newest first (admin only). */
+export const tokensQuery = queryOptions({
+  queryKey: ['agents', 'tokens'],
+  queryFn: async () => (await unwrap(api.GET('/api/v1/agents/tokens'))).tokens ?? [],
+});
+
 /** GET /agents/{id}: one host with its time zone and label problems. */
 export const agentQuery = (id: string) =>
   queryOptions({

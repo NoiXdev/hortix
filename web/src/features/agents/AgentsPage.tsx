@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Badge, Button, Card, PageHeader, RelativeTime, Table, TableBody, TableCaption, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { agentsQuery } from '../../api/queries.ts';
@@ -8,14 +8,21 @@ import { cn } from '../../lib/cn.ts';
 import { useSession } from '../../lib/session.ts';
 import { ErrorBanner } from '../../ui/error-banner.tsx';
 import { EnrollDialog } from './EnrollDialog.tsx';
+import { TokensCard } from './TokensCard.tsx';
 
 /** AgentsPage lists every enrolled host, revoked ones included, each linked
- *  to its host page. Admins add a host through an enrollment token. */
+ *  to its host page. Admins add a host through an enrollment token and see
+ *  and revoke the tokens. */
 export function AgentsPage() {
   const t = useT();
   const { isAdmin } = useSession();
   const agents = useQuery(agentsQuery);
   const [enrolling, setEnrolling] = useState(false);
+  const queryClient = useQueryClient();
+  const closeEnroll = () => {
+    setEnrolling(false);
+    void queryClient.invalidateQueries({ queryKey: ['agents'] });
+  };
   const rows = agents.data ?? [];
 
   return (
@@ -70,8 +77,9 @@ export function AgentsPage() {
             </TableBody>
           </Table>
         </Card>
+        {isAdmin && <TokensCard />}
       </div>
-      {enrolling && <EnrollDialog onClose={() => setEnrolling(false)} />}
+      {enrolling && <EnrollDialog onClose={closeEnroll} />}
     </>
   );
 }

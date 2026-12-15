@@ -175,6 +175,7 @@ func newServer(d Deps) *server {
 // registerRoutes registers every operation. Later route sets add one call.
 func (s *server) registerRoutes() {
 	s.sessionRoutes()
+	s.tokenRoutes()
 	s.agentRoutes()
 	s.jobRoutes()
 	s.runRoutes()

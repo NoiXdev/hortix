@@ -102,7 +102,11 @@ func TestTokenCreateCommand(t *testing.T) {
 	}{
 		{"missing secret key", "", []string{"create"}, 1, "hub.secret_key (HORTIX_SECRET_KEY) is required"},
 		{"no subcommand", keyHex, nil, 2, "usage: hortix token create"},
-		{"unknown subcommand", keyHex, []string{"list"}, 2, "usage: hortix token create"},
+		{"unknown subcommand", keyHex, []string{"frobnicate"}, 2, "usage: hortix token create"},
+		{"revoke without id", keyHex, []string{"revoke"}, 2, "usage: hortix token revoke <id>"},
+		{"revoke a malformed id", keyHex, []string{"revoke", "nope"}, 2, "not a token id"},
+		{"revoke an unknown token", keyHex, []string{"revoke", "00000000-0000-4000-8000-000000000000"}, 1, "unknown enrollment token"},
+		{"list with an argument", keyHex, []string{"list", "x"}, 2, "unexpected argument"},
 		{"zero max uses", keyHex, []string{"create", "--max-uses", "0"}, 2, "--max-uses"},
 		{"negative ttl", keyHex, []string{"create", "--ttl", "-1h"}, 2, "--ttl"},
 		{"extra argument", keyHex, []string{"create", "x"}, 2, "unexpected argument"},
@@ -114,6 +118,41 @@ func TestTokenCreateCommand(t *testing.T) {
 				t.Errorf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
 		})
+	}
+}
+
+// TestTokenListAndRevoke: list shows a token's uses and state, and revoke
+// ends it for every later enrollment.
+func TestTokenListAndRevoke(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	keyBytes := make([]byte, 32)
+	_, _ = rand.Read(keyBytes)
+	env := map[string]string{
+		"HORTIX_CONFIG":     writeTemp(t, "hub: {}\n"),
+		"HORTIX_DATA_DIR":   t.TempDir(),
+		"HORTIX_SECRET_KEY": hex.EncodeToString(keyBytes),
+	}
+	run := func(args ...string) (int, string, string) {
+		d := Deps{Now: func() time.Time { return now }, Getenv: func(k string) string { return env[k] }}
+		var out, errOut bytes.Buffer
+		code := newRegistryWith(d).run(context.Background(), append([]string{"token"}, args...), &out, &errOut)
+		return code, out.String(), errOut.String()
+	}
+	_, created, _ := run("create", "--max-uses", "3")
+	tok, err := enroll.Parse(created)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, list, stderr := run("list")
+	if code != 0 || !strings.Contains(list, tok.ID.String()) || !strings.Contains(list, "0/3") || !strings.Contains(list, "active") ||
+		strings.Contains(list, enroll.Format(tok)) {
+		t.Fatalf("list: exit %d stdout %q stderr %q", code, list, stderr)
+	}
+	if code, _, stderr := run("revoke", tok.ID.String()); code != 0 {
+		t.Fatalf("revoke: exit %d: %s", code, stderr)
+	}
+	if _, list, _ := run("list"); !strings.Contains(list, "revoked") {
+		t.Errorf("list after revoke = %q", list)
 	}
 }
 
