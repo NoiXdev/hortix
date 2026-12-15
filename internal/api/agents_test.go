@@ -125,3 +125,21 @@ func TestRevokeDropsQueuedNotifications(t *testing.T) {
 		t.Fatalf("queued row status = %q, want failed", st)
 	}
 }
+
+// Revoking a host can leave one active host with a name a config entry of
+// encryption.agents matches, so every agent gets its policy again.
+func TestRevokePushesAll(t *testing.T) {
+	f := newFixture(t)
+	web := f.enrollAgent("web")
+	adminC := f.adminCookie()
+	if w := f.do(request{method: http.MethodDelete, path: "/api/v1/agents/" + uuid.NewString(), cookie: adminC}); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown revoke: %d %s", w.Code, w.Body)
+	}
+	f.noPush("a refused revoke")
+	if w := f.do(request{method: http.MethodDelete, path: "/api/v1/agents/" + web.String(), cookie: adminC}); w.Code != http.StatusNoContent {
+		t.Fatalf("revoke: %d %s", w.Code, w.Body)
+	}
+	if got := f.waitPush(); got != "all" {
+		t.Fatalf("push after revoke = %q, want all", got)
+	}
+}

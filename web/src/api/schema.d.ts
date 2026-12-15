@@ -75,6 +75,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/{id}/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a host's own encryption keys; the config file's keys stay */
+        put: operations["set-agent-recipients"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit": {
         parameters: {
             query?: never;
@@ -809,6 +826,8 @@ export interface components {
              * @description When the agent enrolled
              */
             created_at: string;
+            /** @description The keys this host's archives are encrypted to */
+            encryption: components["schemas"]["AgentEncryptionView"];
             /** Format: uuid */
             id: string;
             /** Format: date-time */
@@ -821,6 +840,20 @@ export interface components {
             /** @description The zone the agent evaluates schedules in; empty while unknown */
             timezone: string;
             version: string;
+        };
+        AgentEncryptionView: {
+            /** @description The hub's key and encryption.recipients: every host's archives are encrypted to them */
+            hub_wide: string[] | null;
+            /** @description The host's own keys: the config file's first (managed), then those set here, in order */
+            keys: components["schemas"]["AgentKeyRow"][] | null;
+            /** @description Why the config file's keys apply to no host; empty when they apply */
+            problem: string;
+        };
+        AgentKeyRow: {
+            /** @description Set by the config file's encryption.agents; cannot be removed here */
+            managed: boolean;
+            /** @description The age recipient */
+            recipient: string;
         };
         AgentKeyView: {
             /** @description The agent's name */
@@ -1669,6 +1702,16 @@ export interface components {
             /** @description SFTP: the login; omitted keeps the target's user */
             user?: string;
         };
+        SetAgentRecipientsInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/SetAgentRecipientsInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The host's own age recipients, one per entry, at most 32 of at most 2048 characters each; blank entries are skipped. Replaces the list set here; the config file's keys stay. */
+            recipients: string[] | null;
+        };
         SetupInputBody: {
             /**
              * Format: uri
@@ -2186,6 +2229,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "set-agent-recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAgentRecipientsInputBody"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {

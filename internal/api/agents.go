@@ -38,9 +38,10 @@ type AgentView = agentView
 // agentDetailView is one agent with what its host page needs.
 type agentDetailView struct {
 	AgentView
-	CreatedAt time.Time     `json:"created_at" doc:"When the agent enrolled"`
-	Timezone  string        `json:"timezone" doc:"The zone the agent evaluates schedules in; empty while unknown"`
-	Orphans   []problemView `json:"orphans" doc:"Label problems of containers that belong to no job"`
+	CreatedAt  time.Time           `json:"created_at" doc:"When the agent enrolled"`
+	Timezone   string              `json:"timezone" doc:"The zone the agent evaluates schedules in; empty while unknown"`
+	Orphans    []problemView       `json:"orphans" doc:"Label problems of containers that belong to no job"`
+	Encryption agentEncryptionView `json:"encryption" doc:"The keys this host's archives are encrypted to"`
 }
 
 type agentDetailOutput struct {
@@ -104,6 +105,7 @@ func (s *server) agentRoutes() {
 		OperationID: "revoke-agent", Method: http.MethodDelete, Path: "/agents/{id}", DefaultStatus: http.StatusNoContent,
 		Summary: "Revoke an agent and cut its streams",
 	}, s.revokeAgent)
+	s.agentRecipientRoutes()
 }
 
 func (s *server) listAgents(ctx context.Context, _ *struct{}) (*agentsOutput, error) {
@@ -168,6 +170,9 @@ func (s *server) revokeAgent(ctx context.Context, in *agentIDInput) (*struct{}, 
 		return nil, err
 	}
 	s.audit(ctx, actor(ctx), "agent.revoke", id.String(), nil)
+	// Config keys apply by name to the one active agent that has it: a
+	// revocation can make a name unique again.
+	s.pushAsync(ctx, "agent.revoke", s.d.Pusher.PushAll)
 	// The revocation stands even if this fails; the rows then go out as
 	// usual.
 	if n, err := s.d.Notify.DropAgent(ctx, id); err != nil {
@@ -194,8 +199,13 @@ func (s *server) getAgent(ctx context.Context, in *agentIDInput) (*agentDetailOu
 	if err != nil {
 		return nil, err
 	}
+	enc, err := s.agentEncryption(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	return &agentDetailOutput{Body: agentDetailView{
 		AgentView: s.agentView(a), CreatedAt: a.EnrolledAt, Timezone: a.Timezone, Orphans: problemViews(orphans),
+		Encryption: enc,
 	}}, nil
 }
 
@@ -229,5 +239,8 @@ func (s *server) renameAgent(ctx context.Context, in *renameAgentInput) (*struct
 		return nil, err
 	}
 	s.audit(ctx, actor(ctx), "agent.rename", id.String(), renameAudit{Name: in.Body.Name})
+	// Config keys apply by name: the renamed agent and its old and new
+	// namesakes may all change.
+	s.pushAsync(ctx, "agent.rename", s.d.Pusher.PushAll)
 	return nil, nil
 }

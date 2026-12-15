@@ -190,3 +190,23 @@ func TestTokenIncludesHubURL(t *testing.T) {
 		})
 	}
 }
+
+// A rename can change which hosts a config entry of encryption.agents
+// matches, for the renamed host and for its namesakes, so every agent gets
+// its policy again. A refused rename pushes nothing.
+func TestRenamePushesAll(t *testing.T) {
+	f := newFixture(t)
+	web := f.enrollAgent("web")
+	adminC := f.adminCookie()
+	path := "/api/v1/agents/" + web.String()
+	if w := f.do(request{method: http.MethodPut, path: path, body: map[string]any{"name": ""}, cookie: adminC}); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad rename: %d %s", w.Code, w.Body)
+	}
+	f.noPush("a refused rename")
+	if w := f.do(request{method: http.MethodPut, path: path, body: map[string]any{"name": "shop"}, cookie: adminC}); w.Code != http.StatusNoContent {
+		t.Fatalf("rename: %d %s", w.Code, w.Body)
+	}
+	if got := f.waitPush(); got != "all" {
+		t.Fatalf("push after rename = %q, want all", got)
+	}
+}
