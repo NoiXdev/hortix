@@ -30,7 +30,9 @@ func TestFinishHealsInterrupted(t *testing.T) {
 			if _, err := e.st.Interrupt(ctx, e.agent, nil, t0.Add(time.Minute)); err != nil {
 				t.Fatal(err)
 			}
-			f, err := e.st.Finish(ctx, e.agent, result(id, tc.ok, tc.wantErr))
+			res := result(id, tc.ok, tc.wantErr)
+			res.SafetyArchiveKey = e.safetyKey()
+			f, err := e.st.Finish(ctx, e.agent, res)
 			if err != nil || !f.New || !f.FromInterrupted || f.Restore.State != tc.wantState || f.Restore.Error != tc.wantErr {
 				t.Fatalf("Finish = %+v, %v; want New from interrupted, %s %q", f, err, tc.wantState, tc.wantErr)
 			}

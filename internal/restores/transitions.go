@@ -2,7 +2,9 @@ package restores
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/target"
 )
 
 // The state changes. Each is a single compare-and-set UPDATE on the state
@@ -136,10 +139,14 @@ func (s *Store) finishFrom(ctx context.Context, id, agentID uuid.UUID, from Stat
 	if m.GetStartedAt() != nil {
 		started = m.GetStartedAt().AsTime().UnixMilli()
 	}
+	safetyKey, safetyManifest, safetyDigest, err := s.ownSafety(ctx, id, agentID, m)
+	if err != nil {
+		return 0, err
+	}
 	res, err := s.DB.ExecContext(ctx, `UPDATE restores SET state = ?, error = ?, safety_archive_key = ?,
 		safety_manifest_json = ?, safety_archive_sha256 = ?, left_stopped = ?, started_at = COALESCE(?, started_at), finished_at = ?, updated_at = ?
 		WHERE id = ? AND target_agent_id = ? AND state = ?`,
-		string(state), m.GetError(), m.GetSafetyArchiveKey(), blob(m.GetSafetyManifestJson()), m.GetSafetyArchiveSha256(), m.GetContainersLeftStopped(),
+		string(state), m.GetError(), safetyKey, blob(safetyManifest), safetyDigest, m.GetContainersLeftStopped(),
 		started, tsMillis(m.GetFinishedAt(), now), now.UnixMilli(), id.String(), agentID.String(), string(from))
 	if err != nil {
 		return 0, fmt.Errorf("store result of restore %s: %w", id, err)
@@ -334,4 +341,29 @@ func tsMillis(ts *timestamppb.Timestamp, fallback time.Time) int64 {
 		return fallback.UnixMilli()
 	}
 	return ts.AsTime().UnixMilli()
+}
+
+// ownSafety returns the safety archive of result m when its key is a
+// pre-restore archive of the restore's own agent and job
+// ("<agent>/<job>/pre-restore/<job>-<time>.tar.zst.age"); otherwise none,
+// so an agent cannot attach a manifest to another agent's archive.
+func (s *Store) ownSafety(ctx context.Context, id, agentID uuid.UUID, m *agentpb.RestoreResult) (string, []byte, string, error) {
+	key := m.GetSafetyArchiveKey()
+	if key == "" {
+		return "", nil, "", nil
+	}
+	var job string
+	err := s.DB.QueryRowContext(ctx, `SELECT job FROM restores WHERE id = ? AND target_agent_id = ?`,
+		id.String(), agentID.String()).Scan(&job)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil, "", nil // not this agent's restore: the update changes nothing
+	}
+	if err != nil {
+		return "", nil, "", fmt.Errorf("read restore %s: %w", id, err)
+	}
+	a, ok := archiveOf(target.ObjectInfo{Key: key}, agentID.String()+"/"+job+"/", job)
+	if !ok || a.Kind != KindPreRestore {
+		return "", nil, "", nil
+	}
+	return key, m.GetSafetyManifestJson(), m.GetSafetyArchiveSha256(), nil
 }

@@ -146,15 +146,16 @@ func (s *Store) Active(ctx context.Context, agentID uuid.UUID, job string) (bool
 }
 
 // SafetyManifest returns the manifest of the safety backup stored under
-// archiveKey by a restore, the newest if several name it.
-func (s *Store) SafetyManifest(ctx context.Context, archiveKey string) ([]byte, bool, error) {
+// archiveKey by a restore of key's job on key's agent, the newest if
+// several name it. A restore of another agent or job never counts.
+func (s *Store) SafetyManifest(ctx context.Context, key runs.JobKey, archiveKey string) ([]byte, bool, error) {
 	if archiveKey == "" {
 		return nil, false, nil
 	}
 	var m []byte
 	err := s.DB.QueryRowContext(ctx, `SELECT safety_manifest_json FROM restores
-		WHERE safety_archive_key = ? AND length(safety_manifest_json) > 0
-		ORDER BY finished_at DESC, id LIMIT 1`, archiveKey).Scan(&m)
+		WHERE safety_archive_key = ? AND target_agent_id = ? AND job = ? AND length(safety_manifest_json) > 0
+		ORDER BY finished_at DESC, id LIMIT 1`, archiveKey, key.AgentID.String(), key.Job).Scan(&m)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}

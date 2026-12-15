@@ -360,7 +360,12 @@ later optimisation.
   hex SHA-256 of every encrypted archive it uploads (`RunResult.archive_sha256`, and
   `RestoreResult.safety_archive_sha256` for safety backups; stored in `restores.safety_archive_sha256`).
   The archive listing marks an archive **verified** only when the job's own agent reported it:
-  a backup run that uploaded that name to that target, or a restore's safety backup. Planning a
+  a backup run that uploaded that name to that target, or a restore's safety backup. A restore
+  result keeps its safety archive (key, manifest, digest) only when the key is a pre-restore
+  archive of that restore's own agent and job (`<agent-id>/<job>/pre-restore/<job>-<time>.tar.zst.age`);
+  any other key is dropped, and a safety manifest is looked up only among restores of the
+  archive's own agent and job, so one agent cannot attach a manifest to another agent's archive
+  (security fix, 2026-12-15). Planning a
   restore of an unverified archive is refused (422 on `archive_key`) unless the admin sets
   `allow_unverified` (the UI asks for an explicit checkbox; the hub logs a warning); this keeps
   disaster recovery after a lost hub database possible. The hub sends the recorded digest and

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/noixdev/hortix/internal/runs"
 )
 
 func TestActive(t *testing.T) {
@@ -157,17 +159,23 @@ func TestSafetyManifest(t *testing.T) {
 	e := newStoreEnv(t)
 	id := e.create(t)
 	e.run(t, id)
-	if _, err := e.st.Finish(ctx, e.agent, result(id, true, "")); err != nil {
+	res := result(id, true, "")
+	res.SafetyArchiveKey = e.safetyKey()
+	if _, err := e.st.Finish(ctx, e.agent, res); err != nil {
 		t.Fatal(err)
 	}
-	got, ok, err := e.st.SafetyManifest(ctx, "a/shop/pre-restore/shop-20261210T030500Z.tar.zst.age")
+	key := runs.JobKey{AgentID: e.agent, Job: "shop"}
+	got, ok, err := e.st.SafetyManifest(ctx, key, e.safetyKey())
 	if err != nil || !ok || string(got) != `{"safety":true}` {
 		t.Errorf("SafetyManifest = %q, %v, %v; want the stored manifest", got, ok, err)
 	}
-	if _, ok, err := e.st.SafetyManifest(ctx, "a/shop/pre-restore/other.tar.zst.age"); err != nil || ok {
+	if _, ok, err := e.st.SafetyManifest(ctx, key, e.agent.String()+"/shop/pre-restore/other.tar.zst.age"); err != nil || ok {
 		t.Errorf("SafetyManifest of an unknown key = %v, %v; want not found", ok, err)
 	}
-	if _, ok, err := e.st.SafetyManifest(ctx, ""); err != nil || ok {
+	if _, ok, err := e.st.SafetyManifest(ctx, runs.JobKey{AgentID: uuid.New(), Job: "shop"}, e.safetyKey()); err != nil || ok {
+		t.Errorf("SafetyManifest for another agent = %v, %v; want not found", ok, err)
+	}
+	if _, ok, err := e.st.SafetyManifest(ctx, key, ""); err != nil || ok {
 		t.Errorf("SafetyManifest of the empty key = %v, %v; want not found", ok, err)
 	}
 }

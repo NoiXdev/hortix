@@ -109,6 +109,11 @@ func progress(id uuid.UUID, stage, detail string, at time.Time) *agentpb.Restore
 	return &agentpb.RestoreProgress{RestoreId: id.String(), Stage: stage, Detail: detail, At: timestamppb.New(at)}
 }
 
+// safetyKey is a pre-restore archive key of the env's agent and job shop.
+func (e *storeEnv) safetyKey() string {
+	return e.agent.String() + "/shop/pre-restore/shop-20261210T030500Z.tar.zst.age"
+}
+
 func result(id uuid.UUID, ok bool, errText string) *agentpb.RestoreResult {
 	return &agentpb.RestoreResult{
 		RestoreId: id.String(), Ok: ok, Error: errText,
@@ -184,12 +189,14 @@ func TestStoreLifecycle(t *testing.T) {
 		}},
 		{"running to finished is New once", func(t *testing.T, e *storeEnv, id uuid.UUID) {
 			e.run(t, id)
-			f, err := e.st.Finish(ctx, e.agent, result(id, true, ""))
+			res := result(id, true, "")
+			res.SafetyArchiveKey = e.safetyKey()
+			f, err := e.st.Finish(ctx, e.agent, res)
 			if err != nil || !f.New || f.Restore.State != StateFinished {
 				t.Fatalf("Finish = %+v, %v; want New finished", f, err)
 			}
 			r := f.Restore
-			if r.SafetyArchiveKey != "a/shop/pre-restore/shop-20261210T030500Z.tar.zst.age" || string(r.SafetyManifestJSON) != `{"safety":true}` ||
+			if r.SafetyArchiveKey != e.safetyKey() || string(r.SafetyManifestJSON) != `{"safety":true}` ||
 				r.LeftStopped || r.FinishedAt == nil || !r.FinishedAt.Equal(t0.Add(3*time.Minute)) {
 				t.Errorf("finished restore = %+v", r)
 			}

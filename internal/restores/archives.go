@@ -239,7 +239,7 @@ func (l *Lister) ManifestFor(ctx context.Context, key runs.JobKey, archiveKey st
 			return m, err
 		}
 	}
-	m, ok, err := l.Store.SafetyManifest(ctx, archiveKey)
+	m, ok, err := l.Store.SafetyManifest(ctx, key, archiveKey)
 	if err != nil {
 		return nil, err
 	}
