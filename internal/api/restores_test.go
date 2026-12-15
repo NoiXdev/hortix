@@ -186,6 +186,8 @@ func TestRestoreErrors(t *testing.T) {
 		{"target gone", restores.ErrTargetGone, 409, "the archive's storage target no longer exists", ""},
 		{"key required", restores.ErrKeyRequired, 422, "the hub does not keep its private key; upload the key file", "key"},
 		{"bad key", restores.ErrBadKey, 422, "the key could not be read", "key"},
+		{"wrong key", restores.ErrWrongKey, 422, "the key does not open this archive", "key"},
+		{"target unreadable", restores.ErrTargetUnreadable, 409, "the archive could not be read from its storage target", ""},
 		{"not found", restores.ErrNotFound, 404, "restore not found", ""},
 		{"invalid target agent", &restores.InvalidError{Field: "target_agent", Detail: "the host is revoked"}, 422, "the host is revoked", "target_agent"},
 		{"invalid job", &restores.InvalidError{Field: "job", Detail: "the job is no longer on the host"}, 422, "the job is no longer on the host", "job"},

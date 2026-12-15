@@ -142,7 +142,7 @@ func TestRunFailures(t *testing.T) {
 	}{
 		{
 			name:    "bad key",
-			setup:   func(_ *restoreFixture, m *agentpb.RestoreRun) { m.Identity = []byte("AGE-SECRET-KEY-NOT-A-KEY") },
+			setup:   func(_ *restoreFixture, m *agentpb.RestoreRun) { m.FileKey = []byte("AGE-SECRET-KEY-NOT-A-KEY") },
 			wantErr: "the key could not be read",
 		},
 		{

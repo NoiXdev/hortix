@@ -293,7 +293,16 @@ later optimisation.
 - **Private key storage:** by default the hub also stores the private key, encrypted with
   `HORTIX_SECRET_KEY`, so restore works at the push of a button. Setting "don't keep the
   private key" makes the UI ask for the key at every restore; it is then held in memory only
-  for that restore and sent to the agent over mTLS.
+  for that restore.
+- **No private key leaves the hub (security fix, 2026-12-15).** The hub key, or an uploaded
+  copy of it, opens every host's archives, so a restoring agent never gets it. For a restore
+  the hub reads only the archive's age header from the target (bounded to 64 KiB), unwraps the
+  archive's 16-byte file key in memory and sends that (`RestorePlan.file_key`,
+  `RestoreRun.file_key`; the old `identity` field is reserved). The agent opens the archive with
+  an identity that answers every header with that file key; age's header MAC makes it open
+  that one archive only. A key that does not open the archive is refused at the hub (422 on
+  `key`), an archive missing on the target is a 422 on `archive_key`, and an unreadable target
+  a 409. Rotating the hub key stays a backlog item.
 
 ## 7. Restore
 
@@ -461,6 +470,7 @@ UI type: JetBrains Mono for IDs/values, Inter for copy.
 - Automatic restore tests; stack-level disaster recovery.
 - OIDC login; deeper Pulsix integration.
 - Streaming uploads (S3 multipart) without local staging.
+- Rotating the hub's age key (new recipient for new archives; old key kept for old ones).
 
 ## 16. Decision log
 

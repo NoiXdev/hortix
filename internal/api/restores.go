@@ -257,6 +257,7 @@ var restoreConflicts = []struct {
 	{restores.ErrNoPolicy, "no policy applies to the job"},
 	{restores.ErrNotReady, "the restore is not ready to start"},
 	{restores.ErrTargetGone, "the archive's storage target no longer exists"},
+	{restores.ErrTargetUnreadable, "the archive could not be read from its storage target"},
 }
 
 // restoreErr maps the restore service's errors to problem responses; any
@@ -272,6 +273,8 @@ func restoreErr(err error) error {
 		return fieldError("key", "the hub does not keep its private key; upload the key file")
 	case errors.Is(err, restores.ErrBadKey):
 		return fieldError("key", "the key could not be read")
+	case errors.Is(err, restores.ErrWrongKey):
+		return fieldError("key", "the key does not open this archive")
 	case errors.Is(err, restores.ErrNotFound):
 		return huma.Error404NotFound("restore not found")
 	}

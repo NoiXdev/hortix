@@ -62,7 +62,9 @@ const (
 
 // Orchestrator runs restores over the agent streams: it plans and starts
 // them for the API and applies what the agents report. The age identity a
-// request carries goes to the agent in the message only; it is never
+// request carries (else the hub key) never leaves the hub: the hub reads
+// the archive's age header from the target, unwraps its file key and sends
+// the agent only that key, which opens that one archive. Neither is ever
 // stored, logged or part of an error.
 //
 // Starting is the hub's compare-and-set from planned to running, and only
@@ -107,8 +109,9 @@ type Orchestrator struct {
 
 // Plan stores a planning restore and asks the target agent to plan it.
 // When the hub does not know the archive's manifest the agent reads it
-// from the archive and needs an identity: the request's key, else the hub
-// key, else ErrKeyRequired. A plan that never reached the agent ends
+// from the archive and needs its file key, unwrapped with the request's
+// key, else the hub key, else ErrKeyRequired (ErrWrongKey when it does not
+// open the archive). A plan that never reached the agent ends
 // plan_failed and is ErrAgentOffline; one whose delivery is unknown stays
 // planning until the agent answers or the planning expiry.
 func (o *Orchestrator) Plan(ctx context.Context, r PlanRequest) (Restore, error) {
@@ -120,10 +123,10 @@ func (o *Orchestrator) Plan(ctx context.Context, r PlanRequest) (Restore, error)
 		return Restore{}, ErrAgentOffline
 	}
 	manifest, err := o.Lister.ManifestFor(ctx, runs.JobKey{AgentID: r.SourceAgentID, Job: r.Job}, r.ArchiveKey)
-	var identity []byte
+	var fileKey []byte
 	switch {
 	case errors.Is(err, ErrNoManifest):
-		if identity, err = o.identity(ctx, r.Key); err != nil {
+		if fileKey, err = o.fileKey(ctx, r.TargetID, r.ArchiveKey, r.Key); err != nil {
 			return Restore{}, err
 		}
 	case err != nil:
@@ -142,7 +145,7 @@ func (o *Orchestrator) Plan(ctx context.Context, r PlanRequest) (Restore, error)
 		return Restore{}, err
 	}
 	msg := &agentpb.HubMessage{Body: &agentpb.HubMessage_RestorePlan{RestorePlan: &agentpb.RestorePlan{
-		RestoreId: row.ID.String(), Job: row.Job, Selection: selectionPB(row.Selection), Identity: identity,
+		RestoreId: row.ID.String(), Job: row.Job, Selection: selectionPB(row.Selection), FileKey: fileKey,
 		Source: &agentpb.RestoreSource{Target: spec, ArchiveKey: row.ArchiveKey, ManifestJson: manifest,
 			ArchiveSha256: prov.SHA256, SourceAgentId: row.SourceAgentID.String()},
 	}}}
@@ -234,8 +237,9 @@ func (o *Orchestrator) planNotSent(ctx context.Context, row Restore, pushErr err
 }
 
 // Start starts a planned restore: the hub's compare-and-set to running,
-// then RestoreRun to the target agent with the identity (the request's
-// key, else the hub key, else ErrKeyRequired) and the plan lines the
+// then RestoreRun to the target agent with the archive's file key
+// (unwrapped with the request's key, else the hub key, else
+// ErrKeyRequired) and the plan lines the
 // admin confirmed, which the agent checks against the host before any
 // change. key is an uploaded age
 // identity ("" for none): a secret, never stored, logged or echoed. A
@@ -248,7 +252,17 @@ func (o *Orchestrator) Start(ctx context.Context, id uuid.UUID, key string) (Res
 	if err != nil {
 		return Restore{}, err
 	}
-	r, spec, identity, err := o.claim(ctx, id, key)
+	// The file key is read from the target outside the lock; claim then
+	// checks the restore and moves it to running.
+	r, err := o.startable(ctx, id)
+	if err != nil {
+		return Restore{}, err
+	}
+	fileKey, err := o.fileKey(ctx, r.TargetID, r.ArchiveKey, key)
+	if err != nil {
+		return Restore{}, err
+	}
+	r, spec, err := o.claim(ctx, id)
 	if err != nil {
 		return Restore{}, err
 	}
@@ -257,7 +271,7 @@ func (o *Orchestrator) Start(ctx context.Context, id uuid.UUID, key string) (Res
 		lines = r.Plan.Lines
 	}
 	msg := &agentpb.HubMessage{Body: &agentpb.HubMessage_RestoreRun{RestoreRun: &agentpb.RestoreRun{
-		RestoreId: r.ID.String(), Job: r.Job, Selection: selectionPB(r.Selection), Identity: identity,
+		RestoreId: r.ID.String(), Job: r.Job, Selection: selectionPB(r.Selection), FileKey: fileKey,
 		Source: &agentpb.RestoreSource{Target: spec, ArchiveKey: r.ArchiveKey, ManifestJson: r.ManifestJSON,
 			ArchiveSha256: prov.SHA256, SourceAgentId: r.SourceAgentID.String()},
 		ExpectedLines: lines,
@@ -281,39 +295,57 @@ func (o *Orchestrator) Start(ctx context.Context, id uuid.UUID, key string) (Res
 	return o.Store.Get(ctx, id)
 }
 
-// claim checks that restore id may start and moves it to running. It
-// returns the running restore, its target's spec and the identity.
-func (o *Orchestrator) claim(ctx context.Context, id uuid.UUID, key string) (Restore, *agentpb.TargetSpec, []byte, error) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
+// startable returns restore id when it is planned; claim runs the full
+// checks under the lock.
+func (o *Orchestrator) startable(ctx context.Context, id uuid.UUID) (Restore, error) {
 	r, err := o.Store.Get(ctx, id)
 	if err != nil {
-		return Restore{}, nil, nil, err
+		return Restore{}, err
 	}
 	if r.State != StatePlanned {
-		return Restore{}, nil, nil, ErrNotReady
+		return Restore{}, ErrNotReady
+	}
+	return r, nil
+}
+
+// claim checks that restore id may start and moves it to running. It
+// returns the running restore and its target's spec.
+func (o *Orchestrator) claim(ctx context.Context, id uuid.UUID) (Restore, *agentpb.TargetSpec, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	r, spec, err := o.ready(ctx, id)
+	if err != nil {
+		return Restore{}, nil, err
+	}
+	if err := o.Store.MarkRunning(ctx, id); errors.Is(err, ErrState) {
+		return Restore{}, nil, ErrNotReady
+	} else if err != nil {
+		return Restore{}, nil, err
+	}
+	r.State = StateRunning
+	return r, spec, nil
+}
+
+// ready checks that restore id is planned and may start; o.mu is held.
+func (o *Orchestrator) ready(ctx context.Context, id uuid.UUID) (Restore, *agentpb.TargetSpec, error) {
+	r, err := o.Store.Get(ctx, id)
+	if err != nil {
+		return Restore{}, nil, err
+	}
+	if r.State != StatePlanned {
+		return Restore{}, nil, ErrNotReady
 	}
 	if err := o.checkStart(ctx, r); err != nil {
-		return Restore{}, nil, nil, err
+		return Restore{}, nil, err
 	}
 	spec, err := o.Catalog.AgentTargetSpec(ctx, r.TargetID, r.TargetAgentID)
 	if errors.Is(err, catalog.ErrNotFound) {
-		return Restore{}, nil, nil, ErrTargetGone
+		return Restore{}, nil, ErrTargetGone
 	}
 	if err != nil {
-		return Restore{}, nil, nil, fmt.Errorf("start restore: load target %s: %w", r.TargetID, err)
+		return Restore{}, nil, fmt.Errorf("start restore: load target %s: %w", r.TargetID, err)
 	}
-	identity, err := o.identity(ctx, key)
-	if err != nil {
-		return Restore{}, nil, nil, err
-	}
-	if err := o.Store.MarkRunning(ctx, id); errors.Is(err, ErrState) {
-		return Restore{}, nil, nil, ErrNotReady
-	} else if err != nil {
-		return Restore{}, nil, nil, err
-	}
-	r.State = StateRunning
-	return r, spec, identity, nil
+	return r, spec, nil
 }
 
 // provenanceOf is what the hub knows of restore id's archive; an unknown

@@ -101,6 +101,8 @@ type orchEnv struct {
 	known       string // an archive key whose manifest the run history knows
 	unknown     string // an archive key the agent reported, whose manifest nobody knows
 	planted     string // an archive key no run of the job reported
+	main        *sealedTarget
+	recipients  []age.Recipient // sealed to besides the hub key
 }
 
 func newOrchEnv(t *testing.T) *orchEnv {
@@ -132,6 +134,7 @@ func newOrchEnv(t *testing.T) *orchEnv {
 		Now:         le.clock.Now,
 		Log:         slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}
+	e.withSealedTarget(t)
 	return e
 }
 

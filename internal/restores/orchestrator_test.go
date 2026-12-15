@@ -36,13 +36,14 @@ func TestPlanPushesRestorePlan(t *testing.T) {
 	if !p.GetSelection().GetAll() || !p.GetSelection().GetIncludeGlobals() {
 		t.Errorf("selection = %v, want all with globals", p.GetSelection())
 	}
-	if len(p.GetIdentity()) != 0 {
-		t.Error("RestorePlan carries an identity although the manifest is known")
+	if len(p.GetFileKey()) != 0 {
+		t.Error("RestorePlan carries a file key although the manifest is known")
 	}
 }
 
 func TestPlanNeedsKeyWhenManifestUnknown(t *testing.T) {
 	uploaded := newIdentity(t)
+	stranger := newIdentity(t)
 	hybrid, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
@@ -51,24 +52,40 @@ func TestPlanNeedsKeyWhenManifestUnknown(t *testing.T) {
 		name    string
 		hubKept bool
 		key     string
-		want    func(hub *age.X25519Identity) string // the pushed identity
+		sealHub bool // the archive is sealed to the hub key too
+		pq      bool // the archive is sealed to the post-quantum key only
 		wantErr error
 	}{
-		{"hub key not kept and no key", false, "", nil, ErrKeyRequired},
-		{"uploaded key", false, "\n  " + uploaded.String() + "\n", func(*age.X25519Identity) string { return uploaded.String() }, nil},
-		{"uploaded key file with a comment", false, "# created: today\n" + uploaded.String() + "\n",
-			func(*age.X25519Identity) string { return "# created: today\n" + uploaded.String() }, nil},
-		{"hub key kept", true, "", func(hub *age.X25519Identity) string { return hub.String() }, nil},
-		{"uploaded key wins over the hub key", true, uploaded.String(), func(*age.X25519Identity) string { return uploaded.String() }, nil},
-		{"post-quantum key file with CRLF line ends", false, "# created: today\r\n" + hybrid.String() + "\r\n",
-			func(*age.X25519Identity) string { return "# created: today\n" + hybrid.String() }, nil},
-		{"unreadable key", true, "AGE-SECRET-KEY-1NOPE", nil, ErrBadKey},
+		{"hub key not kept and no key", false, "", false, false, ErrKeyRequired},
+		{"uploaded key", false, "\n  " + uploaded.String() + "\n", false, false, nil},
+		{"uploaded key file with a comment", false, "# created: today\n" + uploaded.String() + "\n", false, false, nil},
+		{"hub key kept", true, "", true, false, nil},
+		{"uploaded key wins over the hub key", true, uploaded.String(), false, false, nil},
+		{"post-quantum key file with CRLF line ends", false, "# created: today\r\n" + hybrid.String() + "\r\n", false, true, nil},
+		{"unreadable key", true, "AGE-SECRET-KEY-1NOPE", true, false, ErrBadKey},
+		{"key that does not open the archive", false, stranger.String(), false, false, ErrWrongKey},
+		{"hub key the archive is not sealed to", true, "", false, false, ErrWrongKey},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newOrchEnv(t)
+			e.recipients = []age.Recipient{uploaded.Recipient()}
+			if tc.pq {
+				e.recipients = []age.Recipient{hybrid.Recipient()}
+			}
 			if tc.hubKept {
 				e.hubKey = newIdentity(t)
+			}
+			if !tc.sealHub {
+				hub := e.hubKey
+				e.hubKey = nil
+				// The first read seals the archive, here without the hub key.
+				rc, err := e.main.Get(context.Background(), e.unknown)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = rc.Close()
+				e.hubKey = hub
 			}
 			r, err := e.o.Plan(context.Background(), e.request(e.unknown, tc.key))
 			if !errors.Is(err, tc.wantErr) {
@@ -84,8 +101,8 @@ func TestPlanNeedsKeyWhenManifestUnknown(t *testing.T) {
 				return
 			}
 			p := e.lastPlan(t)
-			if got := string(p.GetIdentity()); got != tc.want(e.hubKey) {
-				t.Errorf("identity = %q, want %q", got, tc.want(e.hubKey))
+			if !e.opensArchive(t, p.GetFileKey(), e.unknown) {
+				t.Errorf("the pushed file key does not open the archive")
 			}
 			if len(p.GetSource().GetManifestJson()) != 0 || len(r.ManifestJSON) != 0 {
 				t.Error("a manifest was sent or stored for an unknown archive")
@@ -176,7 +193,9 @@ func TestPlanPushFails(t *testing.T) {
 func TestIdentityNeverStored(t *testing.T) {
 	ctx := context.Background()
 	e := newOrchEnv(t)
-	key := newIdentity(t).String()
+	uploaded := newIdentity(t)
+	key := uploaded.String()
+	e.recipients = []age.Recipient{uploaded.Recipient()}
 	r, err := e.o.Plan(ctx, e.request(e.unknown, key))
 	if err != nil {
 		t.Fatal(err)
@@ -193,8 +212,13 @@ func TestIdentityNeverStored(t *testing.T) {
 	if _, err := e.o.Plan(ctx, e.request(e.unknown, key+"x")); !errors.Is(err, ErrBadKey) || strings.Contains(err.Error(), "AGE-SECRET") {
 		t.Fatalf("Plan with a bad key = %v, want ErrBadKey without the key", err)
 	}
-	if runs := e.runs(); len(runs) != 1 || string(runs[0].GetIdentity()) != key || string(e.lastPlan(t).GetIdentity()) != key {
-		t.Fatal("the uploaded key did not reach the agent")
+	if runs := e.runs(); len(runs) != 1 || !e.opensArchive(t, runs[0].GetFileKey(), e.unknown) || !e.opensArchive(t, e.lastPlan(t).GetFileKey(), e.unknown) {
+		t.Fatal("the archive's file key did not reach the agent")
+	}
+	for _, m := range e.push.sent() {
+		if strings.Contains(m.String(), key) {
+			t.Fatalf("a pushed message carries the uploaded key: %v", m)
+		}
 	}
 
 	rows, err := e.st.DB.Query(`SELECT * FROM restores`)

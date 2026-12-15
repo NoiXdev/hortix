@@ -253,17 +253,22 @@ message RestoreSource {
 }
 
 // RestorePlan asks the agent to plan a restore without changing anything.
-// identity is the age identity, held in memory for this request only.
+// file_key is the age file key of the source archive, set when the agent
+// must read the archive (its manifest is unknown); it opens that archive
+// only and is held in memory for this request only. The hub never sends an
+// identity: one would open every archive sealed to it.
 message RestorePlan {
+  reserved 5;
+  reserved "identity";
   string restore_id = 1;
   string job = 2;
   RestoreSource source = 3;
   RestoreSelection selection = 4;
-  bytes identity = 5;
+  bytes file_key = 6;
 }
 
-// RestoreRun asks the agent to execute a restore. identity is the age
-// identity, held in memory for this request only. expected_lines are the
+// RestoreRun asks the agent to execute a restore. file_key is the age file
+// key of the source archive (see RestorePlan). expected_lines are the
 // plan lines the admin confirmed (RestorePlanned.lines): the agent runs
 // the restore only when the plan it builds at start reads exactly the
 // same; empty skips the check.
@@ -271,9 +276,11 @@ message RestoreRun {
   string restore_id = 1;
   string job = 2;
   RestoreSource source = 3;
+  reserved 5;
+  reserved "identity";
   RestoreSelection selection = 4;
-  bytes identity = 5;
   repeated string expected_lines = 6;
+  bytes file_key = 7;
 }
 
 // RestorePlanned is the agent's answer to a RestorePlan. error is set when

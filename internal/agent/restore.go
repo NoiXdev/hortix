@@ -25,7 +25,7 @@ import (
 	"github.com/noixdev/hortix/internal/target"
 )
 
-// errBadKey is the only error a malformed identity gives; it never echoes
+// errBadKey is the only error a malformed file key gives; it never echoes
 // the input.
 var errBadKey = errors.New("the key could not be read")
 
@@ -36,8 +36,9 @@ var errHostChanged = errors.New("the host changed since the plan; plan again; no
 // RestoreHandler plans and runs restores the hub asks for, with the restore
 // engine of internal/restore.
 //
-// The age identity of a request is parsed from the message, used for that
-// request only and never logged, stored or put into an error. Targets builds
+// The archive file key of a request (it opens that archive only) is taken
+// from the message, used for that request only and never logged, stored or
+// put into an error. Targets builds
 // a target from its spec; Discover lists the jobs of this host; Policy
 // returns the cached effective policy, whose job policy supplies the targets,
 // recipients and database credentials of the safety backup. AgentName and
@@ -103,11 +104,11 @@ func (h *RestoreHandler) plan(ctx context.Context, m *agentpb.RestorePlan) (arch
 		return archive.Manifest{}, restore.Plan{}, err
 	}
 	// A key sent along is parsed even when the manifest is known, so a
-	// malformed key fails the plan rather than the run. A valid but wrong
-	// key only fails at verify, during Run.
+	// malformed key fails the plan rather than the run. A well-formed but
+	// wrong key only fails at verify, during Run.
 	var ids []age.Identity
-	if len(m.GetIdentity()) > 0 || len(src.GetManifestJson()) == 0 {
-		if ids, err = parseIdentity(m.GetIdentity()); err != nil {
+	if len(m.GetFileKey()) > 0 || len(src.GetManifestJson()) == 0 {
+		if ids, err = parseFileKey(m.GetFileKey()); err != nil {
 			return archive.Manifest{}, restore.Plan{}, err
 		}
 	}
@@ -162,7 +163,7 @@ func (h *RestoreHandler) Run(ctx context.Context, m *agentpb.RestoreRun, progres
 }
 
 func (h *RestoreHandler) run(ctx context.Context, m *agentpb.RestoreRun, progress func(stage, detail string), res *agentpb.RestoreResult) error {
-	ids, err := parseIdentity(m.GetIdentity())
+	ids, err := parseFileKey(m.GetFileKey())
 	if err != nil {
 		return err
 	}
@@ -310,14 +311,14 @@ func (h *RestoreHandler) download(ctx context.Context, src *agentpb.RestoreSourc
 // one the producing agent reported: it was replaced on the target.
 var errDigestMismatch = errors.New("archive does not match the digest the hub recorded for it")
 
-// parseIdentity reads the request's age identity. Its error never carries
-// the input.
-func parseIdentity(raw []byte) ([]age.Identity, error) {
-	ids, err := age.ParseIdentities(bytes.NewReader(raw))
-	if err != nil || len(ids) == 0 {
+// parseFileKey turns the request's archive file key into the identity
+// that opens that archive only. Its error never carries the input.
+func parseFileKey(raw []byte) ([]age.Identity, error) {
+	id, err := archive.FileKeyIdentity(raw)
+	if err != nil {
 		return nil, errBadKey
 	}
-	return ids, nil
+	return []age.Identity{id}, nil
 }
 
 // checkArchive refuses an archive of another job, or one whose manifest

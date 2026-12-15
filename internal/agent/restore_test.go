@@ -167,17 +167,30 @@ func (fx *restoreFixture) source(withManifest bool) *agentpb.RestoreSource {
 	return s
 }
 
+// fileKey is the file key of the seeded archive, as the hub sends it.
+func (fx *restoreFixture) fileKey() []byte {
+	data, ok := fx.store.Data(restoreArchiveKey)
+	if !ok {
+		fx.t.Fatal("no archive seeded")
+	}
+	k, err := archive.FileKey(bytes.NewReader(data), fx.key)
+	if err != nil {
+		fx.t.Fatal(err)
+	}
+	return k
+}
+
 func (fx *restoreFixture) planMsg(withManifest bool) *agentpb.RestorePlan {
 	return &agentpb.RestorePlan{
 		RestoreId: "r-1", Job: restoreJob, Source: fx.source(withManifest),
-		Selection: &agentpb.RestoreSelection{All: true}, Identity: []byte(fx.key.String()),
+		Selection: &agentpb.RestoreSelection{All: true}, FileKey: fx.fileKey(),
 	}
 }
 
 func (fx *restoreFixture) runMsg() *agentpb.RestoreRun {
 	return &agentpb.RestoreRun{
 		RestoreId: "r-1", Job: restoreJob, Source: fx.source(false),
-		Selection: &agentpb.RestoreSelection{All: true}, Identity: []byte(fx.key.String()),
+		Selection: &agentpb.RestoreSelection{All: true}, FileKey: fx.fileKey(),
 	}
 }
 
@@ -280,7 +293,7 @@ func TestPlanBadKey(t *testing.T) {
 		t.Run(fmt.Sprintf("%q", identity), func(t *testing.T) {
 			fx := newRestoreFixture(t, restoreJob)
 			msg := fx.planMsg(false)
-			msg.Identity = []byte(identity)
+			msg.FileKey = []byte(identity)
 			got := fx.h.Plan(context.Background(), msg)
 			if got.GetError() != "the key could not be read" {
 				t.Fatalf("error = %q", got.GetError())
@@ -298,16 +311,13 @@ func TestPlanBadKey(t *testing.T) {
 	}
 }
 
+// TestPlanWrongKey: the file key of another archive opens nothing here.
 func TestPlanWrongKey(t *testing.T) {
 	fx := newRestoreFixture(t, restoreJob)
-	other, err := age.GenerateHybridIdentity()
-	if err != nil {
-		t.Fatal(err)
-	}
 	msg := fx.planMsg(false)
-	msg.Identity = []byte(other.String())
+	msg.FileKey = bytes.Repeat([]byte{7}, archive.FileKeySize)
 	got := fx.h.Plan(context.Background(), msg)
-	if got.GetError() == "" || strings.Contains(got.GetError(), other.String()) {
+	if got.GetError() == "" || strings.Contains(got.GetError(), string(msg.FileKey)) {
 		t.Fatalf("error = %q", got.GetError())
 	}
 	if d := fx.downloads(); len(d) != 0 {

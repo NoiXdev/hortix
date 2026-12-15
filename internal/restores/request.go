@@ -72,27 +72,6 @@ func (o *Orchestrator) HubKeyKept(ctx context.Context) bool {
 	return err == nil
 }
 
-// identity returns the age identity for the agent: the uploaded key as the
-// trimmed text given, else the hub key, else ErrKeyRequired.
-func (o *Orchestrator) identity(ctx context.Context, key string) ([]byte, error) {
-	if strings.TrimSpace(key) != "" {
-		return uploadedKey(key)
-	}
-	id, err := o.HubKey(ctx)
-	if errors.Is(err, hubkey.ErrNotKept) {
-		return nil, ErrKeyRequired
-	}
-	if err != nil {
-		// hubkey's errors never carry key material.
-		return nil, fmt.Errorf("load the hub key: %w", err)
-	}
-	x, ok := id.(*age.X25519Identity)
-	if !ok {
-		return nil, fmt.Errorf("load the hub key: unexpected identity type %T", id)
-	}
-	return []byte(x.String()), nil
-}
-
 // uploadedKey returns key trimmed, with CRLF line ends made LF (a key
 // file saved on Windows), or ErrBadKey when it holds no age identity.
 func uploadedKey(key string) ([]byte, error) {

@@ -83,7 +83,7 @@ func TestStartPushesRestoreRun(t *testing.T) {
 	if m.GetRestoreId() != r.ID.String() || m.GetJob() != "shop" || m.GetSource().GetArchiveKey() != e.known ||
 		m.GetSource().GetTarget().GetId() != "s3-main" || string(m.GetSource().GetManifestJson()) != `{"job":"shop"}` ||
 		m.GetSource().GetTarget().GetS3().GetAccessKey() != "AK-"+e.agent.String() ||
-		string(m.GetIdentity()) != e.hubKey.String() || !m.GetSelection().GetAll() {
+		!e.opensArchive(t, m.GetFileKey(), e.known) || !m.GetSelection().GetAll() {
 		t.Errorf("RestoreRun = %v", m)
 	}
 	// The agent runs only the plan the admin confirmed.
