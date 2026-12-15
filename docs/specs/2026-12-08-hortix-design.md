@@ -327,6 +327,19 @@ later optimisation.
   unchanged: outside GFS, deleted after 7 days by the job's next normal run. A started
   restore cannot be cancelled in v1. Details: `docs/specs/2026-12-09-hortix-plan-5-restore-ui-design.md`,
   `docs/plans/2026-12-09-hortix-plan-5-restore-ui.md`.
+- **Archive provenance (security fix, 2026-12-15):** a storage target's login is shared by the
+  hosts that use it (or held by someone else with access to the bucket), so an object below
+  `<agent-id>/<job>/` proves nothing about who wrote it. The agent therefore reports the
+  hex SHA-256 of every encrypted archive it uploads (`RunResult.archive_sha256`, and
+  `RestoreResult.safety_archive_sha256` for safety backups; stored in `restores.safety_archive_sha256`).
+  The archive listing marks an archive **verified** only when the job's own agent reported it:
+  a backup run that uploaded that name to that target, or a restore's safety backup. Planning a
+  restore of an unverified archive is refused (422 on `archive_key`) unless the admin sets
+  `allow_unverified` (the UI asks for an explicit checkbox; the hub logs a warning); this keeps
+  disaster recovery after a lost hub database possible. The hub sends the recorded digest and
+  the source agent in `RestoreSource`; the agent hashes the downloaded file before it decrypts
+  anything and refuses a mismatch, and it refuses a manifest whose `agent_id` is not the source
+  agent. Runs reported before agents sent digests are checked by record only.
 
 ## 8. Hub web UI
 

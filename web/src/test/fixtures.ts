@@ -209,6 +209,7 @@ export function archive(over: Partial<Schemas['ArchiveView']> = {}): Schemas['Ar
     size_bytes: 3 * 1024 * 1024,
     target_id: 't1',
     target_name: 'offsite',
+    verified: true,
     ...over,
   };
 }

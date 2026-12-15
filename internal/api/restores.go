@@ -54,6 +54,9 @@ type planRestoreInput struct {
 		TargetAgent string         `json:"target_agent" format:"uuid" doc:"The agent that restores; it must have the job"`
 		Selection   selectionInput `json:"selection"`
 		Key         string         `json:"key,omitempty" writeOnly:"true" maxLength:"16384" doc:"Write-only: the age identity (key file content) when the hub does not keep its private key and the hub does not know the archive's contents; passed to the host for this request only, never stored or returned"`
+		// AllowUnverified is the admin's explicit consent to restore an
+		// archive its host never reported.
+		AllowUnverified bool `json:"allow_unverified,omitempty" doc:"Restore an archive the listing marks unverified (its host never reported it to this hub, e.g. after the hub's database was lost). Without it such an archive is refused"`
 	}
 }
 
@@ -153,7 +156,7 @@ func (s *server) planRestore(ctx context.Context, in *planRestoreInput) (*idOutp
 	r, err := s.d.Restores.Plan(ctx, restores.PlanRequest{
 		SourceAgentID: source, Job: b.Job, ArchiveKey: b.ArchiveKey, TargetID: b.TargetID, TargetAgentID: target,
 		Selection: restores.Selection{All: b.Selection.All, Paths: b.Selection.Paths, IncludeGlobals: b.Selection.IncludeGlobals},
-		Key:       b.Key, By: actor(ctx),
+		Key:       b.Key, By: actor(ctx), AllowUnverified: b.AllowUnverified,
 	})
 	if err != nil {
 		return nil, restoreErr(err)

@@ -43,6 +43,19 @@ type Archive struct {
 	SizeBytes                             int64
 	RunID                                 string
 	HasManifest                           bool
+	// Verified tells that the job's own agent reported this archive: a
+	// backup run that uploaded it to this target, or a restore's safety
+	// backup. Anything else on the target may have been put there by
+	// another holder of the target's login.
+	Verified bool
+}
+
+// Provenance is what the hub knows of an archive from the agent that made
+// it: whether that agent reported it, and the digest it reported ("" when
+// unknown).
+type Provenance struct {
+	Recorded bool
+	SHA256   string
 }
 
 // TargetError is a target whose archives could not be listed.
@@ -68,6 +81,7 @@ type Lister struct {
 	}
 	Runs interface {
 		ArchiveRuns(ctx context.Context, key runs.JobKey) (map[string]string, error)
+		ArchiveRecords(ctx context.Context, key runs.JobKey) (map[string]runs.ArchiveRecord, error)
 		ArchiveManifest(ctx context.Context, key runs.JobKey, name string) ([]byte, error)
 	}
 	Store   *Store
@@ -89,7 +103,11 @@ func (l *Lister) List(ctx context.Context, key runs.JobKey) (Listing, error) {
 	if err != nil {
 		return Listing{}, fmt.Errorf("list archives of %s/%s: %w", key.AgentID, key.Job, err)
 	}
-	safety, err := l.Store.safetyKeys(ctx, key)
+	records, err := l.Runs.ArchiveRecords(ctx, key)
+	if err != nil {
+		return Listing{}, fmt.Errorf("list archives of %s/%s: %w", key.AgentID, key.Job, err)
+	}
+	safety, err := l.Store.safetyRecords(ctx, key)
 	if err != nil {
 		return Listing{}, fmt.Errorf("list archives of %s/%s: %w", key.AgentID, key.Job, err)
 	}
@@ -123,10 +141,14 @@ func (l *Lister) List(ctx context.Context, key runs.JobKey) (Listing, error) {
 				continue
 			}
 			a.TargetID, a.TargetName = t.ID, t.Name
+			_, safe := safety[a.Key]
 			if a.Kind == KindBackup {
 				a.RunID = history[a.Name]
+				a.Verified = slices.Contains(records[a.Name].Targets, t.ID)
+			} else {
+				a.Verified = safe
 			}
-			a.HasManifest = a.RunID != "" || safety[a.Key]
+			a.HasManifest = a.RunID != "" || safe
 			out.Archives = append(out.Archives, a)
 		}
 	}
@@ -225,4 +247,32 @@ func (l *Lister) ManifestFor(ctx context.Context, key runs.JobKey, archiveKey st
 		return nil, ErrNoManifest
 	}
 	return m, nil
+}
+
+// Provenance tells whether key's agent reported the archive at archiveKey
+// on target targetID, and with which digest. An archive key outside the
+// job's prefix is never recorded.
+func (l *Lister) Provenance(ctx context.Context, key runs.JobKey, archiveKey, targetID string) (Provenance, error) {
+	prefix := key.AgentID.String() + "/" + key.Job + "/"
+	a, ok := archiveOf(target.ObjectInfo{Key: archiveKey}, prefix, key.Job)
+	if !ok {
+		return Provenance{}, nil
+	}
+	if a.Kind == KindPreRestore {
+		safety, err := l.Store.safetyRecords(ctx, key)
+		if err != nil {
+			return Provenance{}, fmt.Errorf("check archive %s: %w", archiveKey, err)
+		}
+		digest, ok := safety[archiveKey]
+		return Provenance{Recorded: ok, SHA256: digest}, nil
+	}
+	records, err := l.Runs.ArchiveRecords(ctx, key)
+	if err != nil {
+		return Provenance{}, fmt.Errorf("check archive %s: %w", archiveKey, err)
+	}
+	rec, ok := records[a.Name]
+	if !ok || !slices.Contains(rec.Targets, targetID) {
+		return Provenance{}, nil
+	}
+	return Provenance{Recorded: true, SHA256: rec.SHA256}, nil
 }

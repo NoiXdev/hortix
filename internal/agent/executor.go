@@ -192,7 +192,7 @@ func policyTargets(build func(*agentpb.TargetSpec) (target.Target, error), pol *
 // out.Targets are in the same order (jobrun keeps the order of its targets).
 func fillOutcome(r *agentpb.RunResult, specs []*agentpb.TargetSpec, out jobrun.Outcome) {
 	b := out.Backup
-	r.ArchiveName, r.SizeBytes = b.ArchiveName, b.Size
+	r.ArchiveName, r.SizeBytes, r.ArchiveSha256 = b.ArchiveName, b.Size, b.SHA256
 	for _, s := range b.Steps {
 		r.Steps = append(r.Steps, &agentpb.Step{Name: s.Name, Ok: s.OK, Message: s.Message, DurationMs: s.Duration.Milliseconds()})
 	}

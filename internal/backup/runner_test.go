@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -241,6 +242,9 @@ func TestRunHappyPath(t *testing.T) {
 	st, err := os.Stat(res.ArchivePath)
 	if err != nil || st.Size() != res.Size {
 		t.Fatalf("archive stat = %v, %v; Size %d", st, err, res.Size)
+	}
+	if raw, err := os.ReadFile(res.ArchivePath); err != nil || res.SHA256 != fmt.Sprintf("%x", sha256.Sum256(raw)) {
+		t.Fatalf("SHA256 = %q, want the archive file's digest (%v)", res.SHA256, err)
 	}
 	for _, s := range res.Steps {
 		if !s.OK {

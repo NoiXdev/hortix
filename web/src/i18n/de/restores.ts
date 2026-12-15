@@ -30,6 +30,8 @@ export const deRestores: Catalogue['restores'] = {
     preRestore: 'Vor Wiederherstellung',
     preRestoreHint: 'Das Sicherheitsbackup, das eine Wiederherstellung vor dem Schreiben angelegt hat',
     targetError: 'Ziel {target} konnte nicht gelesen werden: {error}',
+    unverified: 'Unverifiziert',
+    unverifiedHint: 'Der Hub hat keinen Nachweis dieses Archivs von seinem Host',
   },
   history: {
     title: 'Wiederherstellungen',
@@ -72,6 +74,8 @@ export const deRestores: Catalogue['restores'] = {
       loadingContents: 'Inhalt wird geladen…',
       contentsLater: 'Der Inhalt wird angezeigt, sobald der Host die Wiederherstellung geplant hat.',
       unknownContents: 'Der Hub kennt den Inhalt dieses Archivs nicht; der Ziel-Host liest den Inhalt, wenn er die Wiederherstellung plant.',
+      unverified: 'Der Hub hat keinen Nachweis dieses Archivs von seinem Host auf diesem Ziel; jemand anderes mit Zugriff auf das Ziel könnte es dort abgelegt haben. Stellen Sie es nur wieder her, wenn Sie wissen, woher es stammt, etwa nachdem der Hub seine Datenbank verloren hat.',
+      allowUnverified: 'Dieses unverifizierte Archiv trotzdem wiederherstellen',
     },
     entryKind: {
       db: 'Datenbank',

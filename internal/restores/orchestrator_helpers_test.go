@@ -99,7 +99,8 @@ type orchEnv struct {
 	logs        *bytes.Buffer
 	connectedAt time.Time
 	known       string // an archive key whose manifest the run history knows
-	unknown     string // an archive key whose manifest nobody knows
+	unknown     string // an archive key the agent reported, whose manifest nobody knows
+	planted     string // an archive key no run of the job reported
 }
 
 func newOrchEnv(t *testing.T) *orchEnv {
@@ -112,8 +113,10 @@ func newOrchEnv(t *testing.T) *orchEnv {
 		}},
 	}
 	e.storeRun(t, archiveName("shop", 2), agentpb.Status_STATUS_OK, `{"job":"shop"}`)
+	e.storeRun(t, archiveName("shop", 5), agentpb.Status_STATUS_OK, "") // reported, manifest unknown
 	prefix := le.agent.String() + "/shop/"
 	e.known, e.unknown = prefix+archiveName("shop", 2), prefix+archiveName("shop", 5)
+	e.planted = prefix + archiveName("shop", 7)
 	e.o = &Orchestrator{
 		Store: le.st, Lister: le.lister, Catalog: e.cat, Push: e.push.push,
 		Online:  func(uuid.UUID) bool { return e.online },

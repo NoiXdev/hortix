@@ -60,6 +60,25 @@ describe('RestoreWizard', () => {
     expect(start).toEqual({ confirm: 'db' });
   });
 
+  it('makes the admin acknowledge an unverified archive and sends that consent with the plan', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(wizardRoutes({ archives: [{ ...ARCHIVE, verified: false }] }));
+    renderApp(wizardPath());
+
+    expect(await screen.findByText(/no record of this archive from its host/)).toBeInTheDocument();
+    const next = screen.getByRole('button', { name: 'Next' });
+    expect(next).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Restore this unverified archive anyway' }));
+    expect(next).toBeEnabled();
+
+    await user.click(next);
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Plan the restore' }));
+    await waitFor(() => expect(requestsTo(fetchMock, 'POST /api/v1/restores')).toHaveLength(1));
+    const plan = await requestsTo(fetchMock, 'POST /api/v1/restores')[0].clone().json();
+    expect(plan.allow_unverified).toBe(true);
+  });
+
   it('marks the current wizard step', async () => {
     const user = userEvent.setup();
     mockApi(wizardRoutes());

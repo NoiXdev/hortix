@@ -82,14 +82,25 @@ func (e *listerEnv) seed(target, rel string, size int) string {
 }
 
 // storeRun stores a finished run that made archive name, with or without
-// a manifest, and returns its id.
+// a manifest, uploaded to every target, and returns its id.
 func (e *listerEnv) storeRun(t *testing.T, name string, st agentpb.Status, manifest string) string {
 	t.Helper()
+	return e.storeRunOn(t, name, st, manifest, "t-a", "t-b", "t-c", "s3-main")
+}
+
+// storeRunOn is storeRun with the upload reaching only targets, and the
+// archive's digest "digest-<name>".
+func (e *listerEnv) storeRunOn(t *testing.T, name string, st agentpb.Status, manifest string, targets ...string) string {
+	t.Helper()
 	id := uuid.NewString()
+	var outcomes []*agentpb.TargetOutcome
+	for _, tg := range targets {
+		outcomes = append(outcomes, &agentpb.TargetOutcome{TargetId: tg, Uploaded: true})
+	}
 	_, err := e.runs.RunResult(context.Background(), e.agent, &agentpb.RunResult{
 		RunId: id, Job: "shop", Trigger: agentpb.Trigger_TRIGGER_SCHEDULE, Status: st,
 		StartedAt: timestamppb.New(t0), FinishedAt: timestamppb.New(t0.Add(time.Minute)),
-		ArchiveName: name, ManifestJson: []byte(manifest),
+		ArchiveName: name, ManifestJson: []byte(manifest), ArchiveSha256: "digest-" + name, Targets: outcomes,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -111,8 +122,9 @@ func TestListerMergesTargets(t *testing.T) {
 	e.seed("t-a", "shopping/"+archiveName("shopping", 7), 1)                         // another job's prefix
 	e.targets["t-a"].Seed(uuid.NewString()+"/shop/"+archiveName("shop", 8), nil, t0) // another agent
 
-	runNew := e.storeRun(t, archiveName("shop", 2), agentpb.Status_STATUS_PARTIAL, `{"job":"shop"}`)
-	e.storeRun(t, archiveName("shop", 1), agentpb.Status_STATUS_OK, "") // no manifest stored
+	planted := e.seed("t-a", "shop/"+archiveName("shop", 0), 5)                                               // no run reported it
+	runNew := e.storeRunOn(t, archiveName("shop", 2), agentpb.Status_STATUS_PARTIAL, `{"job":"shop"}`, "t-a") // not on t-b
+	e.storeRunOn(t, archiveName("shop", 1), agentpb.Status_STATUS_OK, "", "t-a")                              // no manifest stored
 
 	// The pre-restore archive is the safety backup of a finished restore.
 	id := e.create(t)
@@ -129,14 +141,15 @@ func TestListerMergesTargets(t *testing.T) {
 	}
 	want := []Archive{
 		{Key: pre, TargetID: "t-b", TargetName: "beta", Name: archiveName("shop", 3), Kind: KindPreRestore,
-			SizeBytes: 30, HasManifest: true},
+			SizeBytes: 30, HasManifest: true, Verified: true},
 		{Key: newA, TargetID: "t-a", TargetName: "alpha", Name: archiveName("shop", 2), Kind: KindBackup,
-			SizeBytes: 20, RunID: runNew, HasManifest: true},
+			SizeBytes: 20, RunID: runNew, HasManifest: true, Verified: true},
 		{Key: newB, TargetID: "t-b", TargetName: "beta", Name: archiveName("shop", 2), Kind: KindBackup,
 			SizeBytes: 21, RunID: runNew, HasManifest: true},
-		{Key: old, TargetID: "t-a", TargetName: "alpha", Name: archiveName("shop", 1), Kind: KindBackup, SizeBytes: 10},
+		{Key: old, TargetID: "t-a", TargetName: "alpha", Name: archiveName("shop", 1), Kind: KindBackup, SizeBytes: 10, Verified: true},
+		{Key: planted, TargetID: "t-a", TargetName: "alpha", Name: archiveName("shop", 0), Kind: KindBackup, SizeBytes: 5},
 	}
-	for i, h := range []int{3, 2, 2, 1} {
+	for i, h := range []int{3, 2, 2, 1, 0} {
 		want[i].CreatedAt = time.Date(2026, 12, 10, h, 0, 0, 0, time.UTC)
 	}
 	if len(got.Archives) != len(want) {

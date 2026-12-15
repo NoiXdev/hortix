@@ -89,6 +89,7 @@ func TestPlanRestore(t *testing.T) {
 	admin := f.adminCookie()
 	body := planBody()
 	body["selection"] = map[string]any{"paths": []string{"db/db/shop.sql"}, "include_globals": true}
+	body["allow_unverified"] = true
 	w := f.do(request{method: http.MethodPost, path: "/api/v1/restores", body: body, cookie: admin})
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
@@ -100,7 +101,7 @@ func TestPlanRestore(t *testing.T) {
 	}
 	want := restores.PlanRequest{
 		SourceAgentID: restoreSource, Job: "shop", ArchiveKey: restoreSource.String() + "/shop/a.tar.zst.age",
-		TargetID: "s3-main", TargetAgentID: restoreTarget, By: "admin",
+		TargetID: "s3-main", TargetAgentID: restoreTarget, By: "admin", AllowUnverified: true,
 		Selection: restores.Selection{Paths: []string{"db/db/shop.sql"}, IncludeGlobals: true},
 	}
 	if !reflect.DeepEqual(plans[0], want) {
@@ -256,7 +257,7 @@ func TestListArchives(t *testing.T) {
 	f.rest.listing = restores.Listing{
 		Archives: []restores.Archive{
 			{Key: "k1", TargetID: "s3-main", TargetName: "Main", Name: "a1", Kind: restores.KindBackup,
-				CreatedAt: t0, SizeBytes: 10, RunID: "run-1", HasManifest: true},
+				CreatedAt: t0, SizeBytes: 10, RunID: "run-1", HasManifest: true, Verified: true},
 			{Key: "k2", TargetID: "s3-main", TargetName: "Main", Name: "a2", Kind: restores.KindPreRestore, CreatedAt: t0},
 		},
 		TargetErrors: []restores.TargetError{{TargetID: "s3-old", TargetName: "Old", Error: "list: timeout"}},
@@ -266,8 +267,8 @@ func TestListArchives(t *testing.T) {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
 	want := `{"archives":[` +
-		`{"key":"k1","target_id":"s3-main","target_name":"Main","name":"a1","kind":"backup","created_at":"2026-12-08T10:00:00Z","size_bytes":10,"run_id":"run-1","has_manifest":true},` +
-		`{"key":"k2","target_id":"s3-main","target_name":"Main","name":"a2","kind":"pre-restore","created_at":"2026-12-08T10:00:00Z","size_bytes":0,"run_id":null,"has_manifest":false}],` +
+		`{"key":"k1","target_id":"s3-main","target_name":"Main","name":"a1","kind":"backup","created_at":"2026-12-08T10:00:00Z","size_bytes":10,"run_id":"run-1","has_manifest":true,"verified":true},` +
+		`{"key":"k2","target_id":"s3-main","target_name":"Main","name":"a2","kind":"pre-restore","created_at":"2026-12-08T10:00:00Z","size_bytes":0,"run_id":null,"has_manifest":false,"verified":false}],` +
 		`"target_errors":[{"target_id":"s3-old","target_name":"Old","error":"list: timeout"}],"hub_key_kept":false}`
 	wantJSON(t, w.Body.Bytes(), want)
 	if want := (runs.JobKey{AgentID: restoreTarget, Job: "shop"}); f.rest.archived != want {

@@ -28,6 +28,8 @@ export const enRestores = {
     preRestore: 'Pre-restore',
     preRestoreHint: 'The safety backup a restore made before it wrote',
     targetError: 'Could not list target {target}: {error}',
+    unverified: 'Unverified',
+    unverifiedHint: 'The hub has no record of this archive from its host',
   },
   history: {
     title: 'Restores',
@@ -70,6 +72,8 @@ export const enRestores = {
       loadingContents: 'Loading the contents…',
       contentsLater: 'The contents are shown once the host has planned the restore.',
       unknownContents: 'The hub does not know the contents of this archive; the target host will read the contents when it plans the restore.',
+      unverified: 'The hub has no record of this archive from its host on this target, so someone else with access to the target may have put it there. Restore it only if you know where it came from, for example after the hub lost its database.',
+      allowUnverified: 'Restore this unverified archive anyway',
     },
     entryKind: {
       db: 'Database',

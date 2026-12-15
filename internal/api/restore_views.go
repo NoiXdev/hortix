@@ -20,6 +20,7 @@ type archiveView struct {
 	SizeBytes   int64     `json:"size_bytes"`
 	RunID       *string   `json:"run_id" nullable:"true" doc:"The run that made the archive; null when the run history does not know it"`
 	HasManifest bool      `json:"has_manifest" doc:"The hub knows the archive's contents; without them the target host reads them, which needs the key"`
+	Verified    bool      `json:"verified" doc:"The job's own host reported this archive to the hub; an unverified one may have been put on the target by someone else, and a restore of it needs allow_unverified"`
 }
 
 // targetErrorView is a storage target whose archives could not be listed.
@@ -32,7 +33,7 @@ type targetErrorView struct {
 func newArchiveView(a restores.Archive) archiveView {
 	v := archiveView{
 		Key: a.Key, TargetID: a.TargetID, TargetName: a.TargetName, Name: a.Name, Kind: a.Kind,
-		CreatedAt: a.CreatedAt, SizeBytes: a.SizeBytes, HasManifest: a.HasManifest,
+		CreatedAt: a.CreatedAt, SizeBytes: a.SizeBytes, HasManifest: a.HasManifest, Verified: a.Verified,
 	}
 	if a.RunID != "" {
 		v.RunID = &a.RunID

@@ -143,6 +143,9 @@ message RunResult {
   repeated Problem problems = 12;
   bytes manifest_json = 13;
   string error = 14;
+  // archive_sha256 is the hex SHA-256 of the encrypted archive as uploaded;
+  // the hub hands it back with a restore of the archive.
+  string archive_sha256 = 15;
 }
 
 message PolicyAck {
@@ -237,10 +240,16 @@ message RestoreSelection {
 
 // RestoreSource names the archive to restore. An empty manifest_json means
 // the agent reads the manifest from the archive itself.
+// RestoreSource is the archive a restore reads. archive_sha256, when set, is
+// the hex SHA-256 the producing agent reported for it: the agent refuses a
+// download that differs. source_agent_id, when set, is the agent whose
+// archive it is: the agent refuses an archive whose manifest names another.
 message RestoreSource {
   TargetSpec target = 1;
   string archive_key = 2;
   bytes manifest_json = 3;
+  string archive_sha256 = 4;
+  string source_agent_id = 5;
 }
 
 // RestorePlan asks the agent to plan a restore without changing anything.
@@ -296,6 +305,8 @@ message RestoreResult {
   bool containers_left_stopped = 6;
   google.protobuf.Timestamp started_at = 7;
   google.protobuf.Timestamp finished_at = 8;
+  // safety_archive_sha256 is the hex SHA-256 of the uploaded safety archive.
+  string safety_archive_sha256 = 9;
 }
 
 // RestoreAck confirms the hub stored a RestoreResult.

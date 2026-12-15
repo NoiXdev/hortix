@@ -850,6 +850,8 @@ export interface components {
             size_bytes: number;
             target_id: string;
             target_name: string;
+            /** @description The job's own host reported this archive to the hub; an unverified one may have been put on the target by someone else, and a restore of it needs allow_unverified */
+            verified: boolean;
         };
         ArchivesOutputBody: {
             /**
@@ -1325,6 +1327,8 @@ export interface components {
              * @example https://example.com/api/schemas/PlanRestoreInputBody.json
              */
             readonly $schema?: string;
+            /** @description Restore an archive the listing marks unverified (its host never reported it to this hub, e.g. after the hub's database was lost). Without it such an archive is refused */
+            allow_unverified?: boolean;
             /** @description The archive's key as the archive listing gives it */
             archive_key: string;
             job: string;

@@ -112,7 +112,7 @@ type Orchestrator struct {
 // plan_failed and is ErrAgentOffline; one whose delivery is unknown stays
 // planning until the agent answers or the planning expiry.
 func (o *Orchestrator) Plan(ctx context.Context, r PlanRequest) (Restore, error) {
-	spec, err := o.checkPlan(ctx, r)
+	spec, prov, err := o.checkPlan(ctx, r)
 	if err != nil {
 		return Restore{}, err
 	}
@@ -143,10 +143,15 @@ func (o *Orchestrator) Plan(ctx context.Context, r PlanRequest) (Restore, error)
 	}
 	msg := &agentpb.HubMessage{Body: &agentpb.HubMessage_RestorePlan{RestorePlan: &agentpb.RestorePlan{
 		RestoreId: row.ID.String(), Job: row.Job, Selection: selectionPB(row.Selection), Identity: identity,
-		Source: &agentpb.RestoreSource{Target: spec, ArchiveKey: row.ArchiveKey, ManifestJson: manifest},
+		Source: &agentpb.RestoreSource{Target: spec, ArchiveKey: row.ArchiveKey, ManifestJson: manifest,
+			ArchiveSha256: prov.SHA256, SourceAgentId: row.SourceAgentID.String()},
 	}}}
 	o.log().InfoContext(ctx, "restore planning", "restore_id", row.ID.String(), "agent_id", row.TargetAgentID.String(),
 		"job", row.Job, "archive_key", row.ArchiveKey, "by", r.By)
+	if !prov.Recorded {
+		o.log().WarnContext(ctx, "restore of an unverified archive allowed", "restore_id", row.ID.String(),
+			"archive_key", row.ArchiveKey, "by", r.By)
+	}
 	if err := o.Push(row.TargetAgentID, msg); err != nil {
 		if err := o.planNotSent(ctx, row, err); err != nil {
 			return Restore{}, err
@@ -156,30 +161,40 @@ func (o *Orchestrator) Plan(ctx context.Context, r PlanRequest) (Restore, error)
 }
 
 // checkPlan checks the request's target agent, archive and target and
-// returns the target's spec.
-func (o *Orchestrator) checkPlan(ctx context.Context, r PlanRequest) (*agentpb.TargetSpec, error) {
+// returns the target's spec and what the hub knows of the archive. An
+// archive the job's agent never reported is refused unless the request
+// allows unverified archives.
+func (o *Orchestrator) checkPlan(ctx context.Context, r PlanRequest) (*agentpb.TargetSpec, Provenance, error) {
 	j, err := o.Catalog.GetJob(ctx, r.TargetAgentID, r.Job)
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
-		return nil, &InvalidError{Field: "target_agent", Detail: "the host has no job " + r.Job}
+		return nil, Provenance{}, &InvalidError{Field: "target_agent", Detail: "the host has no job " + r.Job}
 	case err != nil:
-		return nil, fmt.Errorf("plan restore: %w", err)
+		return nil, Provenance{}, fmt.Errorf("plan restore: %w", err)
 	case j.AgentRevoked:
-		return nil, &InvalidError{Field: "target_agent", Detail: "the host is revoked"}
+		return nil, Provenance{}, &InvalidError{Field: "target_agent", Detail: "the host is revoked"}
 	case !j.Present:
-		return nil, &InvalidError{Field: "target_agent", Detail: "the host has no job " + r.Job}
+		return nil, Provenance{}, &InvalidError{Field: "target_agent", Detail: "the host has no job " + r.Job}
 	}
 	if !strings.HasPrefix(r.ArchiveKey, r.SourceAgentID.String()+"/"+r.Job+"/") {
-		return nil, &InvalidError{Field: "archive_key", Detail: "the archive is not one of the job's"}
+		return nil, Provenance{}, &InvalidError{Field: "archive_key", Detail: "the archive is not one of the job's"}
 	}
 	spec, err := o.Catalog.AgentTargetSpec(ctx, r.TargetID, r.TargetAgentID)
 	if errors.Is(err, catalog.ErrNotFound) {
-		return nil, &InvalidError{Field: "target_id", Detail: "no such target"}
+		return nil, Provenance{}, &InvalidError{Field: "target_id", Detail: "no such target"}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("plan restore: %w", err)
+		return nil, Provenance{}, fmt.Errorf("plan restore: %w", err)
 	}
-	return spec, nil
+	prov, err := o.Lister.Provenance(ctx, runs.JobKey{AgentID: r.SourceAgentID, Job: r.Job}, r.ArchiveKey, r.TargetID)
+	if err != nil {
+		return nil, Provenance{}, fmt.Errorf("plan restore: %w", err)
+	}
+	if !prov.Recorded && !r.AllowUnverified {
+		return nil, Provenance{}, &InvalidError{Field: "archive_key",
+			Detail: "the hub has no record of this archive from its host, so it may have been put on the target by someone else; allow unverified archives to restore it anyway"}
+	}
+	return spec, prov, nil
 }
 
 // createIdle stores row unless a restore of its job on its agent is
@@ -229,6 +244,10 @@ func (o *Orchestrator) planNotSent(ctx context.Context, row Restore, pushErr err
 // running, and the agent's in-flight report on its next connect settles
 // it.
 func (o *Orchestrator) Start(ctx context.Context, id uuid.UUID, key string) (Restore, error) {
+	prov, err := o.provenanceOf(ctx, id)
+	if err != nil {
+		return Restore{}, err
+	}
 	r, spec, identity, err := o.claim(ctx, id, key)
 	if err != nil {
 		return Restore{}, err
@@ -239,7 +258,8 @@ func (o *Orchestrator) Start(ctx context.Context, id uuid.UUID, key string) (Res
 	}
 	msg := &agentpb.HubMessage{Body: &agentpb.HubMessage_RestoreRun{RestoreRun: &agentpb.RestoreRun{
 		RestoreId: r.ID.String(), Job: r.Job, Selection: selectionPB(r.Selection), Identity: identity,
-		Source:        &agentpb.RestoreSource{Target: spec, ArchiveKey: r.ArchiveKey, ManifestJson: r.ManifestJSON},
+		Source: &agentpb.RestoreSource{Target: spec, ArchiveKey: r.ArchiveKey, ManifestJson: r.ManifestJSON,
+			ArchiveSha256: prov.SHA256, SourceAgentId: r.SourceAgentID.String()},
 		ExpectedLines: lines,
 	}}}
 	o.log().InfoContext(ctx, "restore starting", "restore_id", r.ID.String(), "agent_id", r.TargetAgentID.String(), "job", r.Job)
@@ -294,6 +314,20 @@ func (o *Orchestrator) claim(ctx context.Context, id uuid.UUID, key string) (Res
 	}
 	r.State = StateRunning
 	return r, spec, identity, nil
+}
+
+// provenanceOf is what the hub knows of restore id's archive; an unknown
+// restore has none, and claim then reports it.
+func (o *Orchestrator) provenanceOf(ctx context.Context, id uuid.UUID) (Provenance, error) {
+	r, err := o.Store.Get(ctx, id)
+	if err != nil {
+		return Provenance{}, nil //nolint:nilerr // claim reads the row again and reports the error
+	}
+	prov, err := o.Lister.Provenance(ctx, runs.JobKey{AgentID: r.SourceAgentID, Job: r.Job}, r.ArchiveKey, r.TargetID)
+	if err != nil {
+		return Provenance{}, fmt.Errorf("start restore: %w", err)
+	}
+	return prov, nil
 }
 
 // checkStart checks the target agent and job of planned restore r.

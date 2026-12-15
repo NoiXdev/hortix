@@ -45,10 +45,12 @@ type StepResult struct {
 	Duration time.Duration
 }
 
-// Result describes a run. ArchiveName, ArchivePath, Size and Manifest are only
-// set when the run succeeded; Steps are filled in either way.
+// Result describes a run. ArchiveName, ArchivePath, Size, SHA256 and
+// Manifest are only set when the run succeeded; Steps are filled in either
+// way. SHA256 is the hex digest of the encrypted archive file.
 type Result struct {
 	Job, ArchiveName, ArchivePath string
+	SHA256                        string
 	Size                          int64
 	Manifest                      archive.Manifest
 	Steps                         []StepResult
@@ -204,7 +206,12 @@ func (r *Runner) execute(ctx context.Context, rn *run, now time.Time, res *Resul
 	if err != nil {
 		return err
 	}
-	res.ArchiveName, res.ArchivePath, res.Size, res.Manifest = name, final, size, m
+	digest, err := archive.FileSHA256(final)
+	if err != nil {
+		_ = os.Remove(final)
+		return err
+	}
+	res.ArchiveName, res.ArchivePath, res.Size, res.Manifest, res.SHA256 = name, final, size, m, digest
 	return nil
 }
 

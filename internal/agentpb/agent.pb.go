@@ -1145,21 +1145,24 @@ func (x *TargetOutcome) GetError() string {
 }
 
 type RunResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	Job           string                 `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
-	Trigger       Trigger                `protobuf:"varint,3,opt,name=trigger,proto3,enum=hortix.agent.v1.Trigger" json:"trigger,omitempty"`
-	Status        Status                 `protobuf:"varint,4,opt,name=status,proto3,enum=hortix.agent.v1.Status" json:"status,omitempty"`
-	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
-	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
-	ArchiveName   string                 `protobuf:"bytes,7,opt,name=archive_name,json=archiveName,proto3" json:"archive_name,omitempty"`
-	SizeBytes     int64                  `protobuf:"varint,8,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	Steps         []*Step                `protobuf:"bytes,9,rep,name=steps,proto3" json:"steps,omitempty"`
-	Targets       []*TargetOutcome       `protobuf:"bytes,10,rep,name=targets,proto3" json:"targets,omitempty"`
-	Warnings      []string               `protobuf:"bytes,11,rep,name=warnings,proto3" json:"warnings,omitempty"`
-	Problems      []*Problem             `protobuf:"bytes,12,rep,name=problems,proto3" json:"problems,omitempty"`
-	ManifestJson  []byte                 `protobuf:"bytes,13,opt,name=manifest_json,json=manifestJson,proto3" json:"manifest_json,omitempty"`
-	Error         string                 `protobuf:"bytes,14,opt,name=error,proto3" json:"error,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	RunId        string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	Job          string                 `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
+	Trigger      Trigger                `protobuf:"varint,3,opt,name=trigger,proto3,enum=hortix.agent.v1.Trigger" json:"trigger,omitempty"`
+	Status       Status                 `protobuf:"varint,4,opt,name=status,proto3,enum=hortix.agent.v1.Status" json:"status,omitempty"`
+	StartedAt    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	FinishedAt   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	ArchiveName  string                 `protobuf:"bytes,7,opt,name=archive_name,json=archiveName,proto3" json:"archive_name,omitempty"`
+	SizeBytes    int64                  `protobuf:"varint,8,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Steps        []*Step                `protobuf:"bytes,9,rep,name=steps,proto3" json:"steps,omitempty"`
+	Targets      []*TargetOutcome       `protobuf:"bytes,10,rep,name=targets,proto3" json:"targets,omitempty"`
+	Warnings     []string               `protobuf:"bytes,11,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	Problems     []*Problem             `protobuf:"bytes,12,rep,name=problems,proto3" json:"problems,omitempty"`
+	ManifestJson []byte                 `protobuf:"bytes,13,opt,name=manifest_json,json=manifestJson,proto3" json:"manifest_json,omitempty"`
+	Error        string                 `protobuf:"bytes,14,opt,name=error,proto3" json:"error,omitempty"`
+	// archive_sha256 is the hex SHA-256 of the encrypted archive as uploaded;
+	// the hub hands it back with a restore of the archive.
+	ArchiveSha256 string `protobuf:"bytes,15,opt,name=archive_sha256,json=archiveSha256,proto3" json:"archive_sha256,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1288,6 +1291,13 @@ func (x *RunResult) GetManifestJson() []byte {
 func (x *RunResult) GetError() string {
 	if x != nil {
 		return x.Error
+	}
+	return ""
+}
+
+func (x *RunResult) GetArchiveSha256() string {
+	if x != nil {
+		return x.ArchiveSha256
 	}
 	return ""
 }
@@ -2083,11 +2093,17 @@ func (x *RestoreSelection) GetIncludeGlobals() bool {
 
 // RestoreSource names the archive to restore. An empty manifest_json means
 // the agent reads the manifest from the archive itself.
+// RestoreSource is the archive a restore reads. archive_sha256, when set, is
+// the hex SHA-256 the producing agent reported for it: the agent refuses a
+// download that differs. source_agent_id, when set, is the agent whose
+// archive it is: the agent refuses an archive whose manifest names another.
 type RestoreSource struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Target        *TargetSpec            `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
 	ArchiveKey    string                 `protobuf:"bytes,2,opt,name=archive_key,json=archiveKey,proto3" json:"archive_key,omitempty"`
 	ManifestJson  []byte                 `protobuf:"bytes,3,opt,name=manifest_json,json=manifestJson,proto3" json:"manifest_json,omitempty"`
+	ArchiveSha256 string                 `protobuf:"bytes,4,opt,name=archive_sha256,json=archiveSha256,proto3" json:"archive_sha256,omitempty"`
+	SourceAgentId string                 `protobuf:"bytes,5,opt,name=source_agent_id,json=sourceAgentId,proto3" json:"source_agent_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2141,6 +2157,20 @@ func (x *RestoreSource) GetManifestJson() []byte {
 		return x.ManifestJson
 	}
 	return nil
+}
+
+func (x *RestoreSource) GetArchiveSha256() string {
+	if x != nil {
+		return x.ArchiveSha256
+	}
+	return ""
+}
+
+func (x *RestoreSource) GetSourceAgentId() string {
+	if x != nil {
+		return x.SourceAgentId
+	}
+	return ""
 }
 
 // RestorePlan asks the agent to plan a restore without changing anything.
@@ -2476,8 +2506,10 @@ type RestoreResult struct {
 	ContainersLeftStopped bool                   `protobuf:"varint,6,opt,name=containers_left_stopped,json=containersLeftStopped,proto3" json:"containers_left_stopped,omitempty"`
 	StartedAt             *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	FinishedAt            *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// safety_archive_sha256 is the hex SHA-256 of the uploaded safety archive.
+	SafetyArchiveSha256 string `protobuf:"bytes,9,opt,name=safety_archive_sha256,json=safetyArchiveSha256,proto3" json:"safety_archive_sha256,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *RestoreResult) Reset() {
@@ -2564,6 +2596,13 @@ func (x *RestoreResult) GetFinishedAt() *timestamppb.Timestamp {
 		return x.FinishedAt
 	}
 	return nil
+}
+
+func (x *RestoreResult) GetSafetyArchiveSha256() string {
+	if x != nil {
+		return x.SafetyArchiveSha256
+	}
+	return ""
 }
 
 // RestoreAck confirms the hub stored a RestoreResult.
@@ -2738,7 +2777,7 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\ttarget_id\x18\x01 \x01(\tR\btargetId\x12\x1a\n" +
 	"\buploaded\x18\x02 \x01(\bR\buploaded\x12#\n" +
 	"\rdeleted_count\x18\x03 \x01(\x05R\fdeletedCount\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"\xc7\x04\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"\xee\x04\n" +
 	"\tRunResult\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x10\n" +
 	"\x03job\x18\x02 \x01(\tR\x03job\x122\n" +
@@ -2757,7 +2796,8 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\bwarnings\x18\v \x03(\tR\bwarnings\x124\n" +
 	"\bproblems\x18\f \x03(\v2\x18.hortix.agent.v1.ProblemR\bproblems\x12#\n" +
 	"\rmanifest_json\x18\r \x01(\fR\fmanifestJson\x12\x14\n" +
-	"\x05error\x18\x0e \x01(\tR\x05error\"'\n" +
+	"\x05error\x18\x0e \x01(\tR\x05error\x12%\n" +
+	"\x0earchive_sha256\x18\x0f \x01(\tR\rarchiveSha256\"'\n" +
 	"\tPolicyAck\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\tR\brevision\">\n" +
 	"\x06Policy\x12\x1a\n" +
@@ -2831,12 +2871,14 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\x10RestoreSelection\x12\x10\n" +
 	"\x03all\x18\x01 \x01(\bR\x03all\x12\x14\n" +
 	"\x05paths\x18\x02 \x03(\tR\x05paths\x12'\n" +
-	"\x0finclude_globals\x18\x03 \x01(\bR\x0eincludeGlobals\"\x8a\x01\n" +
+	"\x0finclude_globals\x18\x03 \x01(\bR\x0eincludeGlobals\"\xd9\x01\n" +
 	"\rRestoreSource\x123\n" +
 	"\x06target\x18\x01 \x01(\v2\x1b.hortix.agent.v1.TargetSpecR\x06target\x12\x1f\n" +
 	"\varchive_key\x18\x02 \x01(\tR\n" +
 	"archiveKey\x12#\n" +
-	"\rmanifest_json\x18\x03 \x01(\fR\fmanifestJson\"\xd3\x01\n" +
+	"\rmanifest_json\x18\x03 \x01(\fR\fmanifestJson\x12%\n" +
+	"\x0earchive_sha256\x18\x04 \x01(\tR\rarchiveSha256\x12&\n" +
+	"\x0fsource_agent_id\x18\x05 \x01(\tR\rsourceAgentId\"\xd3\x01\n" +
 	"\vRestorePlan\x12\x1d\n" +
 	"\n" +
 	"restore_id\x18\x01 \x01(\tR\trestoreId\x12\x10\n" +
@@ -2866,7 +2908,7 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"restore_id\x18\x01 \x01(\tR\trestoreId\x12\x14\n" +
 	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x16\n" +
 	"\x06detail\x18\x03 \x01(\tR\x06detail\x12*\n" +
-	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\xe4\x02\n" +
+	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\x98\x03\n" +
 	"\rRestoreResult\x12\x1d\n" +
 	"\n" +
 	"restore_id\x18\x01 \x01(\tR\trestoreId\x12\x0e\n" +
@@ -2878,7 +2920,8 @@ const file_hortix_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"started_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
 	"\vfinished_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"finishedAt\"+\n" +
+	"finishedAt\x122\n" +
+	"\x15safety_archive_sha256\x18\t \x01(\tR\x13safetyArchiveSha256\"+\n" +
 	"\n" +
 	"RestoreAck\x12\x1d\n" +
 	"\n" +

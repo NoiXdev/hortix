@@ -62,6 +62,7 @@ export function RestoreWizard() {
   const [selection, setSelection] = useState<Selection>(EVERYTHING);
   const [host, setHost] = useState<string | null>(null);
   const [key, setKey] = useState('');
+  const [allowUnverified, setAllowUnverified] = useState(false);
   const [restoreId, setRestoreId] = useState<string | null>(null);
 
   const archives = useQuery(archivesQuery(agent, job));
@@ -108,6 +109,7 @@ export function RestoreWizard() {
             target_agent: targetHost,
             selection: selectionBody(selection, entries),
             ...(key ? { key } : {}),
+            ...(!archive.verified && allowUnverified ? { allow_unverified: true } : {}),
           },
         }),
       );
@@ -129,6 +131,7 @@ export function RestoreWizard() {
   const choose = (id: string) => {
     setChosen(id);
     setSelection(EVERYTHING);
+    setAllowUnverified(false);
   };
   const goPlan = () => {
     setRestoreId(null);
@@ -140,7 +143,10 @@ export function RestoreWizard() {
   };
   const back = () => setStep(STEPS[Math.max(0, STEPS.indexOf(step) - 1)]);
   const nextOf = { archive: 'selection', selection: 'target' } as const;
-  const canNext = step === 'archive' ? !!archive && !(needsKeyToPlan(hubKeyKept, archive) && key === '') : selectionReady(selection, entries);
+  const canNext =
+    step === 'archive'
+      ? !!archive && !(needsKeyToPlan(hubKeyKept, archive) && key === '') && (archive.verified || allowUnverified)
+      : selectionReady(selection, entries);
 
   return (
     <div className="flex flex-col gap-6">
@@ -194,6 +200,8 @@ export function RestoreWizard() {
               entries={entries}
               entriesLoading={run.isLoading}
               keyField={archive && needsKeyToPlan(hubKeyKept, archive) ? <KeyField value={key} onChange={setKey} /> : null}
+              allowUnverified={allowUnverified}
+              onAllowUnverified={setAllowUnverified}
             />
           )}
           {step === 'selection' && <SelectionStep entries={entries} value={selection} onChange={setSelection} />}

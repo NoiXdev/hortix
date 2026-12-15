@@ -57,6 +57,11 @@ export function ArchivesCard({ agent, job }: { agent: string; job: string }) {
                     ) : (
                       <Badge>{t('restores.archives.backup')}</Badge>
                     )}
+                    {!a.verified && (
+                      <Badge tone="warning" className="ml-1" title={t('restores.archives.unverifiedHint')}>
+                        {t('restores.archives.unverified')}
+                      </Badge>
+                    )}
                   </TableCell>
                   <TableCell>{a.target_name}</TableCell>
                   <TableCell className="font-mono">{format.bytes(a.size_bytes)}</TableCell>

@@ -127,7 +127,7 @@ func (h *RestoreHandler) plan(ctx context.Context, m *agentpb.RestorePlan) (arch
 			return archive.Manifest{}, restore.Plan{}, err
 		}
 	}
-	if err := checkArchiveJob(manifest, job.Name); err != nil {
+	if err := checkArchive(manifest, job.Name, src.GetSourceAgentId()); err != nil {
 		return archive.Manifest{}, restore.Plan{}, err
 	}
 	plan, err := restore.BuildPlan(manifest, job, selection(m.GetSelection()))
@@ -179,6 +179,9 @@ func (h *RestoreHandler) run(ctx context.Context, m *agentpb.RestoreRun, progres
 	}
 	progress("download", "")
 	local, release, err := h.download(ctx, m.GetSource())
+	if errors.Is(err, errDigestMismatch) {
+		return fmt.Errorf("%w; nothing was changed", err)
+	}
 	if err != nil {
 		return err
 	}
@@ -187,7 +190,7 @@ func (h *RestoreHandler) run(ctx context.Context, m *agentpb.RestoreRun, progres
 	if err != nil {
 		return err
 	}
-	if err := checkArchiveJob(manifest, job.Name); err != nil {
+	if err := checkArchive(manifest, job.Name, m.GetSource().GetSourceAgentId()); err != nil {
 		return fmt.Errorf("%w; nothing was changed", err)
 	}
 	plan, err := restore.BuildPlan(manifest, job, selection(m.GetSelection()))
@@ -247,6 +250,7 @@ func (h *RestoreHandler) safety(p *agentpb.EffectivePolicy, pol *agentpb.PolicyS
 			return err
 		}
 		res.SafetyArchiveKey = target.PreRestoreKey(h.AgentID, j.Name, out.Backup.ArchiveName)
+		res.SafetyArchiveSha256 = out.Backup.SHA256
 		if raw, err := json.Marshal(out.Backup.Manifest); err != nil {
 			h.log().Warn("restore: cannot encode the safety manifest", "restore_id", res.GetRestoreId(), "err", err)
 		} else {
@@ -284,8 +288,27 @@ func (h *RestoreHandler) download(ctx context.Context, src *agentpb.RestoreSourc
 	if err != nil {
 		return "", nil, fmt.Errorf("fetch archive %s: %w", key, err)
 	}
-	return backup.Download(rc, h.ScratchDir)
+	local, release, err := backup.Download(rc, h.ScratchDir)
+	if err != nil {
+		return "", nil, err
+	}
+	if want := src.GetArchiveSha256(); want != "" {
+		got, err := archive.FileSHA256(local)
+		if err != nil {
+			release()
+			return "", nil, err
+		}
+		if got != want {
+			release()
+			return "", nil, errDigestMismatch
+		}
+	}
+	return local, release, nil
 }
+
+// errDigestMismatch refuses a downloaded archive whose SHA-256 is not the
+// one the producing agent reported: it was replaced on the target.
+var errDigestMismatch = errors.New("archive does not match the digest the hub recorded for it")
 
 // parseIdentity reads the request's age identity. Its error never carries
 // the input.
@@ -297,9 +320,14 @@ func parseIdentity(raw []byte) ([]age.Identity, error) {
 	return ids, nil
 }
 
-func checkArchiveJob(m archive.Manifest, job string) error {
+// checkArchive refuses an archive of another job, or one whose manifest
+// names another agent than sourceAgent (when the hub sent one).
+func checkArchive(m archive.Manifest, job, sourceAgent string) error {
 	if m.Job != job {
 		return fmt.Errorf("archive belongs to job %q, not %q", m.Job, job)
+	}
+	if sourceAgent != "" && m.AgentID != sourceAgent {
+		return fmt.Errorf("archive was made by agent %q, not by %s", m.AgentID, sourceAgent)
 	}
 	return nil
 }

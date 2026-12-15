@@ -40,6 +40,14 @@ describe('ArchivesCard', () => {
     expect(screen.getByText('Could not list target cold: timeout')).toBeInTheDocument();
   });
 
+  it('marks archives the hub has no record of as unverified', async () => {
+    mockApi(routes('viewer', { ...body, archives: [archive(), archive({ key: 'db/x.tar.zst.age', name: 'x.tar.zst.age', verified: false })] }));
+    renderApp(`/jobs/${AGENT}/db`);
+    const rows = within(await screen.findByRole('table', { name: 'Archives' })).getAllByRole('row').slice(1);
+    expect(within(rows[0]).queryByText('Unverified')).not.toBeInTheDocument();
+    expect(within(rows[1]).getByText('Unverified')).toBeInTheDocument();
+  });
+
   it('shows the Restore link to admins only', async () => {
     mockApi(routes('admin', body));
     const { unmount } = renderApp(`/jobs/${AGENT}/db`);

@@ -164,24 +164,26 @@ func (s *Store) SafetyManifest(ctx context.Context, archiveKey string) ([]byte, 
 	return m, true, nil
 }
 
-// safetyKeys returns the safety archive keys with a manifest of the
-// restores of key's job on key's agent: the pre-restore archives below
-// "<agent-id>/<job>/pre-restore/" whose manifest the hub knows.
-func (s *Store) safetyKeys(ctx context.Context, key runs.JobKey) (map[string]bool, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT safety_archive_key FROM restores
-		WHERE target_agent_id = ? AND job = ? AND safety_archive_key <> '' AND length(safety_manifest_json) > 0`,
+// safetyRecords returns, for the restores of key's job on key's agent, the
+// safety archive keys that agent reported with a manifest, each with the
+// digest it reported ("" before agents sent digests): the pre-restore
+// archives below "<agent-id>/<job>/pre-restore/" the hub has a record of.
+func (s *Store) safetyRecords(ctx context.Context, key runs.JobKey) (map[string]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT safety_archive_key, safety_archive_sha256 FROM restores
+		WHERE target_agent_id = ? AND job = ? AND safety_archive_key <> '' AND length(safety_manifest_json) > 0
+		ORDER BY finished_at, id`,
 		key.AgentID.String(), key.Job)
 	if err != nil {
 		return nil, fmt.Errorf("list safety archives of %s/%s: %w", key.AgentID, key.Job, err)
 	}
 	defer func() { _ = rows.Close() }()
-	out := map[string]bool{}
+	out := map[string]string{}
 	for rows.Next() {
-		var k string
-		if err := rows.Scan(&k); err != nil {
+		var k, digest string
+		if err := rows.Scan(&k, &digest); err != nil {
 			return nil, fmt.Errorf("scan safety archive of %s/%s: %w", key.AgentID, key.Job, err)
 		}
-		out[k] = true
+		out[k] = digest // the newest restore wins
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list safety archives of %s/%s: %w", key.AgentID, key.Job, err)

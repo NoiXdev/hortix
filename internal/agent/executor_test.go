@@ -257,7 +257,7 @@ func TestExecutorStatusMapping(t *testing.T) {
 			if tt.wantWarning != "" && !slices.ContainsFunc(r.GetWarnings(), func(w string) bool { return strings.Contains(w, tt.wantWarning) }) {
 				t.Fatalf("warnings = %q, want one containing %q", r.GetWarnings(), tt.wantWarning)
 			}
-			if got := r.GetArchiveName() != "" && r.GetSizeBytes() > 0 && len(r.GetManifestJson()) > 0; got != tt.wantArchive {
+			if got := r.GetArchiveName() != "" && r.GetSizeBytes() > 0 && len(r.GetManifestJson()) > 0 && len(r.GetArchiveSha256()) == 64; got != tt.wantArchive {
 				t.Fatalf("archive=%q size=%d manifest=%d bytes, want archive %v", r.GetArchiveName(), r.GetSizeBytes(), len(r.GetManifestJson()), tt.wantArchive)
 			}
 			if tt.wantArchive {

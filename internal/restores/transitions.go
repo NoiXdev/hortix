@@ -137,9 +137,9 @@ func (s *Store) finishFrom(ctx context.Context, id, agentID uuid.UUID, from Stat
 		started = m.GetStartedAt().AsTime().UnixMilli()
 	}
 	res, err := s.DB.ExecContext(ctx, `UPDATE restores SET state = ?, error = ?, safety_archive_key = ?,
-		safety_manifest_json = ?, left_stopped = ?, started_at = COALESCE(?, started_at), finished_at = ?, updated_at = ?
+		safety_manifest_json = ?, safety_archive_sha256 = ?, left_stopped = ?, started_at = COALESCE(?, started_at), finished_at = ?, updated_at = ?
 		WHERE id = ? AND target_agent_id = ? AND state = ?`,
-		string(state), m.GetError(), m.GetSafetyArchiveKey(), blob(m.GetSafetyManifestJson()), m.GetContainersLeftStopped(),
+		string(state), m.GetError(), m.GetSafetyArchiveKey(), blob(m.GetSafetyManifestJson()), m.GetSafetyArchiveSha256(), m.GetContainersLeftStopped(),
 		started, tsMillis(m.GetFinishedAt(), now), now.UnixMilli(), id.String(), agentID.String(), string(from))
 	if err != nil {
 		return 0, fmt.Errorf("store result of restore %s: %w", id, err)

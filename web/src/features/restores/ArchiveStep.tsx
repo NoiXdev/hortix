@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { formatDateTime, useFormat } from '../../i18n/format.ts';
 import { useT } from '../../i18n/useT.ts';
-import { Badge, Callout, Card, DescriptionList, FormField, SelectField, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
+import { Badge, Callout, Card, Checkbox, DescriptionList, FormField, Label, SelectField, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@noix-dev/brix-react';
 import { archiveId, type Archive, type Entry } from './wizardModel.ts';
 
 /** EntriesTable lists an archive's entries: service, kind, path and size. */
@@ -54,6 +54,8 @@ export function ArchiveStep({
   entries,
   entriesLoading,
   keyField,
+  allowUnverified,
+  onAllowUnverified,
 }: {
   archives: readonly Archive[];
   archive: Archive | undefined;
@@ -63,6 +65,8 @@ export function ArchiveStep({
   entries: readonly Entry[] | null;
   entriesLoading: boolean;
   keyField: ReactNode;
+  allowUnverified: boolean;
+  onAllowUnverified: (v: boolean) => void;
 }) {
   const t = useT();
   const format = useFormat();
@@ -88,6 +92,19 @@ export function ArchiveStep({
       </FormField>
       {archive && (
         <>
+          {!archive.verified && (
+            <Callout tone="warning">
+              <div className="flex flex-col gap-2">
+                <p>{t('restores.wizard.archive.unverified')}</p>
+                <div className="flex items-center gap-2">
+                  <Checkbox id="restore-allow-unverified" value={allowUnverified} onValueChange={onAllowUnverified} />
+                  <Label htmlFor="restore-allow-unverified" className="font-normal">
+                    {t('restores.wizard.archive.allowUnverified')}
+                  </Label>
+                </div>
+              </div>
+            </Callout>
+          )}
           <Card role="group" aria-label={t('restores.wizard.archive.chosen')}>
             <DescriptionList
               className="px-4"

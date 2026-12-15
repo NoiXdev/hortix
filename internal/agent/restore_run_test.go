@@ -2,8 +2,10 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"slices"
@@ -40,7 +42,11 @@ func (fx *restoreFixture) run(t *testing.T, msg *agentpb.RestoreRun) (*agentpb.R
 
 func TestRunHappyPath(t *testing.T) {
 	fx := newRestoreFixture(t, restoreJob)
-	got, events := fx.run(t, fx.runMsg())
+	msg := fx.runMsg()
+	seeded, _ := fx.store.Data(restoreArchiveKey)
+	msg.Source.ArchiveSha256 = fmt.Sprintf("%x", sha256.Sum256(seeded))
+	msg.Source.SourceAgentId = execAgent
+	got, events := fx.run(t, msg)
 	if !got.GetOk() || got.GetError() != "" || got.GetContainersLeftStopped() {
 		t.Fatalf("result = %+v", got)
 	}
@@ -52,8 +58,10 @@ func TestRunHappyPath(t *testing.T) {
 	if !strings.HasPrefix(got.GetSafetyArchiveKey(), prefix) {
 		t.Errorf("safety key = %q, want prefix %q", got.GetSafetyArchiveKey(), prefix)
 	}
-	if _, ok := fx.store.Data(got.GetSafetyArchiveKey()); !ok {
+	if data, ok := fx.store.Data(got.GetSafetyArchiveKey()); !ok {
 		t.Errorf("safety archive not uploaded; keys = %v", fx.store.Keys())
+	} else if want := fmt.Sprintf("%x", sha256.Sum256(data)); got.GetSafetyArchiveSha256() != want {
+		t.Errorf("safety digest = %q, want %q", got.GetSafetyArchiveSha256(), want)
 	}
 	var sm archive.Manifest
 	if err := json.Unmarshal(got.GetSafetyManifestJson(), &sm); err != nil || sm.Job != restoreJob {
@@ -148,6 +156,16 @@ func TestRunFailures(t *testing.T) {
 				fx.policy.Policies[0].TargetIds = []string{"elsewhere"}
 			},
 			wantErr: "target elsewhere is not in the effective policy",
+		},
+		{
+			name:    "archive differs from the recorded digest",
+			setup:   func(_ *restoreFixture, m *agentpb.RestoreRun) { m.Source.ArchiveSha256 = strings.Repeat("0", 64) },
+			wantErr: "archive does not match the digest the hub recorded for it; nothing was changed",
+		},
+		{
+			name:    "archive made by another agent",
+			setup:   func(_ *restoreFixture, m *agentpb.RestoreRun) { m.Source.SourceAgentId = "agent-2" },
+			wantErr: `archive was made by agent "agent-1", not by agent-2; nothing was changed`,
 		},
 		{
 			name: "safety backup fails",

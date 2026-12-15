@@ -365,6 +365,24 @@ func TestPlanFailures(t *testing.T) {
 			wantErr: "not found",
 		},
 		{
+			name:    "archive differs from the recorded digest",
+			mutate:  func(_ *restoreFixture, m *agentpb.RestorePlan) { m.Source.ArchiveSha256 = strings.Repeat("0", 64) },
+			wantErr: "archive does not match the digest the hub recorded for it",
+		},
+		{
+			name:    "archive made by another agent",
+			mutate:  func(_ *restoreFixture, m *agentpb.RestorePlan) { m.Source.SourceAgentId = "agent-2" },
+			wantErr: `archive was made by agent "agent-1", not by agent-2`,
+		},
+		{
+			name: "known manifest of another agent",
+			mutate: func(fx *restoreFixture, m *agentpb.RestorePlan) {
+				m.Source = fx.source(true)
+				m.Source.SourceAgentId = "agent-2"
+			},
+			wantErr: `archive was made by agent "agent-1", not by agent-2`,
+		},
+		{
 			name: "discovery fails",
 			mutate: func(fx *restoreFixture, _ *agentpb.RestorePlan) {
 				fx.eng.Err["list"] = errors.New("daemon gone")

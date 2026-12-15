@@ -27,6 +27,10 @@ type PlanRequest struct {
 	// never store, log or echo it.
 	Key string
 	By  string
+	// AllowUnverified lets an admin restore an archive the job's agent never
+	// reported to this hub (Archive.Verified false), for example after the
+	// hub's database was lost. Without it such an archive is refused.
+	AllowUnverified bool
 }
 
 // redacted stands in for a key that is set.
@@ -41,8 +45,8 @@ func (r PlanRequest) redactedKey() string {
 
 // String prints the request with its key redacted.
 func (r PlanRequest) String() string {
-	return fmt.Sprintf("{SourceAgentID:%s Job:%s ArchiveKey:%s TargetID:%s TargetAgentID:%s Selection:%+v Key:%s By:%s}",
-		r.SourceAgentID, r.Job, r.ArchiveKey, r.TargetID, r.TargetAgentID, r.Selection, r.redactedKey(), r.By)
+	return fmt.Sprintf("{SourceAgentID:%s Job:%s ArchiveKey:%s TargetID:%s TargetAgentID:%s Selection:%+v Key:%s By:%s AllowUnverified:%t}",
+		r.SourceAgentID, r.Job, r.ArchiveKey, r.TargetID, r.TargetAgentID, r.Selection, r.redactedKey(), r.By, r.AllowUnverified)
 }
 
 // GoString is String, so %#v redacts the key too.
@@ -54,7 +58,7 @@ func (r PlanRequest) LogValue() slog.Value {
 		slog.String("source_agent_id", r.SourceAgentID.String()), slog.String("job", r.Job),
 		slog.String("archive_key", r.ArchiveKey), slog.String("target_id", r.TargetID),
 		slog.String("target_agent_id", r.TargetAgentID.String()), slog.Any("selection", r.Selection),
-		slog.String("key", r.redactedKey()), slog.String("by", r.By),
+		slog.String("key", r.redactedKey()), slog.String("by", r.By), slog.Bool("allow_unverified", r.AllowUnverified),
 	)
 }
 
