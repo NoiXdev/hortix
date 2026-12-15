@@ -51,7 +51,7 @@ private repositories on the organization's Free plan, and the release job
 needs the `release` environment for its Docker Hub secrets. So the repository
 goes public first, and the release runs on a public repository.
 
-The cost: during the release run (steps 3 to 5) the public README pins the tag
+The cost: from step 2 until the docs deploy in step 6, the public README pins the tag
 `1.0.0-rc.1`, which does not exist on Docker Hub yet, and links to docs at
 `https://docs.noix.dev/hortix/` that are not deployed yet. Keep that window
 short. Alternatives the owner may choose instead: the GitHub Team plan
