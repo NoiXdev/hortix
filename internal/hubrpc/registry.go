@@ -62,8 +62,11 @@ const (
 // its caller beyond the stream's life or timeout. The Send runs on its own
 // goroutine; the caller waits for its result, the stream context and a timer.
 //
+//   - nil or the Send's error: Send finished, even if the stream ended or the
+//     timeout ran out by the time the caller looked.
 //   - ErrAgentOffline: definitely not sent (stream closed or ended first).
-//   - ErrPushTimeout: delivery unknown. Only a send stuck inside Send for
+//   - ErrPushTimeout: delivery unknown (the stream ended or the timeout ran
+//     out while Send was still in flight). Only a send stuck inside Send for
 //     timeout also cancels the stream ("agent not reading"); one that merely
 //     waited for sendMu that long is abandoned without touching the stream.
 //
@@ -103,17 +106,30 @@ func (l *liveStream) send(m *agentpb.HubMessage, timeout time.Duration) error {
 		}
 	}
 
-	// The goroutine owns the lock and is in (or past) Send.
+	// The goroutine owns the lock and is in (or past) Send. When the stream
+	// ends or the timer fires, a Send that already finished still wins: select
+	// picks among ready cases at random, and an agent that hangs up right after
+	// receiving ends the stream as Send returns.
 	stuck := time.NewTimer(timeout)
 	defer stuck.Stop()
 	select {
 	case err := <-res:
 		return sendResult(err)
 	case <-l.ctx.Done():
-		return ErrPushTimeout
+		select {
+		case err := <-res:
+			return sendResult(err)
+		default:
+			return ErrPushTimeout
+		}
 	case <-stuck.C:
-		l.cancel(errNotReading)
-		return ErrPushTimeout
+		select {
+		case err := <-res:
+			return sendResult(err)
+		default:
+			l.cancel(errNotReading)
+			return ErrPushTimeout
+		}
 	}
 }
 

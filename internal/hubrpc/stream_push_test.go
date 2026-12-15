@@ -3,6 +3,7 @@ package hubrpc
 import (
 	"context"
 	"errors"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -27,6 +28,58 @@ func (f *fakeServer) Send(*agentpb.HubMessage) error {
 	time.Sleep(f.delay)
 	f.sent.Add(1)
 	return nil
+}
+
+// endingServer is a stream whose Send ends the stream (as an agent hanging up
+// right after it received the message does) and then returns err.
+type endingServer struct {
+	agentpb.AgentService_AgentStreamServer
+	end func()
+	err error
+}
+
+func (e *endingServer) Send(*agentpb.HubMessage) error {
+	e.end()
+	return e.err
+}
+
+// TestSendResultWinsOverStreamEnd: a Send that finished reports its own
+// outcome even when the stream context is done by the time the caller looks;
+// "delivery unknown" is only for a Send still in flight.
+func TestSendResultWinsOverStreamEnd(t *testing.T) {
+	// One P: the send goroutine runs Send and posts its result before the
+	// caller resumes, so the caller always finds both the result and the done
+	// stream context ready and Go's select picks one of them at random.
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	sendErr := errors.New("transport closed")
+	tests := []struct {
+		name    string
+		sendErr error
+		want    error // nil means a clean send
+	}{
+		{name: "sent", sendErr: nil, want: nil},
+		{name: "send failed", sendErr: sendErr, want: sendErr},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			for i := range 200 {
+				r := NewRegistry(time.Now)
+				srv := &endingServer{err: tc.sendErr}
+				ls, _ := r.register(context.Background(), uuid.New(), srv)
+				srv.end = func() { ls.cancel(errors.New("agent hung up")) }
+				err := ls.send(&agentpb.HubMessage{}, time.Minute)
+				if errors.Is(err, ErrPushTimeout) || errors.Is(err, ErrAgentOffline) {
+					t.Fatalf("attempt %d: send = %v, want the Send's own outcome", i, err)
+				}
+				if tc.want == nil && err != nil {
+					t.Fatalf("attempt %d: send = %v, want nil", i, err)
+				}
+				if tc.want != nil && !errors.Is(err, tc.want) {
+					t.Fatalf("attempt %d: send = %v, want %v", i, err, tc.want)
+				}
+			}
+		})
+	}
 }
 
 func TestPushAfterCutIsOffline(t *testing.T) {
