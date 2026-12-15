@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
-import { sftpTarget, target } from '../../test/fixtures.ts';
+import { agent, sftpTarget, target } from '../../test/fixtures.ts';
+import { chooseOption } from '../../test/select.ts';
 import { renderApp } from '../../test/render.tsx';
 
 const CONFIG = '/etc/hortix/hortix.yml';
@@ -117,5 +118,53 @@ describe('ManagedBadge reachability', () => {
     expect(stop).not.toBeNull();
     stop!.focus();
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/read-only|config/i);
+  });
+
+  it('gives a host its own S3 key and removes another one, managed target included', async () => {
+    const web = agent();
+    const db = agent({ id: '22222222-2222-4222-8222-222222222222', name: 'db-1' });
+    const fetchMock = mockApi(
+      routes('admin', [target({ managed: true, agent_keys: [{ agent_id: db.id, agent: 'db-1', updated_at: '2026-12-08T10:00:00Z' }] })], {
+        'GET /api/v1/agents': () => json({ agents: [web, db] }),
+        [`PUT /api/v1/targets/t1/agent-keys/${web.id}`]: () => new Response(null, { status: 204 }),
+        [`DELETE /api/v1/targets/t1/agent-keys/${db.id}`]: () => new Response(null, { status: 204 }),
+      }),
+    );
+    renderApp('/targets');
+    const row = await rowOf('offsite');
+    expect(within(row).getByText('Own keys: 1 host')).toBeInTheDocument();
+    await userEvent.click(within(row).getByRole('button', { name: 'Host keys' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Host keys for offsite' });
+
+    const own = within(within(dialog).getByRole('list')).getByText('db-1').closest('li') as HTMLElement;
+    await userEvent.click(within(own).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(requestsTo(fetchMock, `DELETE /api/v1/targets/t1/agent-keys/${db.id}`)).toHaveLength(1));
+
+    await chooseOption('Host', web.name, dialog);
+    await userEvent.type(within(dialog).getByLabelText('Access key'), 'AK-web');
+    await userEvent.type(within(dialog).getByLabelText('Secret key'), 'SK-web');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save key' }));
+    await waitFor(() => expect(requestsTo(fetchMock, `PUT /api/v1/targets/t1/agent-keys/${web.id}`)).toHaveLength(1));
+    expect(await requestsTo(fetchMock, `PUT /api/v1/targets/t1/agent-keys/${web.id}`)[0].clone().json()).toEqual({ access_key: 'AK-web', secret_key: 'SK-web' });
+  });
+
+  it('asks an SFTP host key for a private key and an optional user', async () => {
+    const web = agent();
+    const fetchMock = mockApi(
+      routes('admin', [sftpTarget()], {
+        'GET /api/v1/agents': () => json({ agents: [web] }),
+        [`PUT /api/v1/targets/${sftpTarget().id}/agent-keys/${web.id}`]: () => new Response(null, { status: 204 }),
+      }),
+    );
+    renderApp('/targets');
+    await userEvent.click(within(await rowOf('^nas$')).getByRole('button', { name: 'Host keys' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Host keys for nas' });
+    expect(within(dialog).queryByLabelText('Access key')).not.toBeInTheDocument();
+    await chooseOption('Host', web.name, dialog);
+    await userEvent.type(within(dialog).getByLabelText('Private key'), 'PK-web');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save key' }));
+    const put = `PUT /api/v1/targets/${sftpTarget().id}/agent-keys/${web.id}`;
+    await waitFor(() => expect(requestsTo(fetchMock, put)).toHaveLength(1));
+    expect(await requestsTo(fetchMock, put)[0].clone().json()).toEqual({ private_key: 'PK-web' });
   });
 });

@@ -29,7 +29,8 @@ func TestPlanPushesRestorePlan(t *testing.T) {
 	p := e.lastPlan(t)
 	src := p.GetSource()
 	if p.GetRestoreId() != r.ID.String() || p.GetJob() != "shop" || src.GetArchiveKey() != e.known ||
-		src.GetTarget().GetId() != "s3-main" || string(src.GetManifestJson()) != `{"job":"shop"}` {
+		src.GetTarget().GetId() != "s3-main" || string(src.GetManifestJson()) != `{"job":"shop"}` ||
+		src.GetTarget().GetS3().GetAccessKey() != "AK-"+e.agent.String() {
 		t.Errorf("RestorePlan = %v", p)
 	}
 	if !p.GetSelection().GetAll() || !p.GetSelection().GetIncludeGlobals() {

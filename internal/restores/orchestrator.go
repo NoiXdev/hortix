@@ -73,7 +73,9 @@ type Orchestrator struct {
 	Lister  *Lister
 	Catalog interface {
 		GetJob(ctx context.Context, agentID uuid.UUID, job string) (catalog.Job, error)
-		TargetSpec(ctx context.Context, id string) (*agentpb.TargetSpec, error)
+		// AgentTargetSpec is the target as the agent gets it: with the
+		// agent's own key when it has one.
+		AgentTargetSpec(ctx context.Context, id string, agentID uuid.UUID) (*agentpb.TargetSpec, error)
 		PolicyApplies(ctx context.Context, j catalog.Job) (bool, error)
 	}
 	// Push sends a message to the agent (hubrpc.Registry.Push).
@@ -170,7 +172,7 @@ func (o *Orchestrator) checkPlan(ctx context.Context, r PlanRequest) (*agentpb.T
 	if !strings.HasPrefix(r.ArchiveKey, r.SourceAgentID.String()+"/"+r.Job+"/") {
 		return nil, &InvalidError{Field: "archive_key", Detail: "the archive is not one of the job's"}
 	}
-	spec, err := o.Catalog.TargetSpec(ctx, r.TargetID)
+	spec, err := o.Catalog.AgentTargetSpec(ctx, r.TargetID, r.TargetAgentID)
 	if errors.Is(err, catalog.ErrNotFound) {
 		return nil, &InvalidError{Field: "target_id", Detail: "no such target"}
 	}
@@ -274,7 +276,7 @@ func (o *Orchestrator) claim(ctx context.Context, id uuid.UUID, key string) (Res
 	if err := o.checkStart(ctx, r); err != nil {
 		return Restore{}, nil, nil, err
 	}
-	spec, err := o.Catalog.TargetSpec(ctx, r.TargetID)
+	spec, err := o.Catalog.AgentTargetSpec(ctx, r.TargetID, r.TargetAgentID)
 	if errors.Is(err, catalog.ErrNotFound) {
 		return Restore{}, nil, nil, ErrTargetGone
 	}

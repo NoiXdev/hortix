@@ -34,6 +34,8 @@ func adminMutations(s seeded) []routeCase {
 		{http.MethodPut, "/api/v1/targets/{id}", target, newTargetBody("t")},
 		{http.MethodDelete, "/api/v1/targets/{id}", target, nil},
 		{http.MethodPost, "/api/v1/targets/{id}/duplicate", target + "/duplicate", map[string]any{"name": "c"}},
+		{http.MethodPut, "/api/v1/targets/{id}/agent-keys/{agent}", target + "/agent-keys/" + s.agent.String(), map[string]any{"access_key": "a", "secret_key": "s"}},
+		{http.MethodDelete, "/api/v1/targets/{id}/agent-keys/{agent}", target + "/agent-keys/" + s.agent.String(), nil},
 		{http.MethodPost, "/api/v1/policies", "/api/v1/policies", newPolicyBody("p", s.target.ID)},
 		{http.MethodPut, "/api/v1/policies/{id}", policy, newPolicyBody("p", s.target.ID)},
 		{http.MethodDelete, "/api/v1/policies/{id}", policy, nil},

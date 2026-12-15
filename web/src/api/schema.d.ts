@@ -687,6 +687,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/targets/{id}/agent-keys/{agent}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Give an agent its own login for a target, used in place of the shared one */
+        put: operations["set-target-agent-key"];
+        post?: never;
+        /** Remove an agent's own login for a target; it gets the shared one again */
+        delete: operations["delete-target-agent-key"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/targets/{id}/duplicate": {
         parameters: {
             query?: never;
@@ -785,6 +803,14 @@ export interface components {
             /** @description The zone the agent evaluates schedules in; empty while unknown */
             timezone: string;
             version: string;
+        };
+        AgentKeyView: {
+            /** @description The agent's name */
+            agent: string;
+            /** Format: uuid */
+            agent_id: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         AgentView: {
             /** Format: uuid */
@@ -1605,6 +1631,22 @@ export interface components {
             totp_enabled?: boolean;
             username: string;
         };
+        SetAgentKeyInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/SetAgentKeyInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description S3: write-only; required */
+            access_key?: string;
+            /** @description SFTP: write-only; required */
+            private_key?: string;
+            /** @description S3: write-only; required */
+            secret_key?: string;
+            /** @description SFTP: the login; omitted keeps the target's user */
+            user?: string;
+        };
         SetupInputBody: {
             /**
              * Format: uri
@@ -1734,6 +1776,8 @@ export interface components {
              * @example https://example.com/api/schemas/TargetView.json
              */
             readonly $schema?: string;
+            /** @description Agents with their own login for the target; they get it in place of the shared one */
+            agent_keys: components["schemas"]["AgentKeyView"][] | null;
             /** @description The config file no longer lists the target, but a policy still uses it */
             config_removed: boolean;
             id: string;
@@ -3673,6 +3717,72 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "set-target-agent-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description Agent id */
+                agent: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAgentKeyInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "delete-target-agent-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description Agent id */
+                agent: string;
             };
             cookie?: never;
         };

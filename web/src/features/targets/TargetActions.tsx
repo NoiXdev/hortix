@@ -7,14 +7,15 @@ import { Button } from '@noix-dev/brix-react';
 import { DeleteDialog } from '../../ui/delete-dialog.tsx';
 import { DuplicateDialog } from '../../ui/duplicate-dialog.tsx';
 import { useToast } from '../../lib/toast.ts';
+import { AgentKeysDialog } from './AgentKeysDialog.tsx';
 import { TargetFormDialog } from './TargetForm.tsx';
 
 type Target = components['schemas']['TargetView'];
-type Dialogs = 'edit' | 'duplicate' | 'delete' | null;
+type Dialogs = 'edit' | 'duplicate' | 'delete' | 'keys' | null;
 
 /** TargetActions are the row buttons of one target (admins only; the page
- *  does not render them for a viewer). A managed target offers Duplicate
- *  only: the config file owns it. */
+ *  does not render them for a viewer). A managed target offers Host keys
+ *  and Duplicate only: the config file owns its settings. */
 export function TargetActions({ target }: { target: Target }) {
   const t = useT();
   const toast = useToast();
@@ -45,6 +46,7 @@ export function TargetActions({ target }: { target: Target }) {
       {!target.managed && (
         <Button variant="outline" onClick={() => setDialog('edit')}>{t('common.edit')}</Button>
       )}
+      <Button variant="outline" onClick={() => setDialog('keys')}>{t('targets.agentKeys.open')}</Button>
       <Button variant="outline"
         onClick={() => {
           duplicate.reset();
@@ -65,6 +67,7 @@ export function TargetActions({ target }: { target: Target }) {
         </Button>
       )}
       {dialog === 'edit' && <TargetFormDialog target={target} onClose={close} />}
+      {dialog === 'keys' && <AgentKeysDialog target={target} onClose={close} />}
       {dialog === 'duplicate' && (
         <DuplicateDialog
           title={t('targets.duplicate.title', { name: target.name })}

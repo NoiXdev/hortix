@@ -21,8 +21,9 @@ function summary(target: Target): string {
   return `${target.s3?.bucket ?? ''}${target.s3?.prefix ? `/${target.s3.prefix}` : ''}`;
 }
 
-/** TargetsPage lists the storage targets. Admins create, edit, duplicate and
- *  delete; config-managed ones are read-only (duplicate only). */
+/** TargetsPage lists the storage targets and how many hosts have their own
+ *  key for each. Admins create, edit, duplicate and delete; config-managed
+ *  ones are read-only (duplicate and host keys only). */
 export function TargetsPage() {
   const t = useT();
   const format = useFormat();
@@ -71,6 +72,9 @@ export function TargetsPage() {
                       {target.managed && !target.config_removed && <ManagedBadge />}
                       {target.config_removed && <ManagedBadge removed />}
                     </div>
+                    {(target.agent_keys?.length ?? 0) > 0 && (
+                      <span className="text-xs text-muted-foreground">{t('targets.agentKeys.count', { count: target.agent_keys?.length ?? 0 })}</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-col gap-0.5">

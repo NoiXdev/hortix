@@ -14,15 +14,16 @@ import (
 // targetView is a storage target; its secrets are never returned. Only the
 // settings block that matches type is set; the other one is null.
 type targetView struct {
-	ID            string    `json:"id"`
-	Name          string    `json:"name"`
-	Type          string    `json:"type" doc:"s3 or sftp"`
-	S3            *s3View   `json:"s3" doc:"The S3 settings; null unless type is s3"`
-	SFTP          *sftpView `json:"sftp" doc:"The SFTP settings; null unless type is sftp"`
-	Managed       bool      `json:"managed" doc:"The config file owns the target; it is read-only here"`
-	ConfigRemoved bool      `json:"config_removed" doc:"The config file no longer lists the target, but a policy still uses it"`
-	UsedBy        []string  `json:"used_by" doc:"Names of the policies that use the target"`
-	LatestSize    int64     `json:"latest_size_bytes" doc:"The size of the latest backups on the target: per present job of a non-revoked agent, the size of its newest run that uploaded to the target, summed. Only the newest 50 ok or partial runs of each job are considered"`
+	ID            string         `json:"id"`
+	Name          string         `json:"name"`
+	Type          string         `json:"type" doc:"s3 or sftp"`
+	S3            *s3View        `json:"s3" doc:"The S3 settings; null unless type is s3"`
+	SFTP          *sftpView      `json:"sftp" doc:"The SFTP settings; null unless type is sftp"`
+	Managed       bool           `json:"managed" doc:"The config file owns the target; it is read-only here"`
+	ConfigRemoved bool           `json:"config_removed" doc:"The config file no longer lists the target, but a policy still uses it"`
+	UsedBy        []string       `json:"used_by" doc:"Names of the policies that use the target"`
+	AgentKeys     []agentKeyView `json:"agent_keys" doc:"Agents with their own login for the target; they get it in place of the shared one"`
+	LatestSize    int64          `json:"latest_size_bytes" doc:"The size of the latest backups on the target: per present job of a non-revoked agent, the size of its newest run that uploaded to the target, summed. Only the newest 50 ok or partial runs of each job are considered"`
 }
 
 // s3View is the S3 settings of a target; the target view's field is null for
@@ -163,6 +164,7 @@ func (s *server) targetRoutes() {
 		OperationID: "duplicate-target", Method: http.MethodPost, Path: "/targets/{id}/duplicate", DefaultStatus: http.StatusCreated,
 		Summary: "Copy a target, a managed one included, into a new API-owned target",
 	}, s.duplicateTarget)
+	s.agentKeyRoutes()
 }
 
 func (s *server) listTargets(ctx context.Context, _ *struct{}) (*targetsOutput, error) {
@@ -182,10 +184,14 @@ func (s *server) listTargets(ctx context.Context, _ *struct{}) (*targetsOutput, 
 	if err != nil {
 		return nil, err
 	}
+	keys, err := s.d.Catalog.AllTargetAgentKeys(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := &targetsOutput{}
 	out.Body.Targets = make([]targetView, 0, len(ts))
 	for _, t := range ts {
-		out.Body.Targets = append(out.Body.Targets, newTargetView(t, used[t.ID], sizes[t.ID]))
+		out.Body.Targets = append(out.Body.Targets, newTargetView(t, used[t.ID], sizes[t.ID], keys[t.ID]))
 	}
 	return out, nil
 }
@@ -203,7 +209,11 @@ func (s *server) getTarget(ctx context.Context, in *targetIDInput) (*targetOutpu
 	if err != nil {
 		return nil, err
 	}
-	return &targetOutput{Body: newTargetView(t, used[t.ID], sizes[t.ID])}, nil
+	keys, err := s.d.Catalog.TargetAgentKeys(ctx, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &targetOutput{Body: newTargetView(t, used[t.ID], sizes[t.ID], keys)}, nil
 }
 
 func (s *server) createTarget(ctx context.Context, in *createTargetInput) (*createdOutput, error) {
@@ -261,10 +271,10 @@ func (s *server) latestSizes(ctx context.Context, targetIDs []string) (map[strin
 	return s.d.Runs.LatestUploadSizes(ctx, keys, targetIDs)
 }
 
-func newTargetView(t catalog.Target, usedBy []string, latestSize int64) targetView {
+func newTargetView(t catalog.Target, usedBy []string, latestSize int64, keys []catalog.AgentKeyInfo) targetView {
 	v := targetView{
 		ID: t.ID, Name: t.Name, Type: t.Type, Managed: t.Managed, ConfigRemoved: t.ConfigRemoved, UsedBy: nonNil(usedBy),
-		LatestSize: latestSize,
+		LatestSize: latestSize, AgentKeys: agentKeyViews(keys),
 	}
 	switch t.Type {
 	case config.TypeS3:

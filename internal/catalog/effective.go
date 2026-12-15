@@ -75,7 +75,7 @@ func (c *Catalog) fillEffective(ctx context.Context, tx *sql.Tx, agentID string,
 		}
 	}
 	for _, id := range sortedKeys(targetIDs) {
-		spec, err := c.targetSpec(ctx, tx, id)
+		spec, err := c.agentTargetSpec(ctx, tx, id, agentID)
 		if err != nil {
 			return err
 		}
@@ -107,8 +107,9 @@ func assignments(ctx context.Context, tx *sql.Tx, agentID string, ep *agentpb.Ef
 	return nil
 }
 
-// TargetSpec returns the stored target id as a spec with its secrets, read in
-// its own transaction; ErrNotFound if it does not exist.
+// TargetSpec returns the stored target id as a spec with its shared secrets,
+// read in its own transaction; ErrNotFound if it does not exist. It is the
+// hub's own login: a spec for an agent comes from AgentTargetSpec.
 func (c *Catalog) TargetSpec(ctx context.Context, id string) (*agentpb.TargetSpec, error) {
 	var spec *agentpb.TargetSpec
 	err := c.tx(ctx, func(tx *sql.Tx) (err error) {

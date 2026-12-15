@@ -36,11 +36,13 @@ func (c *orchCatalog) GetJob(_ context.Context, agentID uuid.UUID, job string) (
 	return catalog.Job{}, catalog.ErrNotFound
 }
 
-func (c *orchCatalog) TargetSpec(_ context.Context, id string) (*agentpb.TargetSpec, error) {
+// AgentTargetSpec returns s3-main with an access key naming the agent, so a
+// test sees whose login a message carries.
+func (c *orchCatalog) AgentTargetSpec(_ context.Context, id string, agentID uuid.UUID) (*agentpb.TargetSpec, error) {
 	if id != "s3-main" || c.targetGone {
 		return nil, catalog.ErrNotFound
 	}
-	return &agentpb.TargetSpec{Id: id, Type: "s3", Name: "main"}, nil
+	return &agentpb.TargetSpec{Id: id, Type: "s3", Name: "main", S3: &agentpb.S3Spec{AccessKey: "AK-" + agentID.String()}}, nil
 }
 
 func (c *orchCatalog) PolicyApplies(context.Context, catalog.Job) (bool, error) {

@@ -173,6 +173,16 @@ job-bound.
   over a host's Docker socket can delete that host's backups. The docs state this and
   recommend bucket versioning. Hub-side retention with write-only agent credentials and
   immutable targets (S3 Object Lock / lifecycle) are on the backlog (§15).
+- **Host keys (2026-12-15):** by default every agent on a target gets the target's one shared
+  login, so a compromised host can delete or overwrite the archives of **every** host on that
+  target, not only its own. An admin can give an agent its own login per target
+  (`target_agent_keys`; S3 access/secret key, or SFTP private key and optional user). The agent
+  then gets that login in its policy and in restore messages instead of the shared one; the
+  hub keeps the shared login for its own archive listing. To isolate hosts, give every agent
+  on a shared target its own key limited to `<prefix>/<agent-id>/` (for example an S3 user
+  policy or a chrooted SFTP user), plus read access to any other host's prefix it may restore
+  from. Agents without a host key, including newly enrolled ones, still get the shared login.
+  Bucket versioning or Object Lock remain recommended.
 - **Encryption key** (see §6.3).
 - **Notifications:** SMTP e-mail and generic webhook (JSON). Events: run failed, run
   succeeded after failure, missed run, agent offline, restore finished/failed.

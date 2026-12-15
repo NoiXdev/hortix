@@ -82,6 +82,7 @@ func TestStartPushesRestoreRun(t *testing.T) {
 	m := runs[0]
 	if m.GetRestoreId() != r.ID.String() || m.GetJob() != "shop" || m.GetSource().GetArchiveKey() != e.known ||
 		m.GetSource().GetTarget().GetId() != "s3-main" || string(m.GetSource().GetManifestJson()) != `{"job":"shop"}` ||
+		m.GetSource().GetTarget().GetS3().GetAccessKey() != "AK-"+e.agent.String() ||
 		string(m.GetIdentity()) != e.hubKey.String() || !m.GetSelection().GetAll() {
 		t.Errorf("RestoreRun = %v", m)
 	}

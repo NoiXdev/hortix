@@ -112,6 +112,7 @@ export function target(over: Partial<TargetFixture> = {}): TargetFixture {
     sftp: null,
     type: 's3',
     used_by: [],
+    agent_keys: [],
     ...over,
   };
 }
