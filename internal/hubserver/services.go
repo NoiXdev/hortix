@@ -50,7 +50,7 @@ type hubProc struct {
 	keys    *hubKeys
 	// keyLog logs how encryption.agents entries meet the hosts after an
 	// enrolment, rename, revoke or config apply.
-	keyLog *catalog.KeyLog
+	keyLog agentKeyLog
 	// The restores: records, archive listing and orchestration (the API
 	// reaches them through an adapter, Plan 5 Task 6).
 	restoreStore *restores.Store
@@ -206,6 +206,14 @@ func (h *hubProc) signLocal(ctx context.Context, csrPEM []byte, name string) (uu
 	return id, certPEM, h.ca.CAPEM(), nil
 }
 
+// agentKeyLog is the hub log of how config keys meet the hosts
+// (*catalog.KeyLog).
+type agentKeyLog interface {
+	NameTaken(ctx context.Context, agentID uuid.UUID)
+	NameFreed(ctx context.Context, agentID uuid.UUID)
+	Unmatched(ctx context.Context)
+}
+
 // enrolPushTimeout bounds the policy push after an enrolment, as the API
 // bounds its pushes after a mutation.
 const enrolPushTimeout = 2 * time.Minute
@@ -217,12 +225,13 @@ const enrolPushTimeout = 2 * time.Minute
 // agent is not connected yet and gets its own when it connects. The push
 // outlives the enrolment, bounded by enrolPushTimeout and the hub's drain;
 // a failure is logged. Whether the new name now gets or makes ambiguous a
-// config entry is logged first.
-func (h *hubProc) enrolled(reqCtx context.Context, agentID uuid.UUID) {
-	h.keyLog.NameTaken(reqCtx, agentID)
+// config entry is logged first, in the same goroutine: the enrol path must
+// not block on the store's write lock.
+func (h *hubProc) enrolled(_ context.Context, agentID uuid.UUID) {
 	ctx, cancel := context.WithTimeout(h.drain, enrolPushTimeout)
 	go func() {
 		defer cancel()
+		h.keyLog.NameTaken(ctx, agentID)
 		if err := h.pushAll(ctx); err != nil {
 			h.log.ErrorContext(ctx, "push policies after an enrolment", "agent_id", agentID.String(), "error", err)
 		}

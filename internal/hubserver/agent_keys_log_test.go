@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/noixdev/hortix/internal/config"
 )
@@ -32,9 +33,12 @@ func TestAgentKeyLogLines(t *testing.T) {
 	}
 	wantLine := func(level, msg string) {
 		t.Helper()
-		for _, l := range strings.Split(logs.String(), "\n") {
-			if strings.Contains(l, "level="+level) && strings.Contains(l, msg) {
-				return
+		// The enrolment logs from the goroutine that also starts the push.
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			for _, l := range strings.Split(logs.String(), "\n") {
+				if strings.Contains(l, "level="+level) && strings.Contains(l, msg) {
+					return
+				}
 			}
 		}
 		t.Fatalf("no %s line %q in:\n%s", level, msg, logs)

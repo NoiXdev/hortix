@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/test/bufconn"
@@ -113,4 +114,69 @@ func TestEnrolmentPushesAll(t *testing.T) {
 		t.Fatalf("embedded agent: %v", err)
 	}
 	wantPush("the embedded agent's enrolment")
+}
+
+// blockingKeyLog is a keyLog whose NameTaken waits for release, to show that
+// the enrol path does not wait for the log's store read.
+type blockingKeyLog struct {
+	started chan struct{}
+	release chan struct{}
+	ctxErr  chan error
+}
+
+func (k *blockingKeyLog) NameTaken(ctx context.Context, _ uuid.UUID) {
+	close(k.started)
+	<-k.release
+	k.ctxErr <- ctx.Err()
+}
+func (*blockingKeyLog) NameFreed(context.Context, uuid.UUID) {}
+func (*blockingKeyLog) Unmatched(context.Context)            {}
+
+// The enrolment hook returns while the key log's read is still pending; the
+// read runs before the push, with the hub's drain context.
+func TestEnrolledDoesNotBlockOnKeyLog(t *testing.T) {
+	ctx := context.Background()
+	f := testConfig(t)
+	st, box, err := OpenStore(ctx, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	h := newHub(f, withDefaults(Deps{}), st, box)
+	kl := &blockingKeyLog{started: make(chan struct{}), release: make(chan struct{}), ctxErr: make(chan error, 1)}
+	h.keyLog = kl
+	pushed := make(chan struct{})
+	h.pushAll = func(context.Context) error { close(pushed); return nil }
+
+	reqCtx, cancelReq := context.WithCancel(ctx)
+	returned := make(chan struct{})
+	go func() {
+		h.enrolled(reqCtx, uuid.New())
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(2 * time.Second):
+		t.Fatal("enrolled blocked on the key log read")
+	}
+	cancelReq() // the request is over; the log read must not depend on it
+	select {
+	case <-kl.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("key log read never started")
+	}
+	select {
+	case <-pushed:
+		t.Fatal("push started before the key log read finished")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(kl.release)
+	if err := <-kl.ctxErr; err != nil {
+		t.Errorf("key log context error = %v, want none", err)
+	}
+	select {
+	case <-pushed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no push after the key log read")
+	}
 }
