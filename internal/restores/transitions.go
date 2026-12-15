@@ -136,8 +136,8 @@ func (s *Store) finishFrom(ctx context.Context, id, agentID uuid.UUID, from Stat
 	}
 	now := s.now()
 	var started any
-	if m.GetStartedAt() != nil {
-		started = m.GetStartedAt().AsTime().UnixMilli()
+	if ts := m.GetStartedAt(); ts.CheckValid() == nil {
+		started = ts.AsTime().UnixMilli()
 	}
 	safetyKey, safetyManifest, safetyDigest, err := s.ownSafety(ctx, id, agentID, m)
 	if err != nil {
@@ -335,9 +335,11 @@ func encodePlan(p *Plan) (any, error) {
 	return string(b), nil
 }
 
-// tsMillis is ts in unix milliseconds, or fallback's when ts is unset.
+// tsMillis is ts in unix milliseconds, or fallback's when ts is unset or
+// invalid (outside 0001..9999 or with bad nanos): an agent's time must not
+// make the restore unrenderable.
 func tsMillis(ts *timestamppb.Timestamp, fallback time.Time) int64 {
-	if ts == nil {
+	if ts.CheckValid() != nil {
 		return fallback.UnixMilli()
 	}
 	return ts.AsTime().UnixMilli()

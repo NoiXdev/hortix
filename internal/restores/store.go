@@ -260,7 +260,16 @@ func (s *Store) scan(sc scanner) (Restore, error) {
 	return r, nil
 }
 
-func fromMillis(ms int64) time.Time { return time.UnixMilli(ms).UTC() }
+// Bounds of a time that renders as JSON (RFC 3339 needs years 0..9999):
+// 0001-01-01T00:00:00Z and 9999-12-31T23:59:59.999Z in unix milliseconds.
+const (
+	minMillis = -62135596800000
+	maxMillis = 253402300799999
+)
+
+// fromMillis is ms as a UTC time, clamped to years 1..9999 so a row
+// stored before agent times were checked still renders.
+func fromMillis(ms int64) time.Time { return time.UnixMilli(min(max(ms, minMillis), maxMillis)).UTC() }
 
 func optTime(v sql.NullInt64) *time.Time {
 	if !v.Valid {

@@ -103,6 +103,12 @@ Follow Pulsix `proto/pulsix/agent/v1/agent.proto` and `internal/agentenroll`, `i
 3. Agent opens a long-lived bidirectional `AgentStream`:
    - hub → agent: policy updates, "run job now", restore commands, cancel.
    - agent → hub: heartbeat, discovered jobs (label inventory), run events/logs, run results, restore progress.
+   Timestamps an agent sends (run and restore start/finish, restore progress) are checked
+   before they are stored: an unset or invalid one (outside years 0001..9999) is replaced by
+   the hub's own time, and a missing restore start keeps the stored one, so a misbehaving
+   agent cannot make the restore list unrenderable. Restore times read back from the store
+   are clamped to that range, so rows stored before this check still render
+   (security fix, 2026-12-15).
 
 **Token revocation (security fix, 2026-12-15).** A token may allow up to 1000 enrollments, so
 revoking an agent alone did not stop its host from enrolling again with the token's remaining
