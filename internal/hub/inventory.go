@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -15,7 +16,24 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/labels"
 )
+
+// Limits of an inventory. An honest agent stays far below them; they keep a
+// compromised agent from growing the hub's job set, and with it the hub-wide
+// job reads and alerts, without bound.
+const (
+	// MaxInventoryJobs is the most jobs one inventory may list.
+	MaxInventoryJobs = 500
+	// MaxAgentJobs is the most job rows the hub keeps for one agent,
+	// present and absent ones together; an inventory that would add rows
+	// past it is refused.
+	MaxAgentJobs = 4 * MaxInventoryJobs
+)
+
+// ErrInventoryRejected means an inventory broke a limit or named an invalid
+// job; nothing of it was stored.
+var ErrInventoryRejected = errors.New("inventory rejected")
 
 // Inventory stores agent heartbeats and job inventories. Instants are unix
 // milliseconds UTC.
@@ -67,6 +85,9 @@ func (i *Inventory) store(ctx context.Context, agentID uuid.UUID, inv *agentpb.I
 	defer func() { _ = tx.Rollback() }()
 	id, now := agentID.String(), i.Now().UTC().UnixMilli()
 
+	if err := checkInventory(ctx, tx, id, inv); err != nil {
+		return false, err
+	}
 	old, err := presentSignature(ctx, tx, id)
 	if err != nil {
 		return false, err
@@ -104,6 +125,43 @@ func (i *Inventory) store(ctx context.Context, agentID uuid.UUID, inv *agentpb.I
 		return false, fmt.Errorf("commit inventory: %w", err)
 	}
 	return old != signature(inv.GetJobs()), nil
+}
+
+// checkInventory refuses inv with ErrInventoryRejected when it lists more
+// than MaxInventoryJobs jobs, names an invalid job, or would bring the
+// agent's job rows past MaxAgentJobs.
+func checkInventory(ctx context.Context, tx *sql.Tx, agentID string, inv *agentpb.Inventory) error {
+	if n := len(inv.GetJobs()); n > MaxInventoryJobs {
+		return fmt.Errorf("%w: %d jobs, at most %d", ErrInventoryRejected, n, MaxInventoryJobs)
+	}
+	names := map[string]bool{}
+	for _, j := range inv.GetJobs() {
+		if !labels.ValidJobName(j.GetName()) {
+			return fmt.Errorf("%w: invalid job name %q", ErrInventoryRejected, j.GetName())
+		}
+		names[j.GetName()] = true
+	}
+	rs, err := tx.QueryContext(ctx, `SELECT name FROM jobs WHERE agent_id = ?`, agentID)
+	if err != nil {
+		return fmt.Errorf("read job names: %w", err)
+	}
+	defer func() { _ = rs.Close() }()
+	total := 0
+	for rs.Next() {
+		var n string
+		if err := rs.Scan(&n); err != nil {
+			return fmt.Errorf("scan job name: %w", err)
+		}
+		total++
+		delete(names, n)
+	}
+	if err := rs.Err(); err != nil {
+		return fmt.Errorf("read job names: %w", err)
+	}
+	if total+len(names) > MaxAgentJobs {
+		return fmt.Errorf("%w: %d stored and %d new jobs, at most %d", ErrInventoryRejected, total, len(names), MaxAgentJobs)
+	}
+	return nil
 }
 
 // presentSignature is the signature of the agent's present jobs (see

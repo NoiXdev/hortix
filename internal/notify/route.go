@@ -55,6 +55,11 @@ func (s *Service) route(ctx context.Context, ev *Event) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
+		// Only a present job of an active agent alerts: an agent cannot
+		// queue alerts for jobs it dropped, nor alert after its revocation.
+		if !job.Present || job.AgentRevoked {
+			return nil, nil
+		}
 		if ev.AgentName == "" {
 			ev.AgentName = job.AgentName
 		}

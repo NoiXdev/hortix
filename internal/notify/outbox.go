@@ -71,10 +71,18 @@ func (s *Service) enqueue(ctx context.Context, ev Event, key string, channelIDs 
 	return nil
 }
 
-// due returns at most limit pending rows due at now, oldest first.
+// due returns at most limit pending rows due at now, round-robin per agent
+// and oldest first within an agent. A row whose event does not decode is
+// returned too, with BadEvent set.
 func (s *Service) due(ctx context.Context, now time.Time, limit int) ([]outboxRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, channel_id, event_json, attempts FROM notify_outbox
-		WHERE status = ? AND next_attempt_at <= ? ORDER BY created_at, id LIMIT ?`,
+	// Round-robin per agent: each agent's oldest due row first, then each
+	// agent's second, and so on, so one agent's flood cannot hold back
+	// another agent's alerts. Within an agent rows keep their order.
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, channel_id, event_json, attempts FROM (
+		SELECT id, channel_id, event_json, attempts, created_at,
+		       ROW_NUMBER() OVER (PARTITION BY CASE WHEN json_valid(event_json) THEN json_extract(event_json, '$.agent_id') END ORDER BY created_at, id) AS turn
+		FROM notify_outbox WHERE status = ? AND next_attempt_at <= ?)
+		ORDER BY turn, created_at, id LIMIT ?`,
 		StatusPending, now.UnixMilli(), limit)
 	if err != nil {
 		return nil, fmt.Errorf("read due rows: %w", err)
@@ -157,4 +165,21 @@ func (s *Service) OutboxCounts(ctx context.Context, since time.Time) (pending, f
 		return 0, 0, 0, fmt.Errorf("count outbox: %w", err)
 	}
 	return pending, failed, failedSince, nil
+}
+
+// DropAgent ends every pending row of agentID's events as failed with
+// "agent revoked" and returns how many it ended. The hub calls it when it
+// revokes the agent, so alerts the agent queued do not keep channels busy.
+func (s *Service) DropAgent(ctx context.Context, agentID uuid.UUID) (int, error) {
+	res, err := s.DB.ExecContext(ctx, `UPDATE notify_outbox SET status = ?, last_error = 'agent revoked'
+		WHERE status = ? AND json_valid(event_json) AND json_extract(event_json, '$.agent_id') = ?`,
+		StatusFailed, StatusPending, agentID.String())
+	if err != nil {
+		return 0, fmt.Errorf("drop agent notifications: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("drop agent notifications: %w", err)
+	}
+	return int(n), nil
 }

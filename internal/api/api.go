@@ -59,6 +59,8 @@ type Notifier interface {
 	// LastDelivery is the channel's newest attempted delivery, nil before
 	// any.
 	LastDelivery(ctx context.Context, channelID string) (*notify.Delivery, error)
+	// DropAgent ends the pending notifications of a revoked agent.
+	DropAgent(ctx context.Context, agentID uuid.UUID) (int, error)
 }
 
 // Deps are the collaborators of the API.

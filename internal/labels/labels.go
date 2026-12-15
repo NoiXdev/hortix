@@ -60,6 +60,10 @@ const (
 
 var jobNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
+// ValidJobName reports whether name is a valid hortix.job value. The hub
+// uses it to refuse an inventory with a name no agent would report.
+func ValidJobName(name string) bool { return jobNameRE.MatchString(name) }
+
 // Parse builds a Spec from container labels. It returns (nil, nil) when
 // hortix.job is absent. An invalid job name yields a nil spec with problems;
 // every other problem keeps the spec. Problems are sorted by label name.

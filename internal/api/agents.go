@@ -168,6 +168,13 @@ func (s *server) revokeAgent(ctx context.Context, in *agentIDInput) (*struct{}, 
 		return nil, err
 	}
 	s.audit(ctx, actor(ctx), "agent.revoke", id.String(), nil)
+	// The revocation stands even if this fails; the rows then go out as
+	// usual.
+	if n, err := s.d.Notify.DropAgent(ctx, id); err != nil {
+		s.log.ErrorContext(ctx, "drop revoked agent's notifications", "agent_id", id.String(), "err", err)
+	} else if n > 0 {
+		s.log.InfoContext(ctx, "dropped revoked agent's notifications", "agent_id", id.String(), "count", n)
+	}
 	return nil, nil
 }
 

@@ -186,6 +186,11 @@ job-bound.
 - **Encryption key** (see §6.3).
 - **Notifications:** SMTP e-mail and generic webhook (JSON). Events: run failed, run
   succeeded after failure, missed run, agent offline, restore finished/failed.
+- **Limits against a misbehaving agent (2026-12-15):** the hub refuses an inventory with more
+  than 500 jobs, an invalid job name, or one that would bring the agent past 2000 stored jobs,
+  and stores nothing of it. Job alerts go out only for present jobs of active agents. The
+  outbox is sent round-robin per agent, so one agent's alerts cannot hold back another's, and
+  revoking an agent ends its pending notifications as failed ("agent revoked").
 - All secrets are stored encrypted at rest with a master key from `HORTIX_SECRET_KEY`.
   Secrets are pushed to agents only over the mTLS stream and cached on the agent encrypted
   with a key derived from its client certificate's private key.

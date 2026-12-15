@@ -105,3 +105,23 @@ func TestAgentsListAndRevoke(t *testing.T) {
 		t.Errorf("after revoke: agents = %+v", got)
 	}
 }
+
+// Revoking an agent drops the notifications it still has queued.
+func TestRevokeDropsQueuedNotifications(t *testing.T) {
+	f := newFixture(t)
+	s := f.seed()
+	if _, err := f.db.Exec(`INSERT INTO notify_outbox (id, channel_id, dedupe_key, event_json, status, next_attempt_at, created_at)
+		VALUES ('r1', ?, 'k1', ?, 'pending', 0, 0)`, s.channel.ID, `{"kind":"run_failed","agent_id":"`+s.agent.String()+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	if w := f.do(request{method: http.MethodDelete, path: "/api/v1/agents/" + s.agent.String(), cookie: f.adminCookie()}); w.Code != http.StatusNoContent {
+		t.Fatalf("revoke: %d %s", w.Code, w.Body)
+	}
+	var st string
+	if err := f.db.QueryRow(`SELECT status FROM notify_outbox WHERE id = 'r1'`).Scan(&st); err != nil {
+		t.Fatal(err)
+	}
+	if st != "failed" {
+		t.Fatalf("queued row status = %q, want failed", st)
+	}
+}
