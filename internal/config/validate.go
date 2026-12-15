@@ -252,7 +252,7 @@ func (v *validator) encryption(e Encryption) {
 			v.errorf(p+".recipients", "at least one recipient required")
 		}
 		for j, r := range a.Recipients {
-			if err := ValidRecipient(r); err != nil {
+			if _, err := CanonicalAgentRecipient(r); err != nil {
 				v.errs = append(v.errs, fmt.Errorf("%s.recipients[%d]: %w", p, j, err))
 			}
 		}
@@ -271,22 +271,48 @@ func ValidRecipient(s string) error {
 // recipient s holds once trimmed. s must be a single line, so no comment
 // line can hide in it.
 func CanonicalRecipient(s string) (string, error) {
+	_, canon, err := parseOneRecipient(s)
+	return canon, err
+}
+
+// errPQAgentKey refuses a post-quantum per-host key: age encrypts to
+// post-quantum and X25519 recipients only separately, and the hub's own key
+// (in every host's list) is X25519, so every backup of the host would fail.
+var errPQAgentKey = errors.New("post-quantum keys cannot be combined with the hub's key; use an X25519 key (age1...)")
+
+// CanonicalAgentRecipient is CanonicalRecipient for a per-host key
+// (encryption.agents and the web interface): it accepts X25519 recipients
+// only.
+func CanonicalAgentRecipient(s string) (string, error) {
+	r, canon, err := parseOneRecipient(s)
+	if err != nil {
+		return "", err
+	}
+	if _, ok := r.(*age.X25519Recipient); !ok {
+		return "", errPQAgentKey
+	}
+	return canon, nil
+}
+
+// parseOneRecipient parses s, trimmed and on one line, as exactly one age
+// recipient and returns it with its string.
+func parseOneRecipient(s string) (age.Recipient, string, error) {
 	s = strings.TrimSpace(s)
 	if strings.ContainsAny(s, "\r\n") {
-		return "", errors.New("invalid age recipient: must be a single line")
+		return nil, "", errors.New("invalid age recipient: must be a single line")
 	}
 	rs, err := age.ParseRecipients(strings.NewReader(s)) //nolint:staticcheck // X25519 recipients are the default kind
 	if err != nil {
-		return "", fmt.Errorf("invalid age recipient: %w", err)
+		return nil, "", fmt.Errorf("invalid age recipient: %w", err)
 	}
 	if len(rs) != 1 {
-		return "", fmt.Errorf("invalid age recipient: want one recipient, got %d", len(rs))
+		return nil, "", fmt.Errorf("invalid age recipient: want one recipient, got %d", len(rs))
 	}
 	str, ok := rs[0].(fmt.Stringer)
 	if !ok {
-		return "", errors.New("invalid age recipient: kind has no text form")
+		return nil, "", errors.New("invalid age recipient: kind has no text form")
 	}
-	return str.String(), nil
+	return rs[0], str.String(), nil
 }
 
 func (v *validator) users(us []User) {

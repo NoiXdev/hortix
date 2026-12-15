@@ -119,6 +119,10 @@ const (
 )
 
 func TestValidateEncryptionAgents(t *testing.T) {
+	hybrid, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name   string
 		agents []AgentKeys
@@ -137,6 +141,8 @@ func TestValidateEncryptionAgents(t *testing.T) {
 			"encryption.agents[0].recipients[1]: invalid age recipient"},
 		{"comment line in a recipient", []AgentKeys{{Name: "shop", Recipients: []string{"# note\n" + testRecipientA}}},
 			"encryption.agents[0].recipients[0]: invalid age recipient: must be a single line"},
+		{"post-quantum key", []AgentKeys{{Name: "shop", Recipients: []string{testRecipientA, hybrid.Recipient().String()}}},
+			"encryption.agents[0].recipients[1]: " + pqAgentKey},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -155,6 +161,52 @@ func TestValidateEncryptionAgents(t *testing.T) {
 				}
 			}
 			t.Fatalf("errors = %v, want one containing %q", errs, tt.want)
+		})
+	}
+}
+
+// pqAgentKey is the error of a post-quantum per-host key.
+const pqAgentKey = "post-quantum keys cannot be combined with the hub's key; use an X25519 key (age1...)"
+
+// A post-quantum key stays valid in the global encryption.recipients.
+func TestValidateGlobalHybridRecipient(t *testing.T) {
+	hybrid, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := validFile()
+	f.Encryption.Recipients = []string{hybrid.Recipient().String()}
+	if errs := Validate(f); len(errs) != 0 {
+		t.Fatalf("errors = %v, want none", errs)
+	}
+}
+
+func TestCanonicalAgentRecipient(t *testing.T) {
+	hybrid, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, in, want, wantErr string
+	}{
+		{"x25519", testRecipientA, testRecipientA, ""},
+		{"surrounding space", " " + testRecipientA + " \r\n", testRecipientA, ""},
+		{"hybrid", hybrid.Recipient().String(), "", pqAgentKey},
+		{"comment line", "# note\n" + testRecipientA, "", "invalid age recipient: must be a single line"},
+		{"nonsense", "nonsense", "", "invalid age recipient"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := CanonicalAgentRecipient(tt.in)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("CanonicalAgentRecipient(%q) = %q, %v; want an error containing %q", tt.in, got, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("CanonicalAgentRecipient(%q) = %q, %v; want %q", tt.in, got, err, tt.want)
+			}
 		})
 	}
 }

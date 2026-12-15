@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"filippo.io/age"
 	"github.com/google/uuid"
 
 	"github.com/noixdev/hortix/internal/config"
@@ -185,6 +186,10 @@ func TestSetAgentRecipients(t *testing.T) {
 }
 
 func TestSetAgentRecipientsInvalid(t *testing.T) {
+	hybrid, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
 	tooMany := make([]string, 33)
 	for i := range tooMany {
 		tooMany[i] = keyU
@@ -198,6 +203,8 @@ func TestSetAgentRecipientsInvalid(t *testing.T) {
 		{"not a recipient", []string{keyU, "nonsense"}, "recipients[1]: invalid age recipient", "recipients[0]"},
 		{"comment line", []string{"# note\n" + keyU}, "recipients[0]: invalid age recipient: must be a single line", ""},
 		{"two keys in one entry", []string{keyU + "\n" + keyC}, "recipients[0]: invalid age recipient: must be a single line", ""},
+		{"post-quantum key", []string{keyU, hybrid.Recipient().String()},
+			"recipients[1]: post-quantum keys cannot be combined with the hub's key; use an X25519 key (age1...)", "recipients[0]"},
 		{"too many", tooMany, "recipients: at most 32 keys", "recipients[0]"},
 		{"too long", []string{keyU, keyC + strings.Repeat(" ", 2049-len(keyC))}, "recipients[1]: at most 2048 characters", "recipients[0]"},
 	}

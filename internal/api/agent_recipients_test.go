@@ -118,7 +118,8 @@ func TestPutAgentRecipientsInput(t *testing.T) {
 		wantDetail string   // substring of the 422 detail
 	}{
 		{"trimmed, blank skipped", []string{" " + recipientA + " \r", ""}, http.StatusNoContent, []string{recipientA}, ""},
-		{"hybrid", []string{hybrid.Recipient().String(), recipientB}, http.StatusNoContent, []string{hybrid.Recipient().String(), recipientB}, ""},
+		{"post-quantum key", []string{recipientB, hybrid.Recipient().String()}, http.StatusUnprocessableEntity, nil,
+			"recipients[1]: post-quantum keys cannot be combined with the hub's key; use an X25519 key (age1...)"},
 		{"empty clears", []string{}, http.StatusNoContent, nil, ""},
 		{"not a recipient", []string{"nope"}, http.StatusUnprocessableEntity, nil, "recipients[0]: invalid age recipient"},
 		{"comment line", []string{"# note\n" + recipientA}, http.StatusUnprocessableEntity, nil, "recipients[0]: invalid age recipient: must be a single line"},

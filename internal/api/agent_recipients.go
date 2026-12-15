@@ -27,7 +27,7 @@ type agentKeyRow struct {
 type setAgentRecipientsInput struct {
 	ID   string `path:"id"`
 	Body struct {
-		Recipients []string `json:"recipients" doc:"The host's own age recipients, one per entry, at most 32 of at most 2048 characters each; blank entries are skipped. Replaces the list set here; the config file's keys stay."`
+		Recipients []string `json:"recipients" doc:"The host's own X25519 age recipients (age1...; post-quantum keys cannot be combined with the hub's key), one per entry, at most 32 of at most 2048 characters each; blank entries are skipped. Replaces the list set here; the config file's keys stay."`
 	}
 }
 

@@ -50,8 +50,8 @@ func (c *Catalog) AgentRecipients(ctx context.Context, agentID uuid.UUID) (Agent
 }
 
 // Limits of an agent's own recipient list: the entries a set may hold and
-// the length of each one (a post-quantum hybrid recipient is ~1960
-// characters).
+// the length of each one (an X25519 recipient is 62 characters; the margin
+// keeps room for padding that is trimmed).
 const (
 	maxAgentRecipients = 32
 	maxRecipientLength = 2048
@@ -59,10 +59,11 @@ const (
 
 // SetAgentRecipients replaces the agent's own (web interface) recipients
 // with recipients and returns the list it stored: blank entries skipped,
-// every other entry in its canonical form (config.CanonicalRecipient) and
-// duplicates removed (first one wins); an empty list clears them.
+// every other entry in its canonical form (config.CanonicalAgentRecipient)
+// and duplicates removed (first one wins); an empty list clears them.
 // Config-managed keys are not touched. ErrInvalid names every entry that is
-// not exactly one age recipient on one line, longer than 2048 characters, or
+// not exactly one X25519 age recipient on one line, longer than 2048
+// characters, or
 // the list when it has more than 32 entries, and changes nothing;
 // ErrNotFound for an unknown or revoked agent.
 func (c *Catalog) SetAgentRecipients(ctx context.Context, agentID uuid.UUID, recipients []string) ([]string, error) {
@@ -211,7 +212,7 @@ func withAgentRecipients(recipients []string, ar AgentRecipients) []string {
 
 // canonicalRecipients returns the canonical form of every non-blank entry
 // of in, duplicates removed (first one wins), or an error naming field[i]
-// for every entry that is not one age recipient on one line.
+// for every entry that is not one X25519 age recipient on one line.
 func canonicalRecipients(field string, in []string) ([]string, []error) {
 	var (
 		out  []string
@@ -222,7 +223,7 @@ func canonicalRecipients(field string, in []string) ([]string, []error) {
 		if strings.TrimSpace(r) == "" {
 			continue
 		}
-		canon, err := config.CanonicalRecipient(r)
+		canon, err := config.CanonicalAgentRecipient(r)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s[%d]: %w", field, i, err))
 			continue
