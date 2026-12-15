@@ -86,22 +86,44 @@ describe('EncryptionKeysCard', () => {
     renderApp('/agents/a-web');
     const c = await card();
     await userEvent.click(c.getByRole('button', { name: 'Remove' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(requestsTo(fetchMock, 'PUT /api/v1/agents/a-web/recipients')).toHaveLength(1));
     expect(await requestsTo(fetchMock, 'PUT /api/v1/agents/a-web/recipients')[0].clone().json()).toEqual({ recipients: [] });
   });
 
-  it('shows why a key is refused and keeps the input', async () => {
-    mockApi(
-      routes('admin', detail.encryption, {
-        'PUT /api/v1/agents/a-web/recipients': () => problem(422, 'validation failed', { errors: [{ location: 'body.recipients[1]', message: 'not an age recipient' }] }),
-      }),
-    );
+  it('does not remove a key when the confirmation is cancelled', async () => {
+    const fetchMock = mockApi(routes('admin', detail.encryption, { 'PUT /api/v1/agents/a-web/recipients': () => new Response(null, { status: 204 }) }));
     renderApp('/agents/a-web');
     const c = await card();
-    await userEvent.type(c.getByRole('textbox', { name: 'Add keys' }), 'nonsense');
+    await userEvent.click(c.getByRole('button', { name: 'Remove' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(requestsTo(fetchMock, 'PUT /api/v1/agents/a-web/recipients')).toHaveLength(0);
+  });
+
+  it('skips pasted keys that are already listed', async () => {
+    const fetchMock = mockApi(routes('admin', detail.encryption, { 'PUT /api/v1/agents/a-web/recipients': () => new Response(null, { status: 204 }) }));
+    renderApp('/agents/a-web');
+    const c = await card();
+    await userEvent.type(c.getByRole('textbox', { name: 'Add keys' }), `${HUB}\n${CFG}\n${OWN}\n${NEW}\n${NEW}`);
     await userEvent.click(c.getByRole('button', { name: 'Add' }));
-    expect(await c.findByText(/recipients\[1\]: not an age recipient/)).toBeInTheDocument();
-    expect(c.getByRole('textbox', { name: 'Add keys' })).toHaveValue('nonsense');
+    await waitFor(() => expect(requestsTo(fetchMock, 'PUT /api/v1/agents/a-web/recipients')).toHaveLength(1));
+    expect(await requestsTo(fetchMock, 'PUT /api/v1/agents/a-web/recipients')[0].clone().json()).toEqual({ recipients: [OWN, NEW] });
+  });
+
+  it.each([
+    ['huma errors[]', () => problem(422, 'validation failed', { errors: [{ location: 'body.recipients[2]', message: 'not an age recipient' }] })],
+    ['detail only', () => problem(422, 'recipients[2]: not an age recipient')],
+  ])('points a refusal (%s) at the pasted line and keeps the input', async (_name, answer) => {
+    mockApi(routes('admin', detail.encryption, { 'PUT /api/v1/agents/a-web/recipients': answer }));
+    renderApp('/agents/a-web');
+    const c = await card();
+    await userEvent.type(c.getByRole('textbox', { name: 'Add keys' }), `${NEW}\nnonsense`);
+    await userEvent.click(c.getByRole('button', { name: 'Add' }));
+    // Sent: [OWN, NEW, nonsense]; index 2 is the second pasted line.
+    expect(await c.findByText('Line 2: not an age recipient')).toBeInTheDocument();
+    expect(c.queryByText(/recipients\[/)).not.toBeInTheDocument();
+    expect(c.getByRole('textbox', { name: 'Add keys' })).toHaveValue(`${NEW}\nnonsense`);
   });
 
   it('shows the problem text as a warning', async () => {

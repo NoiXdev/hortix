@@ -5,6 +5,7 @@ import { api, unwrap } from '../../api/client.ts';
 import { isApiError } from '../../api/problem.ts';
 import type { components } from '../../api/schema';
 import { useT } from '../../i18n/useT.ts';
+import { useConfirm } from '../../lib/confirm.tsx';
 import { useToast } from '../../lib/toast.ts';
 import { errorText } from '../../ui/errorText.ts';
 
@@ -18,6 +19,23 @@ function parseKeys(text: string): string[] {
     .filter((l) => l !== '');
 }
 
+/** refusalLines turns a 422 into lines the user can match to what they
+ *  pasted: `recipients[i]` counts into the list sent (own keys, then the
+ *  pasted ones), so an index past the own keys becomes "Line N" of the
+ *  pasted text. The hub's message arrives as the detail or as errors[]. */
+function refusalLines(err: unknown, sent: string[], own: number, pasted: string[], fallback: string): string[] {
+  const raw = isApiError(err) && err.errors.length > 0 ? err.errors : [(isApiError(err) ? err.detail : undefined) ?? fallback];
+  const lines = raw.flatMap((r) => r.split('\n')).map((line) =>
+    line.replace(/(?:body\.)?recipients\[(\d+)\]/g, (whole, n: string) => {
+      const i = Number(n);
+      if (i < own || i >= sent.length) return whole;
+      const at = pasted.indexOf(sent[i]);
+      return at >= 0 ? `Line ${at + 1}` : whole;
+    }),
+  );
+  return [...new Set(lines)];
+}
+
 /**
  * EncryptionKeysCard shows the keys a host's archives are encrypted to: the
  * hub-wide keys (read-only), the config file's keys of this host (managed,
@@ -27,6 +45,7 @@ function parseKeys(text: string): string[] {
 export function EncryptionKeysCard({ id, encryption, canEdit }: { id: string; encryption: Encryption; canEdit: boolean }) {
   const t = useT();
   const toast = useToast();
+  const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [text, setText] = useState('');
   const own = encryption.keys.filter((k) => !k.managed).map((k) => k.recipient);
@@ -40,15 +59,20 @@ export function EncryptionKeysCard({ id, encryption, canEdit }: { id: string; en
     },
   });
 
+  const pasted = parseKeys(text);
+  const listed = new Set([...encryption.hub_wide, ...encryption.keys.map((k) => k.recipient)]);
   const add = (e: FormEvent) => {
     e.preventDefault();
-    const added = parseKeys(text);
+    // Keys already listed (hub-wide, config or own) are not added twice.
+    const added = [...new Set(pasted)].filter((k) => !listed.has(k));
     if (added.length > 0) save.mutate([...own, ...added]);
   };
-  const remove = (key: string) => save.mutate(own.filter((k) => k !== key));
+  const remove = async (key: string) => {
+    const ok = await confirm({ title: t('agents.keys.removeTitle'), message: t('agents.keys.removeMessage'), confirmLabel: t('agents.keys.remove'), destructive: true });
+    if (ok) save.mutate(own.filter((k) => k !== key));
+  };
 
-  // A refused key names its field (recipients[i]); show those lines too.
-  const refusal = save.error ? [errorText(save.error, t), ...(isApiError(save.error) ? save.error.errors : [])].join('\n') : undefined;
+  const refusal = save.error ? refusalLines(save.error, save.variables ?? [], own.length, pasted, errorText(save.error, t)).join('\n') : undefined;
 
   return (
     <section aria-label={t('agents.keys.title')} className="flex flex-col gap-2">
@@ -70,7 +94,7 @@ export function EncryptionKeysCard({ id, encryption, canEdit }: { id: string; en
               {k.managed && <Badge>{t('agents.keys.managed')}</Badge>}
               <span className="min-w-0 flex-1 break-all font-mono text-xs">{k.recipient}</span>
               {canEdit && !k.managed && (
-                <Button variant="ghost" size="sm" disabled={save.isPending} onClick={() => remove(k.recipient)}>
+                <Button variant="ghost" size="sm" disabled={save.isPending} onClick={() => void remove(k.recipient)}>
                   {t('agents.keys.remove')}
                 </Button>
               )}

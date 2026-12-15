@@ -35,6 +35,8 @@ export const deAgents: Catalogue['agents'] = {
     managed: 'Per Konfiguration verwaltet',
     empty: 'Keine Schlüssel.',
     remove: 'Entfernen',
+    removeTitle: 'Diesen Schlüssel entfernen?',
+    removeMessage: 'Archive, die ab jetzt entstehen, werden nicht mehr für diesen Schlüssel verschlüsselt; sein Inhaber kann sie nicht öffnen. Frühere Archive behalten ihn.',
     addLabel: 'Schlüssel hinzufügen',
     addHint: 'Ein age-Empfänger pro Zeile.',
     add: 'Hinzufügen',

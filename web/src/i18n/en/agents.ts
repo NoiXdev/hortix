@@ -33,6 +33,8 @@ export const enAgents = {
     managed: 'Managed by config',
     empty: 'No keys.',
     remove: 'Remove',
+    removeTitle: 'Remove this key?',
+    removeMessage: 'Archives made from now on will no longer be encrypted to this key, so its holder cannot open them. Archives made before keep it.',
     addLabel: 'Add keys',
     addHint: 'One age recipient per line.',
     add: 'Add',
