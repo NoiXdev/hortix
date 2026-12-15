@@ -45,6 +45,8 @@ type hubProc struct {
 	reg     *hubrpc.Registry
 	inv     *hub.Inventory
 	pusher  *hub.PolicyPusher
+	// pushAll pushes every online agent's policy (h.pusher; tests swap it).
+	pushAll func(context.Context) error
 	keys    *hubKeys
 	// The restores: records, archive listing and orchestration (the API
 	// reaches them through an adapter, Plan 5 Task 6).
@@ -89,6 +91,7 @@ func newHub(f config.File, d Deps, st *store.Store, box *secretbox.Box) *hubProc
 		Timezone: func(uuid.UUID) string { return "" },
 		Log:      h.log,
 	}
+	h.pushAll = h.pusher.PushAll
 	h.inv = &hub.Inventory{DB: db, Now: d.Now, OnChange: func(ctx context.Context, agentID uuid.UUID) {
 		if err := h.pusher.PushAgent(ctx, agentID); err != nil {
 			h.log.WarnContext(ctx, "push policy after inventory change", "agent_id", agentID.String(), "error", err)
@@ -192,5 +195,27 @@ func (h *hubProc) signLocal(ctx context.Context, csrPEM []byte, name string) (uu
 	if err := h.enroll.RegisterCert(ctx, id, ca.SerialHex(cert), cert.NotAfter); err != nil {
 		return uuid.Nil, nil, nil, fmt.Errorf("register local agent certificate: %w", err)
 	}
+	h.enrolled(ctx, id)
 	return id, certPEM, h.ca.CAPEM(), nil
+}
+
+// enrolPushTimeout bounds the policy push after an enrolment, as the API
+// bounds its pushes after a mutation.
+const enrolPushTimeout = 2 * time.Minute
+
+// enrolled runs after an agent enrolled (over gRPC or as the embedded
+// agent). Config keys of encryption.agents apply by name to the one active
+// agent that has it, so a new namesake makes an entry ambiguous for the
+// agents enrolled before: every online agent gets its policy again. The new
+// agent is not connected yet and gets its own when it connects. The push
+// outlives the enrolment, bounded by enrolPushTimeout and the hub's drain;
+// a failure is logged.
+func (h *hubProc) enrolled(_ context.Context, agentID uuid.UUID) {
+	ctx, cancel := context.WithTimeout(h.drain, enrolPushTimeout)
+	go func() {
+		defer cancel()
+		if err := h.pushAll(ctx); err != nil {
+			h.log.ErrorContext(ctx, "push policies after an enrolment", "agent_id", agentID.String(), "error", err)
+		}
+	}()
 }

@@ -843,9 +843,9 @@ export interface components {
         };
         AgentEncryptionView: {
             /** @description The hub's key and encryption.recipients: every host's archives are encrypted to them */
-            hub_wide: string[] | null;
+            hub_wide: string[];
             /** @description The host's own keys: the config file's first (managed), then those set here, in order */
-            keys: components["schemas"]["AgentKeyRow"][] | null;
+            keys: components["schemas"]["AgentKeyRow"][];
             /** @description Why the config file's keys apply to no host; empty when they apply */
             problem: string;
         };

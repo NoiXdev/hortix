@@ -221,7 +221,8 @@ func TestSetAgentRecipientsInvalid(t *testing.T) {
 	}
 }
 
-// The limits hold exactly: 32 keys, and an entry of 2048 characters.
+// The limits hold exactly: 32 keys, and an entry of 2048 characters
+// (characters, not bytes: the no-break spaces take two bytes each).
 func TestSetAgentRecipientsAtLimits(t *testing.T) {
 	f := newFixture(t)
 	web := f.addAgent(t, "web")
@@ -229,12 +230,13 @@ func TestSetAgentRecipientsAtLimits(t *testing.T) {
 	for i := range full {
 		full[i] = keyU
 	}
-	full[31] = keyC + strings.Repeat(" ", 2048-len(keyC))
+	full[30] = keyC + strings.Repeat(" ", 2048-len(keyC))
+	full[31] = keyG + strings.Repeat("\u00a0", 2048-len(keyG))
 	if _, err := f.cat.SetAgentRecipients(context.Background(), web, full); err != nil {
 		t.Fatalf("set at the limits: %v", err)
 	}
-	if got := f.agentRecipients(t, web).Own; !reflect.DeepEqual(got, []string{keyU, keyC}) {
-		t.Fatalf("own = %v, want [%s %s]", got, keyU, keyC)
+	if got, want := f.agentRecipients(t, web).Own, []string{keyU, keyC, keyG}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("own = %v, want %v", got, want)
 	}
 }
 

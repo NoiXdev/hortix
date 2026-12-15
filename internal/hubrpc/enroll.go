@@ -42,6 +42,9 @@ func (s *service) Enroll(ctx context.Context, req *agentpb.EnrollRequest) (*agen
 	if err := s.d.Enroll.RegisterCert(ctx, id, ca.SerialHex(cert), cert.NotAfter); err != nil {
 		return nil, s.internal(ctx, m, "enrollment failed", fmt.Errorf("register certificate: %w", err), "agent_id", id.String(), "serial", ca.SerialHex(cert))
 	}
+	if s.d.Enrolled != nil {
+		s.d.Enrolled(ctx, id)
+	}
 	return &agentpb.EnrollResponse{CertPem: certPEM, CaPem: s.d.CA.CAPEM(), AgentId: id.String()}, nil
 }
 

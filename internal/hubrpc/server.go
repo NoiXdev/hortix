@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
@@ -44,6 +45,9 @@ type Deps struct {
 	// Log receives server-side traces of failures that clients only see as
 	// generic statuses. Nil discards. Tokens, CSRs and keys are never logged.
 	Log *slog.Logger
+	// Enrolled, when set, runs after every successful enrolment, before the
+	// response goes out. It must not block: the hub starts a policy push.
+	Enrolled func(ctx context.Context, agentID uuid.UUID)
 }
 
 type service struct {

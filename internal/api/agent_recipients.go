@@ -13,8 +13,8 @@ import (
 
 // agentEncryptionView is what an agent's archives are encrypted to.
 type agentEncryptionView struct {
-	HubWide []string      `json:"hub_wide" doc:"The hub's key and encryption.recipients: every host's archives are encrypted to them"`
-	Keys    []agentKeyRow `json:"keys" doc:"The host's own keys: the config file's first (managed), then those set here, in order"`
+	HubWide []string      `json:"hub_wide" nullable:"false" doc:"The hub's key and encryption.recipients: every host's archives are encrypted to them"`
+	Keys    []agentKeyRow `json:"keys" nullable:"false" doc:"The host's own keys: the config file's first (managed), then those set here, in order"`
 	Problem string        `json:"problem" doc:"Why the config file's keys apply to no host; empty when they apply"`
 }
 

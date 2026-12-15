@@ -105,7 +105,7 @@ func (h *hubProc) grpcServer(publicAddr string) *grpc.Server {
 	})
 	return hubrpc.NewServer(hubrpc.Deps{
 		CA: h.ca, Enroll: h.enroll, Stream: stream,
-		ServerNames: serverNames(publicAddr), Now: h.d.Now, Log: h.log,
+		ServerNames: serverNames(publicAddr), Now: h.d.Now, Log: h.log, Enrolled: h.enrolled,
 	})
 }
 

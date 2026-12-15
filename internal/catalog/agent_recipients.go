@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -71,7 +72,7 @@ func (c *Catalog) SetAgentRecipients(ctx context.Context, agentID uuid.UUID, rec
 	}
 	var errs []error
 	for i, r := range recipients {
-		if len(r) > maxRecipientLength {
+		if utf8.RuneCountInString(r) > maxRecipientLength {
 			errs = append(errs, fmt.Errorf("recipients[%d]: at most %d characters", i, maxRecipientLength))
 		}
 	}
@@ -116,7 +117,7 @@ func replaceConfigAgentKeys(ctx context.Context, tx *sql.Tx, entries []config.Ag
 		// The file passed config.Validate, so every key is valid.
 		keys, errs := canonicalRecipients(fmt.Sprintf("encryption.agents[%d].recipients", i), e.Recipients)
 		if len(errs) > 0 {
-			return nil, invalid(errs...)
+			return nil, fmt.Errorf("store config agent keys: %w", invalid(errs...))
 		}
 		for j, r := range keys {
 			if _, err := tx.ExecContext(ctx,
