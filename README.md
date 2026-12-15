@@ -99,7 +99,8 @@ Backblaze B2, ...).
 
 6. Open **Targets**, create an S3 target (endpoint, region, bucket, access key,
    secret key), then open **Policies** and create a policy with a schedule such
-   as `0 3 * * *`, that target and a retention. Set it as the default policy.
+   as `0 3 * * *`, that target and a retention. The first policy you create
+   becomes the default policy automatically.
    For a self-hosted S3 such as MinIO, enter its address as the endpoint and
    turn on path-style addressing (and, without TLS, plain HTTP). Leave the
    endpoint empty for Amazon S3.
