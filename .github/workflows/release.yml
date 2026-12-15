@@ -15,9 +15,9 @@
 # main and only a commit whose ci push run is green, and hands exactly that
 # commit to the shared workflow as `ref`.
 #
-# The registry credentials live only on the `release` environment (deployment
-# rule: main), as environment secrets and not as repository or organization
-# secrets, so only the release job receives them. See docs/releasing.md.
+# The registry credentials are the organization's Docker Hub secrets, as for
+# Pulsix; the `release` environment (deployment rule: main) limits the release
+# job to main. See docs/releasing.md.
 name: release
 run-name: Release Hortix (${{ inputs.bump }}${{ inputs.prerelease_id != 'none' && format(', {0}', inputs.prerelease_id) || '' }}${{ inputs.dry_run && ', dry run' || '' }})
 
@@ -85,9 +85,8 @@ jobs:
     permissions:
       contents: write
     # By @main, not by commit: a change to the shared workflow reaches every
-    # product without a pin bump in each. What guards the credentials is the
-    # `release` environment below: its deployment rule admits only main, and
-    # the registry secrets live on it, so only this job receives them.
+    # product without a pin bump in each. The `release` environment below
+    # admits only main; the registry secrets come from the organization.
     uses: NoiXdev/github-workflows/.github/workflows/create_docker_changelog_version_release.yaml@main
     with:
       bump: ${{ inputs.bump }}

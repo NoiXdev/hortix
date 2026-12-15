@@ -66,17 +66,17 @@ environment, which is a change to `release.yml`.
 3. **Prepare the release environment and Docker Hub.**
    - Create the environment `release` on `NoiXdev/hortix` with the deployment
      rule "selected branches: `main`".
-   - Add the environment secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`
-     (a token with push access to `noixdev/hortix`).
-   - Add the environment variables `DOCKERHUB_NAMESPACE=noixdev` and
-     `DOCKERHUB_IMAGE=hortix`.
-   - Optional: the secret `DISCORD_WEBHOOK_RELEASE_NOTIFICATION` for the
-     release announcement. Leave it unset for rc.1 unless the raw release
-     notes (see step 5) are acceptable.
-   - Make sure the repository `noixdev/hortix` exists on Docker Hub and is
-     public.
-   - Put secrets on the environment, not on the repository or organization, so
-     only the release job receives them.
+   - The registry credentials come from the organization, as for Pulsix: the
+     organization secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` and the
+     organization variable `DOCKERHUB_NAMESPACE=noixdev` are visible to this
+     repository. Add only the repository variable `DOCKERHUB_IMAGE=hortix`.
+   - The organization secret `DISCORD_WEBHOOK_RELEASE_NOTIFICATION` is visible
+     too, so a real run posts its notes to Discord. For rc.1 the notes are the
+     raw history (see step 5). To skip the post, set an environment secret of
+     the same name on `release` to a placeholder; it overrides the
+     organization secret, and the announcement step never fails the release.
+   - Make sure the repository `noixdev/hortix` on Docker Hub is public once
+     the first real run has pushed it.
 4. **Release.**
    - Run the `release` workflow as a dry run: `bump: major`,
      `prerelease_id: rc`, `dry_run: true`. It must report `1.0.0-rc.1`.
