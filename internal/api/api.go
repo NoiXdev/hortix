@@ -43,9 +43,10 @@ type Pusher interface {
 }
 
 // AgentKeyLog logs how the config file's encryption.agents entries match
-// the hosts after a host took a name.
+// the hosts after a host took or gave up a name.
 type AgentKeyLog interface {
 	NameTaken(ctx context.Context, agentID uuid.UUID)
+	NameVacated(ctx context.Context, name string)
 }
 
 // HubKeyAPI is the hub's own age key as the API exposes it.

@@ -93,10 +93,23 @@ func (p *fakePusher) PushAll(context.Context) error {
 	return nil
 }
 
-// fakeKeyLog records the agents NameTaken ran for.
+// fakeKeyLog records the agents NameTaken and the names NameVacated ran for.
 type fakeKeyLog struct {
 	mu    sync.Mutex
 	taken []uuid.UUID
+	freed []string
+}
+
+func (k *fakeKeyLog) NameVacated(_ context.Context, name string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.freed = append(k.freed, name)
+}
+
+func (k *fakeKeyLog) vacated() []string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return append([]string(nil), k.freed...)
 }
 
 func (k *fakeKeyLog) NameTaken(_ context.Context, id uuid.UUID) {

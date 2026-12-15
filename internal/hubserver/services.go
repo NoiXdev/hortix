@@ -211,6 +211,7 @@ func (h *hubProc) signLocal(ctx context.Context, csrPEM []byte, name string) (uu
 type agentKeyLog interface {
 	NameTaken(ctx context.Context, agentID uuid.UUID)
 	NameFreed(ctx context.Context, agentID uuid.UUID)
+	NameVacated(ctx context.Context, name string)
 	Unmatched(ctx context.Context)
 }
 

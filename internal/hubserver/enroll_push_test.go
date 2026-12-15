@@ -130,6 +130,7 @@ func (k *blockingKeyLog) NameTaken(ctx context.Context, _ uuid.UUID) {
 	k.ctxErr <- ctx.Err()
 }
 func (*blockingKeyLog) NameFreed(context.Context, uuid.UUID) {}
+func (*blockingKeyLog) NameVacated(context.Context, string)  {}
 func (*blockingKeyLog) Unmatched(context.Context)            {}
 
 // The enrolment hook returns while the key log's read is still pending; the

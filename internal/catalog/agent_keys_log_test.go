@@ -143,6 +143,66 @@ func TestKeyLogNameFreed(t *testing.T) {
 	}
 }
 
+// After a rename, the hub logs for the old name as after a revoke: the one
+// namesake that now gets the entry's keys alone, or that the entry matches
+// no active host.
+func TestKeyLogNameVacated(t *testing.T) {
+	tests := []struct {
+		name string
+		// agents adds the agents, renames one away from "shop" and returns
+		// the one that stays (uuid.Nil: none).
+		agents func(t *testing.T, f *fixture) uuid.UUID
+		want   func(stays uuid.UUID) []logLine
+	}{
+		{"one namesake stays", func(t *testing.T, f *fixture) uuid.UUID {
+			stays := f.addAgent(t, "shop")
+			f.rename(t, f.addAgent(t, "shop"), "shop2")
+			return stays
+		}, func(stays uuid.UUID) []logLine {
+			return []logLine{{Level: "INFO", Msg: nowGetsShop, AgentID: stays.String()}}
+		}},
+		{"two namesakes stay", func(t *testing.T, f *fixture) uuid.UUID {
+			f.addAgent(t, "shop")
+			f.addAgent(t, "shop")
+			f.rename(t, f.addAgent(t, "shop"), "shop2")
+			return uuid.Nil
+		}, func(uuid.UUID) []logLine { return nil }},
+		{"the only one renamed away", func(t *testing.T, f *fixture) uuid.UUID {
+			f.rename(t, f.addAgent(t, "shop"), "shop2")
+			return uuid.Nil
+		}, func(uuid.UUID) []logLine {
+			return []logLine{{Level: "INFO", Msg: `encryption.agents entry "shop" matches no active host`}}
+		}},
+		{"no entry for the name", func(t *testing.T, f *fixture) uuid.UUID {
+			f.rename(t, f.addAgent(t, "web"), "web2")
+			return uuid.Nil
+		}, func(uuid.UUID) []logLine { return nil }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.reconcile(t, fileWith(withAgentKeys(config.AgentKeys{Name: "shop", Recipients: []string{keyC}})))
+			stays := tt.agents(t, f)
+			old := "shop"
+			if tt.name == "no entry for the name" {
+				old = "web"
+			}
+			kl, lines := capturedKeyLog(t, f)
+			kl.NameVacated(context.Background(), old)
+			if got, want := lines(), tt.want(stays); !reflect.DeepEqual(got, want) {
+				t.Fatalf("log = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func (f *fixture) rename(t *testing.T, id uuid.UUID, name string) {
+	t.Helper()
+	if _, err := f.db.Exec(`UPDATE agents SET name = ? WHERE id = ?`, name, id.String()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // At start and on reload, every entry that matches no active host gets an
 // info line (a typo in a name would otherwise wait silently).
 func TestKeyLogUnmatched(t *testing.T) {

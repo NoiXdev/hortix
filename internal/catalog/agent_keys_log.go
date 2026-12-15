@@ -65,25 +65,43 @@ func (k *KeyLog) NameTaken(ctx context.Context, agentID uuid.UUID) {
 // name, it logs at info level the one namesake that now gets the entry's
 // keys alone, or that the entry now matches no active host.
 func (k *KeyLog) NameFreed(ctx context.Context, agentID uuid.UUID) {
-	var (
-		name    string
-		entry   bool
-		matches []string
-	)
-	err := k.c.tx(ctx, func(tx *sql.Tx) (err error) {
-		err = tx.QueryRowContext(ctx, `SELECT name FROM agents WHERE id = ?`, agentID.String()).Scan(&name)
+	var name string
+	err := k.c.tx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `SELECT name FROM agents WHERE id = ?`, agentID.String()).Scan(&name)
 		if errors.Is(err, sql.ErrNoRows) {
+			name = ""
 			return nil
 		}
 		if err != nil {
 			return fmt.Errorf("read agent: %w", err)
 		}
+		return nil
+	})
+	if err != nil {
+		k.log.WarnContext(ctx, "check the encryption keys of the config file", "agent_id", agentID.String(), "error", err)
+		return
+	}
+	if name != "" {
+		k.NameVacated(ctx, name)
+	}
+}
+
+// NameVacated runs after a host stopped having name (it was revoked or
+// renamed). When a config entry has the name, it logs at info level the one
+// namesake that now gets the entry's keys alone, or that the entry now
+// matches no active host.
+func (k *KeyLog) NameVacated(ctx context.Context, name string) {
+	var (
+		entry   bool
+		matches []string
+	)
+	err := k.c.tx(ctx, func(tx *sql.Tx) (err error) {
 		entry, matches, err = configEntryMatches(ctx, tx, name)
 		return err
 	})
 	switch {
 	case err != nil:
-		k.log.WarnContext(ctx, "check the encryption keys of the config file", "agent_id", agentID.String(), "error", err)
+		k.log.WarnContext(ctx, "check the encryption keys of the config file", "name", name, "error", err)
 	case !entry:
 	case len(matches) == 0:
 		k.log.InfoContext(ctx, noMatch(name))

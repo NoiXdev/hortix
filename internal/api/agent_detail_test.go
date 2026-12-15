@@ -140,6 +140,24 @@ func TestRenameAgent(t *testing.T) {
 	if got := f.keyLog.names(); len(got) != 1 || got[0] != s.agent {
 		t.Errorf("key log ran for %v, want only %s", got, s.agent)
 	}
+	// ... and for the name the host gave up (web), once.
+	if got := f.keyLog.vacated(); len(got) != 1 || got[0] != "web" {
+		t.Errorf("key log vacated %v, want only [web]", got)
+	}
+}
+
+// Renaming a host to its own name vacates nothing.
+func TestRenameAgentToSameNameVacatesNothing(t *testing.T) {
+	f := newFixture(t)
+	s := f.seed()
+	w := f.do(request{method: http.MethodPut, path: "/api/v1/agents/" + s.agent.String(),
+		body: map[string]any{"name": "web"}, cookie: f.adminCookie()})
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	if got := f.keyLog.vacated(); len(got) != 0 {
+		t.Errorf("key log vacated %v, want nothing", got)
+	}
 }
 
 func TestJobsFilterByAgent(t *testing.T) {

@@ -114,9 +114,12 @@ encryption:
     host's new name: info "host <name> now gets the encryption keys of its
     config entry" when the host is the single active match, or a warning
     with the problem text above when the name is now ambiguous;
-  - after a revoke, when a config entry has the revoked host's name: the
-    same info line for the one namesake that is now the single match, or an
-    info line that the entry matches no active host;
+  - after a revoke, when a config entry has the revoked host's name, and
+    after a rename, when a config entry has the host's old name (a rename
+    thus logs for both the old and the new name; nothing is logged for the
+    old name when it equals the new one): the same info line for the one
+    namesake that is now the single match, or an info line that the entry
+    matches no active host;
   - on start and reload: the problem text as a warning for each ambiguous
     entry, and an info line `encryption.agents entry "<name>" matches no
     active host` for each entry that matches no active host (a typo in a

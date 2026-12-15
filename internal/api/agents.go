@@ -229,6 +229,13 @@ func (s *server) renameAgent(ctx context.Context, in *renameAgentInput) (*struct
 	if err := ca.CheckAgentName(in.Body.Name); err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
+	old, err := s.d.Enroll.GetAgent(ctx, id)
+	switch {
+	case errors.Is(err, enroll.ErrUnknownAgent):
+		return nil, huma.Error404NotFound("agent not found")
+	case err != nil:
+		return nil, err
+	}
 	err = s.d.Enroll.RenameAgent(ctx, id, in.Body.Name)
 	switch {
 	case errors.Is(err, enroll.ErrUnknownAgent):
@@ -241,6 +248,9 @@ func (s *server) renameAgent(ctx context.Context, in *renameAgentInput) (*struct
 	s.audit(ctx, actor(ctx), "agent.rename", id.String(), renameAudit{Name: in.Body.Name})
 	if s.d.AgentKeys != nil {
 		s.d.AgentKeys.NameTaken(ctx, id)
+		if old.Name != in.Body.Name {
+			s.d.AgentKeys.NameVacated(ctx, old.Name)
+		}
 	}
 	// Config keys apply by name: the renamed agent and its old and new
 	// namesakes may all change.
