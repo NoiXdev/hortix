@@ -72,8 +72,10 @@ export function EncryptionKeysCard({ id, encryption, canEdit }: { id: string; en
     // Keys already listed (hub-wide, config or own) are not added twice.
     const lineOf = keyLines(text);
     const added = [...lineOf.keys()].filter((k) => !listed.has(k));
-    setSubmitted(lineOf);
-    if (added.length > 0) save.mutate([...own, ...added]);
+    if (added.length > 0) {
+      setSubmitted(lineOf);
+      save.mutate([...own, ...added]);
+    }
   };
   const remove = async (key: string) => {
     const ok = await confirm({ title: t('agents.keys.removeTitle'), message: t('agents.keys.removeMessage'), confirmLabel: t('agents.keys.remove'), destructive: true });

@@ -171,6 +171,22 @@ describe('EncryptionKeysCard', () => {
     }
   });
 
+  it('keeps a refusal on its line when a later Add sends nothing', async () => {
+    const fetchMock = mockApi(routes('admin', detail.encryption, { 'PUT /api/v1/agents/a-web/recipients': () => problem(422, 'recipients[1]: not an age recipient') }));
+    renderApp('/agents/a-web');
+    const c = await card();
+    const box = c.getByRole('textbox', { name: 'Add keys' });
+    await userEvent.type(box, 'nonsense');
+    await userEvent.click(c.getByRole('button', { name: 'Add' }));
+    expect(await c.findByText('Line 1: not an age recipient')).toBeInTheDocument();
+    // Only an already listed key: nothing is sent, the refusal stays as it was.
+    await userEvent.clear(box);
+    await userEvent.type(box, `\n${OWN}`);
+    await userEvent.click(c.getByRole('button', { name: 'Add' }));
+    expect(requestsTo(fetchMock, 'PUT /api/v1/agents/a-web/recipients')).toHaveLength(1);
+    expect(c.getByText('Line 1: not an age recipient')).toBeInTheDocument();
+  });
+
   it('names the line in the German interface', async () => {
     mockApi(routes('admin', detail.encryption, { 'PUT /api/v1/agents/a-web/recipients': () => problem(422, 'recipients[1]: not an age recipient') }));
     renderApp('/agents/a-web', { lang: 'de' });
