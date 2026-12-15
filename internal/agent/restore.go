@@ -235,7 +235,7 @@ func (h *RestoreHandler) safety(p *agentpb.EffectivePolicy, pol *agentpb.PolicyS
 	return func(ctx context.Context, j discovery.Job) error {
 		runner := backup.NewRunner(h.Engine, backup.Options{
 			AgentID: h.AgentID, AgentName: h.AgentName, HortixVersion: h.Version, ScratchDir: h.ScratchDir,
-			Recipients: recipients, Lookup: credentialLookup(p), Now: h.Now, HeldLock: held,
+			Recipients: recipients, RecipientLines: recipientLines(p.GetRecipients()), Lookup: credentialLookup(p), Now: h.Now, HeldLock: held,
 		})
 		out, err := jobrun.Execute(ctx, runner, j, targets, retention.Policy{}, jobrun.ExecOptions{
 			AgentID: h.AgentID, PreRestore: true, Now: h.Now,

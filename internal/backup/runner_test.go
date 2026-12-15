@@ -160,8 +160,9 @@ func (fx *fixture) job() discovery.Job {
 func (fx *fixture) runner() *Runner {
 	r := NewRunner(fx.eng, Options{
 		AgentID: "agent-1", AgentName: "host-1", HortixVersion: "1.2.3", ScratchDir: fx.dir,
-		Recipients: []age.Recipient{fx.id.Recipient()},
-		Now:        func() time.Time { return testNow },
+		Recipients:     []age.Recipient{fx.id.Recipient()},
+		RecipientLines: []string{fx.id.Recipient().String(), "age1second"},
+		Now:            func() time.Time { return testNow },
 	})
 	r.freeBytes = func(string) (uint64, error) { return 100 << 30, nil }
 	return r
@@ -1114,5 +1115,17 @@ func TestStateCheckFailureDoesNotStop(t *testing.T) {
 	}
 	if s, ok := step(res, "stop app"); !ok || s.OK {
 		t.Fatalf("stop step = %+v", s)
+	}
+}
+
+func TestManifestRecordsRecipientLines(t *testing.T) {
+	fx := newFixture(t, dbContainer(), appContainer())
+	res, err := fx.runner().Run(context.Background(), fx.job())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{fx.id.Recipient().String(), "age1second"}
+	if !slices.Equal(res.Manifest.Recipients, want) {
+		t.Errorf("Recipients = %v, want %v", res.Manifest.Recipients, want)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	archivepkg "github.com/noixdev/hortix/internal/archive"
 	"github.com/noixdev/hortix/internal/dockerx"
 )
 
@@ -221,9 +222,15 @@ func TestArchiveListAndInspect(t *testing.T) {
 			t.Errorf("inspect missing %q:\n%s", want, out)
 		}
 	}
+	if !strings.Contains(out, "Recipients:") || !strings.Contains(out, rec) {
+		t.Errorf("inspect lacks the recipients section with %s:\n%s", rec, out)
+	}
 	out = h.mustRun("archive", "inspect", key, "--identity", id, "--json")
 	if !strings.Contains(out, `"job": "shop"`) && !strings.Contains(out, `"job":"shop"`) {
 		t.Errorf("json output: %s", out)
+	}
+	if !strings.Contains(out, `"recipients"`) || !strings.Contains(out, rec) {
+		t.Errorf("json output lacks recipients: %s", out)
 	}
 	if left, _ := filepath.Glob(filepath.Join(h.data, "scratch", "*.age")); len(left) != 0 {
 		t.Errorf("scratch not cleaned: %v", left)
@@ -381,5 +388,33 @@ func TestSecretsNeverPrinted(t *testing.T) {
 		if strings.Contains(all, secret) {
 			t.Errorf("secret %.8q... leaked into output", secret)
 		}
+	}
+}
+
+func TestArchiveInspectWithoutRecordedRecipients(t *testing.T) {
+	h := newHarness(t, true, appContainer())
+	id, rec := h.keygen()
+	rcpts, err := parseAgeRecipients(strings.NewReader(rec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	w, err := archivepkg.NewWriter(&buf, rcpts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An archive made before manifests listed their recipients.
+	if err := w.Close(archivepkg.Manifest{Format: archivepkg.FormatVersion, Job: "shop", AgentID: "agent-1", AgentName: "host-1"}); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "old.tar.zst.age")
+	if err := os.WriteFile(file, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := h.mustRun("archive", "inspect", file, "--identity", id); !strings.Contains(out, "Recipients: not recorded") {
+		t.Errorf("inspect output lacks the not-recorded line:\n%s", out)
+	}
+	if out := h.mustRun("archive", "inspect", file, "--identity", id, "--json"); strings.Contains(out, `"recipients"`) {
+		t.Errorf("json output must omit recipients:\n%s", out)
 	}
 }

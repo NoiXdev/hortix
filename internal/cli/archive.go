@@ -140,5 +140,16 @@ func archiveInspect(ctx context.Context, d Deps, args []string, out, errOut io.W
 	for _, e := range m.Entries {
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", e.Kind, e.Service, e.Name, e.Path, formatSize(e.Size))
 	}
-	return tw.Flush()
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	if len(m.Recipients) == 0 {
+		_, err = fmt.Fprintln(out, "\nRecipients: not recorded")
+		return err
+	}
+	_, _ = fmt.Fprintln(out, "\nRecipients:")
+	for _, r := range m.Recipients {
+		_, _ = fmt.Fprintf(out, "  %s\n", r)
+	}
+	return nil
 }

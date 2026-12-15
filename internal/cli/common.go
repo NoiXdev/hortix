@@ -51,8 +51,19 @@ func (s *session) runner(recipients []age.Recipient, held *backup.Lock) (*backup
 	}
 	return backup.NewRunner(s.eng, backup.Options{
 		AgentID: s.cfg.AgentID, AgentName: s.cfg.AgentName, HortixVersion: buildinfo.Version,
-		ScratchDir: s.cfg.ScratchDir(), Recipients: recipients, Now: s.d.Now, HeldLock: held,
+		ScratchDir: s.cfg.ScratchDir(), Recipients: recipients, RecipientLines: recipientStrings(recipients), Now: s.d.Now, HeldLock: held,
 	}), nil
+}
+
+// recipientStrings returns the public strings of recipients, in order.
+func recipientStrings(recipients []age.Recipient) []string {
+	var out []string
+	for _, r := range recipients {
+		if s, ok := r.(fmt.Stringer); ok {
+			out = append(out, s.String())
+		}
+	}
+	return out
 }
 
 func findJob(jobs []discovery.Job, name string) (discovery.Job, error) {

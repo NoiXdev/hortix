@@ -100,7 +100,7 @@ func (e *Executor) Run(ctx context.Context, job discovery.Job, pol *agentpb.Poli
 	}
 	runner := backup.NewRunner(e.Engine, backup.Options{
 		AgentID: e.AgentID, AgentName: e.AgentName, HortixVersion: e.Version, ScratchDir: e.ScratchDir,
-		Recipients: recipients, Lookup: credentialLookup(p), Now: e.Now, HeldLock: lock,
+		Recipients: recipients, RecipientLines: recipientLines(p.GetRecipients()), Lookup: credentialLookup(p), Now: e.Now, HeldLock: lock,
 	})
 	keep := retention.Policy{
 		KeepLast: int(pol.GetKeepLast()), KeepDaily: int(pol.GetKeepDaily()),
@@ -159,6 +159,18 @@ func parseRecipients(lines []string) ([]age.Recipient, error) {
 		return nil, errors.New("no encryption recipients in the policy")
 	}
 	return rs, nil
+}
+
+// recipientLines returns the trimmed, non-empty lines of a recipient list, as
+// recorded in the manifest of the archives encrypted to them.
+func recipientLines(lines []string) []string {
+	var out []string
+	for _, l := range lines {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // policyTargets builds pol's targets, in order, from p's target specs.

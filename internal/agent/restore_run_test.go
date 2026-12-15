@@ -67,6 +67,9 @@ func TestRunHappyPath(t *testing.T) {
 	if err := json.Unmarshal(got.GetSafetyManifestJson(), &sm); err != nil || sm.Job != restoreJob {
 		t.Errorf("safety manifest = %+v, %v", sm, err)
 	}
+	if !slices.Equal(sm.Recipients, fx.policy.GetRecipients()) {
+		t.Errorf("safety manifest recipients = %v, want %v", sm.Recipients, fx.policy.GetRecipients())
+	}
 	if want := []string{"stop app-web", "helper w1", "start app-web"}; !slices.Equal(fx.touched(), want) {
 		t.Errorf("engine = %v, want %v", fx.touched(), want)
 	}

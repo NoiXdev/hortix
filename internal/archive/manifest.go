@@ -84,6 +84,10 @@ type Manifest struct {
 	Job           string    `json:"job"`
 	CreatedAt     time.Time `json:"created_at"`
 	Entries       []Entry   `json:"entries"`
+	// Recipients are the public age recipients the archive is encrypted to,
+	// as given to the backup. Archives made before this field existed have
+	// none recorded.
+	Recipients []string `json:"recipients,omitempty"`
 }
 
 // DBPath returns the archive path of a database dump.

@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -266,6 +267,10 @@ func TestExecutorStatusMapping(t *testing.T) {
 				}
 				if !bytes.Contains(r.GetManifestJson(), []byte("shop")) {
 					t.Fatalf("manifest json = %s", r.GetManifestJson())
+				}
+				var m archive.Manifest
+				if err := json.Unmarshal(r.GetManifestJson(), &m); err != nil || !slices.Equal(m.Recipients, p.GetRecipients()) {
+					t.Fatalf("manifest recipients = %v (%v), want %v", m.Recipients, err, p.GetRecipients())
 				}
 			}
 			wantStarts := []startCall(nil)

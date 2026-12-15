@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"syscall"
 	"time"
 
@@ -26,10 +27,13 @@ import (
 type Options struct {
 	AgentID, AgentName, HortixVersion, ScratchDir string
 	Recipients                                    []age.Recipient
-	Lookup                                        dbcreds.Lookup // may be nil
-	MinFreeBytes                                  uint64         // default 1 GiB
-	StopTimeout                                   time.Duration  // default 30s
-	Now                                           func() time.Time
+	// RecipientLines are the recipient strings Recipients were parsed from;
+	// they are recorded in the manifest as given.
+	RecipientLines []string
+	Lookup         dbcreds.Lookup // may be nil
+	MinFreeBytes   uint64         // default 1 GiB
+	StopTimeout    time.Duration  // default 30s
+	Now            func() time.Time
 	// HeldLock, when set, is the caller's lock of the job (see LockJob):
 	// Run uses it instead of taking the lock itself and leaves it held. Run
 	// fails when it belongs to another job or scratch directory.
@@ -259,6 +263,7 @@ func (r *Runner) produce(ctx context.Context, rn *run, now time.Time, final stri
 		Job:           rn.job.Name,
 		CreatedAt:     now.UTC().Truncate(time.Second),
 		Entries:       append([]archive.Entry{}, rn.entries...),
+		Recipients:    slices.Clone(r.opts.RecipientLines),
 	}
 	err = rn.step(ctx, "archive", func() (string, error) {
 		closed = true

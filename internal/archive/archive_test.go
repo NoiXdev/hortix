@@ -442,10 +442,20 @@ func TestManifestJSONFields(t *testing.T) {
 			t.Errorf("missing %s in %s", f, s)
 		}
 	}
-	for _, f := range []string{`"image"`, `"db_kind"`, `"volume_name"`, `"mount_destination"`} {
+	for _, f := range []string{`"image"`, `"db_kind"`, `"volume_name"`, `"mount_destination"`, `"recipients"`} {
 		if strings.Contains(s, f) {
 			t.Errorf("%s must be omitted when empty", f)
 		}
+	}
+}
+
+func TestManifestRecipientsJSON(t *testing.T) {
+	b, err := json.Marshal(Manifest{Recipients: []string{"age1abc"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"recipients":["age1abc"]`) {
+		t.Errorf("recipients missing in %s", b)
 	}
 }
 
