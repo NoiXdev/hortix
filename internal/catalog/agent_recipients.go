@@ -48,20 +48,39 @@ func (c *Catalog) AgentRecipients(ctx context.Context, agentID uuid.UUID) (Agent
 	return ar, nil
 }
 
+// Limits of an agent's own recipient list: the entries a set may hold and
+// the length of each one (a post-quantum hybrid recipient is ~1960
+// characters).
+const (
+	maxAgentRecipients = 32
+	maxRecipientLength = 2048
+)
+
 // SetAgentRecipients replaces the agent's own (web interface) recipients
-// with recipients, trimmed and with duplicates removed (first one wins); an
-// empty list clears them. Config-managed keys are not touched. ErrInvalid
-// names every entry that is not exactly one age recipient and changes
-// nothing; ErrNotFound for an unknown or revoked agent.
-func (c *Catalog) SetAgentRecipients(ctx context.Context, agentID uuid.UUID, recipients []string) error {
+// with recipients and returns the list it stored: blank entries skipped,
+// every other entry in its canonical form (config.CanonicalRecipient) and
+// duplicates removed (first one wins); an empty list clears them.
+// Config-managed keys are not touched. ErrInvalid names every entry that is
+// not exactly one age recipient on one line, longer than 2048 characters, or
+// the list when it has more than 32 entries, and changes nothing;
+// ErrNotFound for an unknown or revoked agent.
+func (c *Catalog) SetAgentRecipients(ctx context.Context, agentID uuid.UUID, recipients []string) ([]string, error) {
+	if len(recipients) > maxAgentRecipients {
+		return nil, fmt.Errorf("set agent recipients: %w",
+			invalid(fmt.Errorf("recipients: at most %d keys", maxAgentRecipients)))
+	}
 	var errs []error
 	for i, r := range recipients {
-		if err := config.ValidRecipient(r); err != nil {
-			errs = append(errs, fmt.Errorf("recipients[%d]: %w", i, err))
+		if len(r) > maxRecipientLength {
+			errs = append(errs, fmt.Errorf("recipients[%d]: at most %d characters", i, maxRecipientLength))
 		}
 	}
 	if len(errs) > 0 {
-		return fmt.Errorf("set agent recipients: %w", invalid(errs...))
+		return nil, fmt.Errorf("set agent recipients: %w", invalid(errs...))
+	}
+	stored, errs := canonicalRecipients("recipients", recipients)
+	if len(errs) > 0 {
+		return nil, fmt.Errorf("set agent recipients: %w", invalid(errs...))
 	}
 	err := c.tx(ctx, func(tx *sql.Tx) error {
 		if err := activeAgent(ctx, tx, agentID.String()); err != nil {
@@ -70,7 +89,7 @@ func (c *Catalog) SetAgentRecipients(ctx context.Context, agentID uuid.UUID, rec
 		if _, err := tx.ExecContext(ctx, `DELETE FROM agent_recipients WHERE agent_id = ?`, agentID.String()); err != nil {
 			return fmt.Errorf("clear agent recipients: %w", err)
 		}
-		for i, r := range uniqueTrimmed(recipients) {
+		for i, r := range stored {
 			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO agent_recipients (agent_id, recipient, position) VALUES (?, ?, ?)`,
 				agentID.String(), r, i); err != nil {
@@ -80,9 +99,9 @@ func (c *Catalog) SetAgentRecipients(ctx context.Context, agentID uuid.UUID, rec
 		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("set agent recipients: %w", err)
+		return nil, fmt.Errorf("set agent recipients: %w", err)
 	}
-	return nil
+	return stored, nil
 }
 
 // replaceConfigAgentKeys replaces config_agent_recipients with the file's
@@ -93,11 +112,16 @@ func replaceConfigAgentKeys(ctx context.Context, tx *sql.Tx, entries []config.Ag
 		return nil, fmt.Errorf("clear config agent recipients: %w", err)
 	}
 	var warnings []string
-	for _, e := range entries {
-		for i, r := range uniqueTrimmed(e.Recipients) {
+	for i, e := range entries {
+		// The file passed config.Validate, so every key is valid.
+		keys, errs := canonicalRecipients(fmt.Sprintf("encryption.agents[%d].recipients", i), e.Recipients)
+		if len(errs) > 0 {
+			return nil, invalid(errs...)
+		}
+		for j, r := range keys {
 			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO config_agent_recipients (name, recipient, position) VALUES (?, ?, ?)`,
-				e.Name, r, i); err != nil {
+				e.Name, r, j); err != nil {
 				return nil, fmt.Errorf("store config agent recipient: %w", err)
 			}
 		}
@@ -184,18 +208,28 @@ func withAgentRecipients(recipients []string, ar AgentRecipients) []string {
 	return out
 }
 
-// uniqueTrimmed trims every entry and drops blanks and duplicates, keeping
-// the first occurrence.
-func uniqueTrimmed(in []string) []string {
-	var out []string
+// canonicalRecipients returns the canonical form of every non-blank entry
+// of in, duplicates removed (first one wins), or an error naming field[i]
+// for every entry that is not one age recipient on one line.
+func canonicalRecipients(field string, in []string) ([]string, []error) {
+	var (
+		out  []string
+		errs []error
+	)
 	seen := map[string]bool{}
-	for _, r := range in {
-		r = strings.TrimSpace(r)
-		if r == "" || seen[r] {
+	for i, r := range in {
+		if strings.TrimSpace(r) == "" {
 			continue
 		}
-		seen[r] = true
-		out = append(out, r)
+		canon, err := config.CanonicalRecipient(r)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s[%d]: %w", field, i, err))
+			continue
+		}
+		if !seen[canon] {
+			seen[canon] = true
+			out = append(out, canon)
+		}
 	}
-	return out
+	return out, errs
 }

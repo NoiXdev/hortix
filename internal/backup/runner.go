@@ -27,8 +27,8 @@ import (
 type Options struct {
 	AgentID, AgentName, HortixVersion, ScratchDir string
 	Recipients                                    []age.Recipient
-	// RecipientLines are the recipient strings Recipients were parsed from;
-	// they are recorded in the manifest as given.
+	// RecipientLines are the public strings of Recipients (see
+	// RecipientStrings); they are recorded in the manifest as given.
 	RecipientLines []string
 	Lookup         dbcreds.Lookup // may be nil
 	MinFreeBytes   uint64         // default 1 GiB

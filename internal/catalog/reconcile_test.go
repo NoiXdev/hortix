@@ -395,3 +395,37 @@ func TestReconcileReplacesConfigAgentKeys(t *testing.T) {
 		t.Fatalf("config_agent_recipients rows = %d (%v), want none after the entries left the file", n, err)
 	}
 }
+
+// A rejected reconcile leaves the config keys of the last good file in
+// place.
+func TestReconcileInvalidKeepsConfigAgentKeys(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name string
+		file config.File
+	}{
+		{"other field invalid", fileWith(func(f *config.File) {
+			f.Encryption.Agents = []config.AgentKeys{{Name: "shop", Recipients: []string{keyG}}}
+			f.Policies[0].Targets = []string{"ghost"}
+		})},
+		{"comment line in a key", fileWith(withAgentKeys(config.AgentKeys{Name: "shop", Recipients: []string{"# note\n" + keyG}}))},
+		{"entry without keys", fileWith(withAgentKeys(config.AgentKeys{Name: "shop"}))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			shop := f.addAgent(t, "shop")
+			f.reconcile(t, fileWith(withAgentKeys(config.AgentKeys{Name: "shop", Recipients: []string{" " + keyC + " ", keyU}})))
+			want := []string{keyC, keyU}
+			if got := f.agentRecipients(t, shop).Config; !reflect.DeepEqual(got, want) {
+				t.Fatalf("config keys after the valid reconcile = %v, want %v", got, want)
+			}
+			if _, err := f.cat.Reconcile(ctx, tt.file); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("reconcile: err = %v, want ErrInvalid", err)
+			}
+			if got := f.agentRecipients(t, shop).Config; !reflect.DeepEqual(got, want) {
+				t.Fatalf("config keys after the rejected reconcile = %v, want %v", got, want)
+			}
+		})
+	}
+}

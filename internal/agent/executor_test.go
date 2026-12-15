@@ -142,6 +142,7 @@ func seedOld(tg *targetfake.Target, job string) string {
 }
 
 func TestExecutorStatusMapping(t *testing.T) {
+	commented := x25519Recipient(t)
 	tests := []struct {
 		name         string
 		targets      []string
@@ -153,6 +154,9 @@ func TestExecutorStatusMapping(t *testing.T) {
 		wantWarning  string
 		wantStarted  bool
 		wantArchive  bool
+		// wantRecipients is the manifest's recipient list; nil means the
+		// policy's.
+		wantRecipients []string
 	}{
 		{
 			name: "all targets ok", targets: []string{"a", "b"},
@@ -196,6 +200,14 @@ func TestExecutorStatusMapping(t *testing.T) {
 			setup: func(_ *execFixture, p *agentpb.EffectivePolicy) { p.Recipients = []string{x25519Recipient(t)} },
 			want:  agentpb.Status_STATUS_OK, wantUploaded: []bool{true}, wantTargetOK: []bool{true},
 			wantStarted: true, wantArchive: true,
+		},
+		{
+			name: "comment line in recipients", targets: []string{"a"},
+			setup: func(_ *execFixture, p *agentpb.EffectivePolicy) {
+				p.Recipients = []string{"# the hub", commented, ""}
+			},
+			want: agentpb.Status_STATUS_OK, wantUploaded: []bool{true}, wantTargetOK: []bool{true},
+			wantStarted: true, wantArchive: true, wantRecipients: []string{commented},
 		},
 		{
 			name: "no recipients", targets: []string{"a"},
@@ -268,9 +280,13 @@ func TestExecutorStatusMapping(t *testing.T) {
 				if !bytes.Contains(r.GetManifestJson(), []byte("shop")) {
 					t.Fatalf("manifest json = %s", r.GetManifestJson())
 				}
+				want := tt.wantRecipients
+				if want == nil {
+					want = p.GetRecipients()
+				}
 				var m archive.Manifest
-				if err := json.Unmarshal(r.GetManifestJson(), &m); err != nil || !slices.Equal(m.Recipients, p.GetRecipients()) {
-					t.Fatalf("manifest recipients = %v (%v), want %v", m.Recipients, err, p.GetRecipients())
+				if err := json.Unmarshal(r.GetManifestJson(), &m); err != nil || !slices.Equal(m.Recipients, want) {
+					t.Fatalf("manifest recipients = %v (%v), want %v", m.Recipients, err, want)
 				}
 			}
 			wantStarts := []startCall(nil)

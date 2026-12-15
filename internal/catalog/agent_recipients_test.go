@@ -36,7 +36,7 @@ func (f *fixture) agentRecipients(t *testing.T, id uuid.UUID) AgentRecipients {
 
 func (f *fixture) setAgentRecipients(t *testing.T, id uuid.UUID, recipients ...string) {
 	t.Helper()
-	if err := f.cat.SetAgentRecipients(context.Background(), id, recipients); err != nil {
+	if _, err := f.cat.SetAgentRecipients(context.Background(), id, recipients); err != nil {
 		t.Fatalf("set agent recipients: %v", err)
 	}
 }
@@ -160,6 +160,7 @@ func TestSetAgentRecipients(t *testing.T) {
 		{"entered order", []string{keyU, keyC}, []string{keyU, keyC}},
 		{"trimmed", []string{" " + keyU + "\n"}, []string{keyU}},
 		{"duplicates removed, first wins", []string{keyU, keyC, " " + keyU}, []string{keyU, keyC}},
+		{"blank entries skipped", []string{" " + keyU + " \r", "", "  "}, []string{keyU}},
 		{"empty clears", nil, nil},
 	}
 	for _, tt := range tests {
@@ -169,7 +170,10 @@ func TestSetAgentRecipients(t *testing.T) {
 			other := f.addAgent(t, "other")
 			f.setAgentRecipients(t, other, keyH)
 			f.setAgentRecipients(t, web, keyG)
-			f.setAgentRecipients(t, web, tt.set...)
+			stored, err := f.cat.SetAgentRecipients(context.Background(), web, tt.set)
+			if err != nil || !reflect.DeepEqual(stored, tt.want) {
+				t.Fatalf("set = %v, %v; want %v", stored, err, tt.want)
+			}
 			if got := f.agentRecipients(t, web).Own; !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("own = %v, want %v", got, tt.want)
 			}
@@ -181,20 +185,56 @@ func TestSetAgentRecipients(t *testing.T) {
 }
 
 func TestSetAgentRecipientsInvalid(t *testing.T) {
-	ctx := context.Background()
+	tooMany := make([]string, 33)
+	for i := range tooMany {
+		tooMany[i] = keyU
+	}
+	tests := []struct {
+		name    string
+		set     []string
+		want    string
+		notWant string // a field the error must not name
+	}{
+		{"not a recipient", []string{keyU, "nonsense"}, "recipients[1]: invalid age recipient", "recipients[0]"},
+		{"comment line", []string{"# note\n" + keyU}, "recipients[0]: invalid age recipient: must be a single line", ""},
+		{"two keys in one entry", []string{keyU + "\n" + keyC}, "recipients[0]: invalid age recipient: must be a single line", ""},
+		{"too many", tooMany, "recipients: at most 32 keys", "recipients[0]"},
+		{"too long", []string{keyU, keyC + strings.Repeat(" ", 2049-len(keyC))}, "recipients[1]: at most 2048 characters", "recipients[0]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			web := f.addAgent(t, "web")
+			f.setAgentRecipients(t, web, keyG)
+
+			_, err := f.cat.SetAgentRecipients(context.Background(), web, tt.set)
+			if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want ErrInvalid containing %q", err, tt.want)
+			}
+			if tt.notWant != "" && strings.Contains(err.Error(), tt.notWant) {
+				t.Fatalf("err = %v names %s", err, tt.notWant)
+			}
+			if got := f.agentRecipients(t, web).Own; !reflect.DeepEqual(got, []string{keyG}) {
+				t.Fatalf("own after a rejected set = %v, want [%s]", got, keyG)
+			}
+		})
+	}
+}
+
+// The limits hold exactly: 32 keys, and an entry of 2048 characters.
+func TestSetAgentRecipientsAtLimits(t *testing.T) {
 	f := newFixture(t)
 	web := f.addAgent(t, "web")
-	f.setAgentRecipients(t, web, keyG)
-
-	err := f.cat.SetAgentRecipients(ctx, web, []string{keyU, "nonsense"})
-	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "recipients[1]: invalid age recipient") {
-		t.Fatalf("err = %v, want ErrInvalid naming recipients[1]", err)
+	full := make([]string, 32)
+	for i := range full {
+		full[i] = keyU
 	}
-	if strings.Contains(err.Error(), "recipients[0]") {
-		t.Fatalf("err = %v names the valid entry", err)
+	full[31] = keyC + strings.Repeat(" ", 2048-len(keyC))
+	if _, err := f.cat.SetAgentRecipients(context.Background(), web, full); err != nil {
+		t.Fatalf("set at the limits: %v", err)
 	}
-	if got := f.agentRecipients(t, web).Own; !reflect.DeepEqual(got, []string{keyG}) {
-		t.Fatalf("own after a rejected set = %v, want [%s]", got, keyG)
+	if got := f.agentRecipients(t, web).Own; !reflect.DeepEqual(got, []string{keyU, keyC}) {
+		t.Fatalf("own = %v, want [%s %s]", got, keyU, keyC)
 	}
 }
 
@@ -209,10 +249,10 @@ func TestAgentRecipientsUnknownOrRevoked(t *testing.T) {
 	if _, err := f.cat.AgentRecipients(ctx, uuid.New()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown agent: err = %v, want ErrNotFound", err)
 	}
-	if err := f.cat.SetAgentRecipients(ctx, uuid.New(), []string{keyU}); !errors.Is(err, ErrNotFound) {
+	if _, err := f.cat.SetAgentRecipients(ctx, uuid.New(), []string{keyU}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("set on unknown agent: err = %v, want ErrNotFound", err)
 	}
-	if err := f.cat.SetAgentRecipients(ctx, gone, []string{keyG}); !errors.Is(err, ErrNotFound) {
+	if _, err := f.cat.SetAgentRecipients(ctx, gone, []string{keyG}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("set on revoked agent: err = %v, want ErrNotFound", err)
 	}
 	// A revoked agent matches no config entry; its own keys stay readable.

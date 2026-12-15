@@ -88,7 +88,7 @@ func (e *Executor) Run(ctx context.Context, job discovery.Job, pol *agentpb.Poli
 		e.OnStart(r.GetRunId(), job.Name, trigger, started)
 	}
 
-	recipients, err := parseRecipients(p.GetRecipients())
+	recipients, lines, err := parseRecipients(p.GetRecipients())
 	if err != nil {
 		r.Status = agentpb.Status_STATUS_FAILED
 		return e.finish(r, err)
@@ -100,7 +100,7 @@ func (e *Executor) Run(ctx context.Context, job discovery.Job, pol *agentpb.Poli
 	}
 	runner := backup.NewRunner(e.Engine, backup.Options{
 		AgentID: e.AgentID, AgentName: e.AgentName, HortixVersion: e.Version, ScratchDir: e.ScratchDir,
-		Recipients: recipients, RecipientLines: recipientLines(p.GetRecipients()), Lookup: credentialLookup(p), Now: e.Now, HeldLock: lock,
+		Recipients: recipients, RecipientLines: lines, Lookup: credentialLookup(p), Now: e.Now, HeldLock: lock,
 	})
 	keep := retention.Policy{
 		KeepLast: int(pol.GetKeepLast()), KeepDaily: int(pol.GetKeepDaily()),
@@ -145,32 +145,26 @@ func (e *Executor) finish(r *agentpb.RunResult, err error) *agentpb.RunResult {
 	return r
 }
 
-// parseRecipients accepts X25519 and post-quantum hybrid recipients. Having
-// none is an error: archives are never written unencrypted.
-func parseRecipients(lines []string) ([]age.Recipient, error) {
+// parseRecipients accepts X25519 and post-quantum hybrid recipients and
+// returns them with their public strings, as the manifest records them
+// (comment and blank lines are not recipients). Having none is an error:
+// archives are never written unencrypted.
+func parseRecipients(lines []string) ([]age.Recipient, []string, error) {
 	if len(lines) == 0 {
-		return nil, errors.New("no encryption recipients in the policy")
+		return nil, nil, errors.New("no encryption recipients in the policy")
 	}
 	rs, err := age.ParseRecipients(strings.NewReader(strings.Join(lines, "\n"))) //nolint:staticcheck // deliberate: X25519 recipients are the default kind
 	if err != nil {
-		return nil, fmt.Errorf("parse recipients: %w", err)
+		return nil, nil, fmt.Errorf("parse recipients: %w", err)
 	}
 	if len(rs) == 0 {
-		return nil, errors.New("no encryption recipients in the policy")
+		return nil, nil, errors.New("no encryption recipients in the policy")
 	}
-	return rs, nil
-}
-
-// recipientLines returns the trimmed, non-empty lines of a recipient list, as
-// recorded in the manifest of the archives encrypted to them.
-func recipientLines(lines []string) []string {
-	var out []string
-	for _, l := range lines {
-		if l = strings.TrimSpace(l); l != "" {
-			out = append(out, l)
-		}
+	strs, err := backup.RecipientStrings(rs)
+	if err != nil {
+		return nil, nil, err
 	}
-	return out
+	return rs, strs, nil
 }
 
 // policyTargets builds pol's targets, in order, from p's target specs.

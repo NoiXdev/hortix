@@ -224,7 +224,7 @@ func (h *RestoreHandler) run(ctx context.Context, m *agentpb.RestoreRun, progres
 // under the pre-restore prefix and run under the held job lock. It records
 // the archive key and manifest in res.
 func (h *RestoreHandler) safety(p *agentpb.EffectivePolicy, pol *agentpb.PolicySpec, held *backup.Lock, res *agentpb.RestoreResult) (restore.SafetyBackup, error) {
-	recipients, err := parseRecipients(p.GetRecipients())
+	recipients, lines, err := parseRecipients(p.GetRecipients())
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +235,7 @@ func (h *RestoreHandler) safety(p *agentpb.EffectivePolicy, pol *agentpb.PolicyS
 	return func(ctx context.Context, j discovery.Job) error {
 		runner := backup.NewRunner(h.Engine, backup.Options{
 			AgentID: h.AgentID, AgentName: h.AgentName, HortixVersion: h.Version, ScratchDir: h.ScratchDir,
-			Recipients: recipients, RecipientLines: recipientLines(p.GetRecipients()), Lookup: credentialLookup(p), Now: h.Now, HeldLock: held,
+			Recipients: recipients, RecipientLines: lines, Lookup: credentialLookup(p), Now: h.Now, HeldLock: held,
 		})
 		out, err := jobrun.Execute(ctx, runner, j, targets, retention.Policy{}, jobrun.ExecOptions{
 			AgentID: h.AgentID, PreRestore: true, Now: h.Now,

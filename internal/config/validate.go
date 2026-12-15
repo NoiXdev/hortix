@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -262,14 +263,30 @@ func (v *validator) encryption(e Encryption) {
 // (X25519 or post-quantum hybrid), the kinds encryption.recipients accepts.
 // The error starts with "invalid age recipient"; callers prefix the field.
 func ValidRecipient(s string) error {
-	rs, err := age.ParseRecipients(strings.NewReader(strings.TrimSpace(s))) //nolint:staticcheck // X25519 recipients are the default kind
+	_, err := CanonicalRecipient(s)
+	return err
+}
+
+// CanonicalRecipient returns the stored form of s: the string of the one age
+// recipient s holds once trimmed. s must be a single line, so no comment
+// line can hide in it.
+func CanonicalRecipient(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if strings.ContainsAny(s, "\r\n") {
+		return "", errors.New("invalid age recipient: must be a single line")
+	}
+	rs, err := age.ParseRecipients(strings.NewReader(s)) //nolint:staticcheck // X25519 recipients are the default kind
 	if err != nil {
-		return fmt.Errorf("invalid age recipient: %w", err)
+		return "", fmt.Errorf("invalid age recipient: %w", err)
 	}
 	if len(rs) != 1 {
-		return fmt.Errorf("invalid age recipient: want one recipient, got %d", len(rs))
+		return "", fmt.Errorf("invalid age recipient: want one recipient, got %d", len(rs))
 	}
-	return nil
+	str, ok := rs[0].(fmt.Stringer)
+	if !ok {
+		return "", errors.New("invalid age recipient: kind has no text form")
+	}
+	return str.String(), nil
 }
 
 func (v *validator) users(us []User) {

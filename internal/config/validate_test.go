@@ -135,6 +135,8 @@ func TestValidateEncryptionAgents(t *testing.T) {
 		{"empty recipients", []AgentKeys{{Name: "shop"}}, "encryption.agents[0].recipients: at least one recipient required"},
 		{"bad recipient", []AgentKeys{{Name: "shop", Recipients: []string{testRecipientA, "nonsense"}}},
 			"encryption.agents[0].recipients[1]: invalid age recipient"},
+		{"comment line in a recipient", []AgentKeys{{Name: "shop", Recipients: []string{"# note\n" + testRecipientA}}},
+			"encryption.agents[0].recipients[0]: invalid age recipient: must be a single line"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -157,6 +159,31 @@ func TestValidateEncryptionAgents(t *testing.T) {
 	}
 }
 
+func TestCanonicalRecipient(t *testing.T) {
+	hybrid, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, in, want string
+	}{
+		{"x25519", testRecipientA, testRecipientA},
+		{"surrounding space", " " + testRecipientA + " \r\n", testRecipientA},
+		{"hybrid", "\t" + hybrid.Recipient().String(), hybrid.Recipient().String()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := CanonicalRecipient(tt.in)
+			if err != nil || got != tt.want {
+				t.Fatalf("CanonicalRecipient(%q) = %q, %v; want %q", tt.in, got, err, tt.want)
+			}
+		})
+	}
+	if got, err := CanonicalRecipient("# note\n" + testRecipientA); err == nil {
+		t.Fatalf("CanonicalRecipient with a comment line = %q, want an error", got)
+	}
+}
+
 func TestValidRecipient(t *testing.T) {
 	hybrid, err := age.GenerateHybridIdentity()
 	if err != nil {
@@ -173,7 +200,9 @@ func TestValidRecipient(t *testing.T) {
 		{"empty", "", "invalid age recipient"},
 		{"comment only", "# key", "invalid age recipient"},
 		{"nonsense", "nonsense", "invalid age recipient"},
-		{"two keys", testRecipientA + "\n" + testRecipientB, "invalid age recipient: want one recipient, got 2"},
+		{"two keys", testRecipientA + "\n" + testRecipientB, "invalid age recipient: must be a single line"},
+		{"comment line", "# note\n" + testRecipientA, "invalid age recipient: must be a single line"},
+		{"inner carriage return", testRecipientA + "\r" + testRecipientB, "invalid age recipient: must be a single line"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
