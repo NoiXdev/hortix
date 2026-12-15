@@ -27,9 +27,13 @@ import (
 //     default stays and the UI may change it
 //   - a managed item missing from the file is deleted when unreferenced,
 //     otherwise flagged config_removed with a warning
+//   - the file's encryption.agents replace the config-managed agent keys as
+//     a whole; an entry whose name more than one active agent has applies to
+//     none of them and adds a warning
 //
 // The file is validated first (config.Validate); a failure is ErrInvalid and
-// changes nothing. Users and encryption are not part of the catalog.
+// changes nothing. Users and the rest of encryption are not part of the
+// catalog.
 func (c *Catalog) Reconcile(ctx context.Context, f config.File) ([]string, error) {
 	if errs := config.Validate(f); len(errs) > 0 {
 		return nil, fmt.Errorf("reconcile config: %w", invalid(errs...))
@@ -106,6 +110,11 @@ func (r *reconciler) run(ctx context.Context, f config.File) error {
 	if err := setFileDefault(ctx, r.tx, claimed); err != nil {
 		return err
 	}
+	warns, err := replaceConfigAgentKeys(ctx, r.tx, f.Encryption.Agents)
+	if err != nil {
+		return err
+	}
+	r.warnings = append(r.warnings, warns...)
 	for _, cr := range f.Credentials {
 		if err := r.credential(ctx, cr); err != nil {
 			return err

@@ -237,6 +237,39 @@ func (v *validator) encryption(e Encryption) {
 			v.errorf(fmt.Sprintf("encryption.recipients[%d]", i), "invalid age recipient: %v", err)
 		}
 	}
+	names := map[string]bool{}
+	for i, a := range e.Agents {
+		p := fmt.Sprintf("encryption.agents[%d]", i)
+		switch {
+		case strings.TrimSpace(a.Name) == "":
+			v.errorf(p+".name", "required")
+		case names[a.Name]:
+			v.errorf(p+".name", "duplicate name %q", a.Name)
+		}
+		names[a.Name] = true
+		if len(a.Recipients) == 0 {
+			v.errorf(p+".recipients", "at least one recipient required")
+		}
+		for j, r := range a.Recipients {
+			if err := ValidRecipient(r); err != nil {
+				v.errs = append(v.errs, fmt.Errorf("%s.recipients[%d]: %w", p, j, err))
+			}
+		}
+	}
+}
+
+// ValidRecipient checks that s, trimmed, is exactly one age recipient
+// (X25519 or post-quantum hybrid), the kinds encryption.recipients accepts.
+// The error starts with "invalid age recipient"; callers prefix the field.
+func ValidRecipient(s string) error {
+	rs, err := age.ParseRecipients(strings.NewReader(strings.TrimSpace(s))) //nolint:staticcheck // X25519 recipients are the default kind
+	if err != nil {
+		return fmt.Errorf("invalid age recipient: %w", err)
+	}
+	if len(rs) != 1 {
+		return fmt.Errorf("invalid age recipient: want one recipient, got %d", len(rs))
+	}
+	return nil
 }
 
 func (v *validator) users(us []User) {

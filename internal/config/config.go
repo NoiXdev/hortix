@@ -129,10 +129,20 @@ type Retention struct {
 	KeepMonthly int `yaml:"keep_monthly"`
 }
 
-// Encryption configures archive encryption.
+// Encryption configures archive encryption. Agents lists extra recipients
+// per agent: a hub encrypts that agent's archives to them as well as to the
+// hub key and Recipients.
 type Encryption struct {
-	Recipients     []string `yaml:"recipients"`
-	KeepPrivateKey *bool    `yaml:"keep_private_key"`
+	Recipients     []string    `yaml:"recipients"`
+	KeepPrivateKey *bool       `yaml:"keep_private_key"`
+	Agents         []AgentKeys `yaml:"agents"`
+}
+
+// AgentKeys are the extra recipients of the agent named Name, matched to
+// the agent's name as shown in the hub.
+type AgentKeys struct {
+	Name       string   `yaml:"name"`
+	Recipients []string `yaml:"recipients"`
 }
 
 // User is a bootstrap user. Role is admin or viewer; Password is a secret

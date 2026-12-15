@@ -47,6 +47,9 @@ policies:
 encryption:
   recipients: [age1gteuvz0fhznm2sp6qlaysdje4twtg3064xa2vprj40fl5u3nj3nswmdg92]
   keep_private_key: false
+  agents:
+    - name: shop-prod
+      recipients: [age1wcetnf7y40kgc9u5l245trwfgcvhmh3vcrgkenmrs4hp5hsdvsmqcj895v]
 users:
   - username: admin
     role: admin
@@ -116,6 +119,9 @@ func TestLoad(t *testing.T) {
 				}
 				if f.Encryption.KeepPrivateKey == nil || *f.Encryption.KeepPrivateKey {
 					t.Errorf("keep_private_key = %v", f.Encryption.KeepPrivateKey)
+				}
+				if want := []AgentKeys{{Name: "shop-prod", Recipients: []string{"age1wcetnf7y40kgc9u5l245trwfgcvhmh3vcrgkenmrs4hp5hsdvsmqcj895v"}}}; !reflect.DeepEqual(f.Encryption.Agents, want) {
+					t.Errorf("encryption.agents = %+v, want %+v", f.Encryption.Agents, want)
 				}
 				if f.Users[0].Password != pwValue || f.Credentials[0].Password != "dbpw" {
 					t.Errorf("users/credentials = %+v %+v", f.Users, f.Credentials)

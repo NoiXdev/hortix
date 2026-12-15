@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/noixdev/hortix/internal/agentpb"
+	"github.com/noixdev/hortix/internal/config"
 	"github.com/noixdev/hortix/internal/retention"
 )
 
@@ -207,5 +208,42 @@ func TestCatalogTargetSpec(t *testing.T) {
 	}
 	if _, err := f.cat.TargetSpec(ctx, "nope"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown id: err = %v, want ErrNotFound", err)
+	}
+}
+
+// goldenRevision is the revision of the fixture in
+// TestEffectiveUnchangedWithoutAgentKeys, computed on commit 41cd72f, before
+// agents had keys of their own. Regenerate it only when a policy field
+// unrelated to agent keys changes.
+const goldenRevision = "f43896c3df90421ad4bf80453b95fd2eab11a1f2963b61c92fa2a88f03c48a0c"
+
+func TestEffectiveUnchangedWithoutAgentKeys(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, f *fixture)
+	}{
+		{"no agent keys", func(*testing.T, *fixture) {}},
+		{"keys of other agents only", func(t *testing.T, f *fixture) {
+			other := f.addAgent(t, "other")
+			f.setAgentRecipients(t, other, keyU)
+			f.reconcile(t, fileWith(withAgentKeys(config.AgentKeys{Name: "other", Recipients: []string{keyC}})))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.reconcile(t, baseFile())
+			web := f.addAgent(t, "web")
+			f.inventory(t, web, job("shop", "db"), job("blog"))
+			f.allow(t, "db", web, "shop")
+			tt.setup(t, f)
+			got, err := f.cat.Effective(context.Background(), web, []string{"age1a", "age1z"}, "Europe/Berlin")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.GetRevision() != goldenRevision {
+				t.Fatalf("revision = %q, want %q (recipients %v)", got.GetRevision(), goldenRevision, got.GetRecipients())
+			}
+		})
 	}
 }

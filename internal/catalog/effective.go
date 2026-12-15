@@ -25,7 +25,10 @@ import (
 //
 // Assignments holds only explicit assignments (job -> policy id); other jobs
 // use DefaultPolicyId. Repeated fields are sorted by id, a policy's target ids
-// keep their order, and recipients and timezone pass through unchanged.
+// keep their order, and timezone passes through unchanged. Recipients are the
+// given ones followed by the agent's own (AgentRecipients: config, then web
+// interface), duplicates removed with the first one kept; an agent without
+// keys of its own gets the given list unchanged.
 // Secrets are in plain text: the result must only travel over the agent's
 // mTLS stream and never be logged. Revision is policyrev.Revision, the same
 // one a standalone agent computes.
@@ -45,6 +48,14 @@ func (c *Catalog) Effective(ctx context.Context, agentID uuid.UUID, recipients [
 }
 
 func (c *Catalog) fillEffective(ctx context.Context, tx *sql.Tx, agentID string, ep *agentpb.EffectivePolicy) error {
+	ar, err := agentRecipients(ctx, tx, agentID)
+	switch {
+	case errors.Is(err, ErrNotFound): // an unknown agent has no keys of its own
+	case err != nil:
+		return err
+	default:
+		ep.Recipients = withAgentRecipients(ep.Recipients, ar)
+	}
 	policyIDs := map[string]bool{}
 	defaults, err := queryStrings(ctx, tx, `SELECT id FROM policies WHERE is_default = 1`)
 	if err != nil {

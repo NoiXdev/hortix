@@ -369,3 +369,29 @@ func TestReconcileInvalid(t *testing.T) {
 		})
 	}
 }
+
+func TestReconcileReplacesConfigAgentKeys(t *testing.T) {
+	f := newFixture(t)
+	shop := f.addAgent(t, "shop")
+	f.setAgentRecipients(t, shop, keyU)
+	steps := []struct {
+		entries []config.AgentKeys
+		want    []string
+	}{
+		{[]config.AgentKeys{{Name: "shop", Recipients: []string{keyC, keyG, " " + keyC}}}, []string{keyC, keyG}},
+		{[]config.AgentKeys{{Name: "shop", Recipients: []string{keyG}}}, []string{keyG}},
+		{[]config.AgentKeys{{Name: "other", Recipients: []string{keyC}}}, nil},
+		{nil, nil},
+	}
+	for i, st := range steps {
+		f.reconcile(t, fileWith(withAgentKeys(st.entries...)))
+		got := f.agentRecipients(t, shop)
+		if !reflect.DeepEqual(got.Config, st.want) || !reflect.DeepEqual(got.Own, []string{keyU}) {
+			t.Fatalf("step %d: recipients = %+v, want config %v and own [%s]", i, got, st.want, keyU)
+		}
+	}
+	var n int
+	if err := f.db.QueryRow(`SELECT count(*) FROM config_agent_recipients`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("config_agent_recipients rows = %d (%v), want none after the entries left the file", n, err)
+	}
+}

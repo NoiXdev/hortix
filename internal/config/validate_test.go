@@ -3,6 +3,8 @@ package config
 import (
 	"strings"
 	"testing"
+
+	"filippo.io/age"
 )
 
 func validFile() File {
@@ -107,6 +109,84 @@ func TestValidate(t *testing.T) {
 				}
 			}
 			t.Fatalf("errors = %v, want one containing %q", errs, tt.want)
+		})
+	}
+}
+
+const (
+	testRecipientA = "age1gteuvz0fhznm2sp6qlaysdje4twtg3064xa2vprj40fl5u3nj3nswmdg92"
+	testRecipientB = "age1wcetnf7y40kgc9u5l245trwfgcvhmh3vcrgkenmrs4hp5hsdvsmqcj895v"
+)
+
+func TestValidateEncryptionAgents(t *testing.T) {
+	tests := []struct {
+		name   string
+		agents []AgentKeys
+		want   string // substring of one error; "" means valid
+	}{
+		{"valid entry", []AgentKeys{{Name: "shop", Recipients: []string{testRecipientA, " " + testRecipientB + " "}}}, ""},
+		{"duplicate key in one entry", []AgentKeys{{Name: "shop", Recipients: []string{testRecipientA, testRecipientA}}}, ""},
+		{"empty name", []AgentKeys{{Name: "", Recipients: []string{testRecipientA}}}, "encryption.agents[0].name: required"},
+		{"blank name", []AgentKeys{{Name: "  ", Recipients: []string{testRecipientA}}}, "encryption.agents[0].name: required"},
+		{"duplicate name", []AgentKeys{
+			{Name: "shop", Recipients: []string{testRecipientA}},
+			{Name: "shop", Recipients: []string{testRecipientB}},
+		}, `encryption.agents[1].name: duplicate name "shop"`},
+		{"empty recipients", []AgentKeys{{Name: "shop"}}, "encryption.agents[0].recipients: at least one recipient required"},
+		{"bad recipient", []AgentKeys{{Name: "shop", Recipients: []string{testRecipientA, "nonsense"}}},
+			"encryption.agents[0].recipients[1]: invalid age recipient"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := validFile()
+			f.Encryption.Agents = tt.agents
+			errs := Validate(f)
+			if tt.want == "" {
+				if len(errs) != 0 {
+					t.Fatalf("errors = %v, want none", errs)
+				}
+				return
+			}
+			for _, e := range errs {
+				if strings.Contains(e.Error(), tt.want) {
+					return
+				}
+			}
+			t.Fatalf("errors = %v, want one containing %q", errs, tt.want)
+		})
+	}
+}
+
+func TestValidRecipient(t *testing.T) {
+	hybrid, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		in   string
+		want string // substring of the error; "" means valid
+	}{
+		{"x25519", testRecipientA, ""},
+		{"surrounding space", "  " + testRecipientA + "\n", ""},
+		{"hybrid", hybrid.Recipient().String(), ""},
+		{"empty", "", "invalid age recipient"},
+		{"comment only", "# key", "invalid age recipient"},
+		{"nonsense", "nonsense", "invalid age recipient"},
+		{"two keys", testRecipientA + "\n" + testRecipientB, "invalid age recipient: want one recipient, got 2"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidRecipient(tt.in)
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("ValidRecipient(%q) = %v, want nil", tt.in, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("ValidRecipient(%q) = %v, want an error containing %q", tt.in, err, tt.want)
+			}
 		})
 	}
 }
