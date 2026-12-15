@@ -123,3 +123,7 @@ credentials:
   - id: shop-db
     user: backup
     password: ${SHOP_DB_PASSWORD}
+    # Standalone agent only: the hortix.job names that may use this login;
+    # without it no job gets it. A hub ignores this and asks an admin to
+    # release the credential per host and job instead.
+    jobs: [shop]

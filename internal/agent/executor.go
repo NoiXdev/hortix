@@ -237,21 +237,25 @@ func problemsPB(ps []discovery.Problem) []*agentpb.Problem {
 	return out
 }
 
+// releaseHint says how a credential is released to a job.
+const releaseHint = "allow it for this job on the hub, or list the job under the credential's jobs in the standalone config"
+
 // credentialLookup resolves hortix.db.credential ids from p's credentials.
-// A credential with jobs is released only to those jobs, so a container of
-// another job on this host that names it does not get the password. Its
-// errors name the id and job only, never the password.
+// A credential is released only to the jobs it lists, and one that lists
+// none to no job, so a container of another job on this host that names it
+// does not get the password. Its errors name the id and job only, never
+// the password.
 func credentialLookup(p *agentpb.EffectivePolicy) dbcreds.Lookup {
 	return func(_ context.Context, job, id string) (dbcreds.Credentials, error) {
 		for _, c := range p.GetCredentials() {
 			if c.GetId() != id {
 				continue
 			}
-			if len(c.GetJobs()) > 0 && !slices.Contains(c.GetJobs(), job) {
-				return dbcreds.Credentials{}, fmt.Errorf("credential %s is not released for job %s: an admin must allow it on the hub", id, job)
+			if !slices.Contains(c.GetJobs(), job) {
+				return dbcreds.Credentials{}, fmt.Errorf("credential %s is not released for job %s: %s", id, job, releaseHint)
 			}
 			return dbcreds.Credentials{User: c.GetUser(), Password: c.GetPassword()}, nil
 		}
-		return dbcreds.Credentials{}, fmt.Errorf("credential %s is not available on this agent: an admin must allow it for this job on the hub", id)
+		return dbcreds.Credentials{}, fmt.Errorf("credential %s is not available on this agent: %s", id, releaseHint)
 	}
 }

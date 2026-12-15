@@ -9,6 +9,8 @@ import (
 
 	"filippo.io/age"
 	"github.com/robfig/cron/v3"
+
+	"github.com/noixdev/hortix/internal/labels"
 )
 
 const minDiscoveryInterval = 10 * time.Second
@@ -272,6 +274,17 @@ func (v *validator) credential(p string, c Credential, seen map[string]bool) {
 	v.id(field(p, "id"), c.ID, seen)
 	v.required(field(p, "user"), c.User)
 	v.required(field(p, "password"), c.Password)
+	jobs := map[string]bool{}
+	for i, j := range c.Jobs {
+		path := fmt.Sprintf("%s[%d]", field(p, "jobs"), i)
+		switch {
+		case !labels.ValidJobName(j):
+			v.errorf(path, "must be a job name (hortix.job)")
+		case jobs[j]:
+			v.errorf(path, "duplicate job %q", j)
+		}
+		jobs[j] = true
+	}
 }
 
 // ValidateTarget checks one target on its own. Error paths are relative to the

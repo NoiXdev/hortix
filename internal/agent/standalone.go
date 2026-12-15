@@ -18,7 +18,7 @@ import (
 // StandalonePolicy builds the effective policy of an agent that runs without
 // a hub, straight from the config file: every target (with its secrets),
 // every policy, the default policy, encryption.recipients, agent.timezone and
-// every credential. There are no assignments, so every job uses the default
+// every credential with the jobs it serves. There are no assignments, so every job uses the default
 // policy. Repeated fields are sorted by id like the hub's, and the revision is
 // the hub's (policyrev). f must have passed config validation.
 //
@@ -46,7 +46,9 @@ func StandalonePolicy(f config.File) (*agentpb.EffectivePolicy, error) {
 		}
 	}
 	for _, c := range f.Credentials {
-		ep.Credentials = append(ep.Credentials, &agentpb.CredentialSpec{Id: c.ID, User: c.User, Password: c.Password})
+		jobs := slices.Clone(c.Jobs)
+		slices.Sort(jobs)
+		ep.Credentials = append(ep.Credentials, &agentpb.CredentialSpec{Id: c.ID, User: c.User, Password: c.Password, Jobs: jobs})
 	}
 	slices.SortFunc(ep.Targets, func(a, b *agentpb.TargetSpec) int { return cmp.Compare(a.GetId(), b.GetId()) })
 	slices.SortFunc(ep.Policies, func(a, b *agentpb.PolicySpec) int { return cmp.Compare(a.GetId(), b.GetId()) })

@@ -28,8 +28,11 @@ func standaloneFile() config.File {
 				Retention: config.Retention{KeepLast: 1, KeepDaily: 7, KeepWeekly: 4, KeepMonthly: 12}},
 			{ID: "hourly", Name: "Hourly", Schedule: "@hourly", Targets: []string{"local"}},
 		},
-		Encryption:  config.Encryption{Recipients: []string{"age1z", "age1a"}},
-		Credentials: []config.Credential{{ID: "pg", User: "postgres", Password: "PW-PG"}, {ID: "maria", User: "root", Password: "PW-M"}},
+		Encryption: config.Encryption{Recipients: []string{"age1z", "age1a"}},
+		Credentials: []config.Credential{
+			{ID: "pg", User: "postgres", Password: "PW-PG", Jobs: []string{"shop", "billing"}},
+			{ID: "maria", User: "root", Password: "PW-M"},
+		},
 	}
 }
 
@@ -50,7 +53,7 @@ func TestStandalonePolicyFromFile(t *testing.T) {
 		DefaultPolicyId: "nightly",
 		Credentials: []*agentpb.CredentialSpec{
 			{Id: "maria", User: "root", Password: "PW-M"},
-			{Id: "pg", User: "postgres", Password: "PW-PG"},
+			{Id: "pg", User: "postgres", Password: "PW-PG", Jobs: []string{"billing", "shop"}},
 		},
 	}
 	noDefault := standaloneFile()

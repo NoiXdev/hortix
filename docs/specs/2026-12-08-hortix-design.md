@@ -157,8 +157,10 @@ released (`credential_bindings`); the pushed spec lists the released jobs, and t
 refuses the credential for any other job before it dumps or restores. A job that names an
 unreleased credential shows as "waiting for approval" and its dump fails with a message that
 says so. Migration 00016 released every reference that existed at upgrade time, so running
-setups keep working. A standalone agent's config credentials carry no job list and are not
-job-bound.
+setups keep working. A standalone agent hands a config credential only to the jobs listed in
+its `jobs:` (validated as `hortix.job` names); a credential without `jobs:` serves no job, and
+the agent refuses an empty job list in every mode (security fix, 2026-12-15). A hub ignores a
+config credential's `jobs:`; there the releases above apply.
 
 ### 5.2 Hub-side configuration
 

@@ -84,6 +84,9 @@ func TestValidate(t *testing.T) {
 		{"user password of nine runes", func(f *File) { f.Users[0].Password = "äääääääää" }, "users[0].password: must be at least 10 characters"},
 		{"bad credential id", func(f *File) { f.Credentials[0].ID = "X" }, "credentials[0].id: must match"},
 		{"duplicate credential", func(f *File) { f.Credentials = append(f.Credentials, f.Credentials[0]) }, "credentials[1].id: duplicate"},
+		{"credential jobs", func(f *File) { f.Credentials[0].Jobs = []string{"shop", "billing-2"} }, ""},
+		{"bad credential job", func(f *File) { f.Credentials[0].Jobs = []string{"Shop"} }, "credentials[0].jobs[0]: must be a job name"},
+		{"duplicate credential job", func(f *File) { f.Credentials[0].Jobs = []string{"shop", "shop"} }, "credentials[0].jobs[1]: duplicate"},
 		{"bad timezone", func(f *File) { f.Agent.Timezone = "Mars/Base" }, "agent.timezone:"},
 		{"interval too small", func(f *File) { f.Agent.DiscoveryInterval = 5e9 }, "agent.discovery_interval: must be at least 10s"},
 	}

@@ -145,10 +145,16 @@ type User struct {
 
 // Credential is a database login referenced by the label
 // hortix.db.credential: <id>. Password is a secret field (password_file).
+//
+// Jobs are the hortix.job names a standalone agent hands the credential
+// to; a container of any other job that names it gets nothing, and a
+// credential without jobs serves no job. A hub ignores Jobs: there an
+// admin releases a credential per host and job.
 type Credential struct {
-	ID       string `yaml:"id"`
-	User     string `yaml:"user"`
-	Password string `yaml:"password"`
+	ID       string   `yaml:"id"`
+	User     string   `yaml:"user"`
+	Password string   `yaml:"password"`
+	Jobs     []string `yaml:"jobs"`
 }
 
 // Notification channel types.

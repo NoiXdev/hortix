@@ -30,6 +30,8 @@ func TestCredentialLookup(t *testing.T) {
 			wantErr: "credential missing is not available on this agent"},
 		{name: "credential released to another job", credential: "billing", want: agentpb.Status_STATUS_FAILED,
 			wantErr: "credential billing is not released for job shop"},
+		{name: "credential released to no job", credential: "loose", want: agentpb.Status_STATUS_FAILED,
+			wantErr: "credential loose is not released for job shop"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -51,6 +53,7 @@ func TestCredentialLookup(t *testing.T) {
 			p.Credentials = []*agentpb.CredentialSpec{
 				{Id: "pg", User: "backup", Password: password, Jobs: []string{"shop"}},
 				{Id: "billing", User: "billing", Password: password, Jobs: []string{"billing"}},
+				{Id: "loose", User: "loose", Password: password},
 			}
 
 			r := fx.ex.Run(context.Background(), fx.job(), pol, p, agentpb.Trigger_TRIGGER_MANUAL)
@@ -64,10 +67,14 @@ func TestCredentialLookup(t *testing.T) {
 			if strings.Contains(fmt.Sprint(r), password) {
 				t.Fatal("run result contains the password")
 			}
-			if tt.wantErr == "" && !slices.ContainsFunc(envs, func(env []string) bool {
+			gotPassword := slices.ContainsFunc(envs, func(env []string) bool {
 				return slices.Contains(env, "PGPASSWORD="+password)
-			}) {
+			})
+			if tt.wantErr == "" && !gotPassword {
 				t.Fatalf("dump did not get the credential's password; envs %d", len(envs))
+			}
+			if tt.wantErr != "" && gotPassword {
+				t.Fatal("a container of a job the credential is not released to got its password")
 			}
 		})
 	}
@@ -75,18 +82,16 @@ func TestCredentialLookup(t *testing.T) {
 
 func TestCredentialLookupFunc(t *testing.T) {
 	p := &agentpb.EffectivePolicy{Credentials: []*agentpb.CredentialSpec{
-		{Id: "pg", User: "u1", Password: "pw1"}, {Id: "maria", User: "u2", Password: "pw2"},
+		{Id: "unbound", User: "u1", Password: "pw1"},
 		{Id: "bound", User: "u3", Password: "pw3", Jobs: []string{"billing", "shop"}},
 	}}
 	tests := []struct {
 		name, job, id, wantUser, wantPassword, wantErr string
 	}{
-		{name: "unbound pg", job: "any", id: "pg", wantUser: "u1", wantPassword: "pw1"},
-		{name: "unbound maria", job: "any", id: "maria", wantUser: "u2", wantPassword: "pw2"},
-		{name: "unknown", job: "shop", id: "nope", wantErr: "credential nope is not available on this agent: an admin must allow it for this job on the hub"},
+		{name: "released to no job", job: "any", id: "unbound", wantErr: "credential unbound is not released for job any: " + releaseHint},
+		{name: "unknown", job: "shop", id: "nope", wantErr: "credential nope is not available on this agent: " + releaseHint},
 		{name: "bound to job", job: "shop", id: "bound", wantUser: "u3", wantPassword: "pw3"},
-		{name: "bound to other jobs", job: "evil", id: "bound",
-			wantErr: "credential bound is not released for job evil: an admin must allow it on the hub"},
+		{name: "bound to other jobs", job: "evil", id: "bound", wantErr: "credential bound is not released for job evil: " + releaseHint},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
