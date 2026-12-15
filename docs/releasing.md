@@ -34,9 +34,15 @@ Later candidates:
 - Promotion to the final release: `prerelease_id: none` gives `1.0.0`
   (`bump` is ignored) and also moves `latest`.
 
-The compose files and the docs pin the image as
-`noixdev/hortix:<version>`; bump that pin when a new release should become the
-documented one.
+The released image reports its version as the tag, with a leading `v`
+(`hortix version` prints `hortix v1.0.0-rc.1`), because the shared workflow passes the
+tag as the `VERSION` build argument.
+
+The compose files (`deploy/compose/*.yml`, as
+`${HORTIX_IMAGE:-noixdev/hortix:<version>}`), the README and the docs pin the
+image by version. The shared workflow does not touch these files: before
+releasing a new candidate, bump the pin in `deploy/compose/*.yml`, the README
+and the docs.
 
 ## Go-live checklist (first release candidate, v1.0.0-rc.1)
 
@@ -55,7 +61,8 @@ repository link from the docs, lasts minutes.
      `DOCKERHUB_IMAGE=hortix`.
    - Optional: the secret `DISCORD_WEBHOOK_RELEASE_NOTIFICATION` for the
      release announcement.
-   - Make sure the repository `noixdev/hortix` exists on Docker Hub.
+   - Make sure the repository `noixdev/hortix` exists on Docker Hub and is
+     public.
    - Put secrets on the environment, not on the repository or organization, so
      only the release job receives them.
 2. **Merge the Hortix branch** `chore/release-candidate` into `main` and wait

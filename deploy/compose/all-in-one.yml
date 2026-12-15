@@ -48,7 +48,7 @@
 
 services:
   hortix:
-    image: noixdev/hortix:latest
+    image: ${HORTIX_IMAGE:-noixdev/hortix:1.0.0-rc.1}
     command: all-in-one
     restart: unless-stopped
     # Let a running backup restart the containers it stopped (hortix.stop).

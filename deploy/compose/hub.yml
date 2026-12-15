@@ -51,7 +51,7 @@
 
 services:
   hub:
-    image: noixdev/hortix:latest
+    image: ${HORTIX_IMAGE:-noixdev/hortix:1.0.0-rc.1}
     command: hub
     restart: unless-stopped
     ports:
