@@ -17,8 +17,13 @@ import (
 )
 
 // maxRecvMsgSize bounds one inbound message (inventories and run results
-// carry manifests).
+// carry manifests). A peer without a client certificate is held to the much
+// smaller pre-auth budget (preauth.go).
 const maxRecvMsgSize = 16 << 20
+
+// maxConcurrentStreams bounds the streams of one connection; an agent uses
+// one AgentStream and the odd unary call.
+const maxConcurrentStreams = 16
 
 // StreamHandler serves one authenticated agent stream.
 type StreamHandler interface {
@@ -33,6 +38,9 @@ type Deps struct {
 	// ServerNames are the DNS names and IPs the server certificate covers.
 	ServerNames []string
 	Now         func() time.Time
+	// PreAuthTimeout closes a connection without a client certificate this
+	// long after its handshake; zero means 30 seconds.
+	PreAuthTimeout time.Duration
 	// Log receives server-side traces of failures that clients only see as
 	// generic statuses. Nil discards. Tokens, CSRs and keys are never logged.
 	Log *slog.Logger
@@ -67,8 +75,14 @@ func NewServer(d Deps) *grpc.Server {
 			return &c, nil
 		},
 	}
+	timeout := d.PreAuthTimeout
+	if timeout <= 0 {
+		timeout = defaultPreAuthTimeout
+	}
 	srv := grpc.NewServer(
-		grpc.Creds(credentials.NewTLS(tlsCfg)),
+		grpc.Creds(preAuthCreds{TransportCredentials: credentials.NewTLS(tlsCfg), timeout: timeout}),
+		grpc.ConnectionTimeout(handshakeTimeout),
+		grpc.MaxConcurrentStreams(maxConcurrentStreams),
 		grpc.MaxRecvMsgSize(maxRecvMsgSize),
 		grpc.UnaryInterceptor(s.authUnary),
 		grpc.StreamInterceptor(s.authStream),

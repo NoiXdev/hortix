@@ -98,6 +98,12 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, func(*Deps) {})
+}
+
+// newEnvWith is newEnv with the server's Deps changed by opt.
+func newEnvWith(t *testing.T, opt func(*Deps)) *env {
+	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "hub.db"))
 	if err != nil {
@@ -115,8 +121,10 @@ func newEnv(t *testing.T) *env {
 	sw := &swapHandler{}
 	e := &env{sw: sw, st: st, log: logs, ca: c, enr: enroll.New(st.DB(), time.Now), rec: &recorder{}, lis: bufconn.Listen(1 << 20), offset: offset}
 	sw.set(e.rec)
-	srv := NewServer(Deps{CA: c, Enroll: e.enr, Stream: sw, ServerNames: []string{serverName}, Now: time.Now,
-		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
+	d := Deps{CA: c, Enroll: e.enr, Stream: sw, ServerNames: []string{serverName}, Now: time.Now,
+		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	opt(&d)
+	srv := NewServer(d)
 	go func() { _ = srv.Serve(e.lis) }()
 	t.Cleanup(srv.Stop)
 	return e

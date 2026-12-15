@@ -383,6 +383,14 @@ Agent on additional hosts: `command: agent`, `HORTIX_HUB_URL`, `HORTIX_ENROLL_TO
 The hub runs behind the user's reverse proxy for TLS on the web UI; the gRPC endpoint uses
 its own internal CA (separate port, default 8443). Deployment of the owner's instances is via Portainer.
 
+The gRPC port is reachable without credentials, because enrollment needs no client
+certificate. A connection without a client certificate is bounded (2026-12-15): the hub reads
+at most 64 KiB from it and closes it 30 s after the handshake; every TLS handshake must finish
+in 10 s, and a connection carries at most 16 concurrent streams. Only a peer with an agent
+certificate may send messages up to 16 MiB. The hub does not cap the number of connections;
+put a per-IP connection limit in front of the gRPC port (firewall or TCP proxy) if it is
+reachable from the internet.
+
 The docker socket is effectively root on the host; docs say so plainly and recommend
 restricting who can reach the hub UI. (A socket proxy is not usable because exec and archive
 endpoints are required.)
