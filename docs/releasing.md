@@ -73,10 +73,14 @@ repository link from the docs, lasts minutes.
    - Pull the tag once and walk the quick start with it:
      `docker pull noixdev/hortix:1.0.0-rc.1`.
 3. **Make the repository public.**
-4. **Merge and deploy** the noix-docs branch `docs/hortix`.
-5. **noix.dev:** set the Logbuch post date and `updated:` to the day of the
-   release, set `docs: https://docs.noix.dev/hortix/` in both project pages,
-   then merge and deploy `feat/hortix`.
+4. **Merge and deploy** the noix-docs branch `docs/hortix`. It lives in the
+   worktree `/Users/noidee/_dev/noix-docs-hortix`; do not use the main
+   checkout `/Users/noidee/_dev/noix-docs`.
+5. **noix.dev:** in the worktree `/Users/noidee/_dev/noix.dev-hortix` (branch
+   `feat/hortix`), set the Logbuch post date and `updated:` to the day of the
+   release and set `docs: https://docs.noix.dev/hortix/` in both project pages
+   (`src/content/projects/{de,en}/hortix.md`), then merge and deploy
+   `feat/hortix`.
 
 The release commits `version.json` and `CHANGELOG.md` straight to `main`. The
 repository has no branch protection; if some is added later, the release must
