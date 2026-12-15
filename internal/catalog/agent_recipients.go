@@ -62,10 +62,9 @@ const (
 // every other entry in its canonical form (config.CanonicalAgentRecipient)
 // and duplicates removed (first one wins); an empty list clears them.
 // Config-managed keys are not touched. ErrInvalid names every entry that is
-// not exactly one X25519 age recipient on one line, longer than 2048
-// characters, or
-// the list when it has more than 32 entries, and changes nothing;
-// ErrNotFound for an unknown or revoked agent.
+// longer than 2048 characters or not exactly one X25519 age recipient on
+// one line, or the list when it has more than 32 entries, and changes
+// nothing; ErrNotFound for an unknown or revoked agent.
 func (c *Catalog) SetAgentRecipients(ctx context.Context, agentID uuid.UUID, recipients []string) ([]string, error) {
 	if len(recipients) > maxAgentRecipients {
 		return nil, fmt.Errorf("set agent recipients: %w",
