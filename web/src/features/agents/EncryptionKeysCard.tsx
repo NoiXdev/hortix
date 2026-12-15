@@ -97,7 +97,7 @@ export function EncryptionKeysCard({ id, encryption, canEdit }: { id: string; en
             </li>
           ))}
           {encryption.keys.map((k) => (
-            <li key={`own/${k.recipient}`} className="flex flex-wrap items-center gap-2">
+            <li key={`${k.managed ? 'cfg' : 'own'}/${k.recipient}`} className="flex flex-wrap items-center gap-2">
               {k.managed && <Badge>{t('agents.keys.managed')}</Badge>}
               <span className="min-w-0 flex-1 break-all font-mono text-xs">{k.recipient}</span>
               {canEdit && !k.managed && (

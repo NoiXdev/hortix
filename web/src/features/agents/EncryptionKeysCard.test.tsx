@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockApi, problem, requestsTo, signedIn } from '../../test/api.ts';
@@ -156,6 +156,19 @@ describe('EncryptionKeysCard', () => {
     expect(await c.findByText('Line 1: not an age recipient')).toBeInTheDocument();
     await userEvent.type(box, '{Control>}a{/Control}x\n\ny', { initialSelectionStart: 0, initialSelectionEnd: 8 });
     expect(c.getByText('Line 1: not an age recipient')).toBeInTheDocument();
+  });
+
+  it('lists a key that is both in the config file and an own key twice without a key clash', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      mockApi(routes('admin', { ...detail.encryption, keys: [{ recipient: CFG, managed: true }, { recipient: CFG, managed: false }] }));
+      renderApp('/agents/a-web');
+      const c = await card();
+      expect(c.getAllByText(CFG)).toHaveLength(2);
+      expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it('shows the problem text as a warning', async () => {
