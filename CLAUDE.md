@@ -89,6 +89,7 @@ rule: `docs/development.md` ("Brix and the Hortix theme").
 - `make web-build` / `make web-test` / `make web-lint` - build, unit-test and lint the SPA in `web/`
 - `make api-gen` - regenerate `web/src/api/schema.d.ts` after changing an API shape (commit it)
 - `make image` - `docker build -t hortix:dev .`
+- Releases: see `docs/releasing.md` (release workflow and go-live checklist)
 
 ## Docs
 

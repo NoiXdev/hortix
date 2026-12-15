@@ -1,0 +1,103 @@
+# Cuts a Hortix release through the organization's shared Docker release
+# workflow (NoiXdev/github-workflows, create_docker_changelog_version_release):
+# it computes the next version, writes it into version.json, builds the
+# multi-architecture image with that version as its VERSION build argument,
+# pushes it to Docker Hub, commits the version and CHANGELOG.md to main, tags,
+# creates the GitHub release and announces it.
+#
+# Started by hand from the Actions tab. A pre-release (prerelease_id rc, beta
+# or alpha) publishes its version tag only; `latest` stays on the last final
+# release. dry_run builds everything and pushes nothing - the rehearsal to
+# run first.
+#
+# Why the guard job exists: the shared workflow would otherwise release
+# whatever main points at when it starts, tested or not. The guard admits only
+# main and only a commit whose ci push run is green, and hands exactly that
+# commit to the shared workflow as `ref`.
+#
+# The registry credentials live only on the `release` environment (deployment
+# rule: main), as environment secrets and not as repository or organization
+# secrets, so only the release job receives them. See docs/releasing.md.
+name: release
+run-name: Release Hortix (${{ inputs.bump }}${{ inputs.prerelease_id != 'none' && format(', {0}', inputs.prerelease_id) || '' }}${{ inputs.dry_run && ', dry run' || '' }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump"
+        type: choice
+        options: [patch, minor, major]
+        default: major
+      prerelease_id:
+        description: "Pre-release identifier: rc, beta or alpha; none for a final release"
+        type: choice
+        options: [none, rc, beta, alpha]
+        default: rc
+      dry_run:
+        description: "Build everything, push nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - name: The release must start from main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::a release is only ever cut from main, not $REF" >&2
+            exit 1
+          fi
+
+      - name: CI must have passed for that commit
+        id: sha
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          # The newest ci run for this exact commit that was a push to main.
+          # A run for the same SHA from a pull request or another branch does
+          # not count, and no run at all is a failure: "never tested" must not
+          # publish either.
+          conclusion=$(gh api \
+            "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&branch=main&per_page=1" \
+            --jq '.workflow_runs[0].conclusion // "none"')
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::ci for $SHA concluded '$conclusion'; only a green commit is published" >&2
+            exit 1
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: guard
+    permissions:
+      contents: write
+    # By @main, not by commit: a change to the shared workflow reaches every
+    # product without a pin bump in each. What guards the credentials is the
+    # `release` environment below: its deployment rule admits only main, and
+    # the registry secrets live on it, so only this job receives them.
+    uses: NoiXdev/github-workflows/.github/workflows/create_docker_changelog_version_release.yaml@main
+    with:
+      bump: ${{ inputs.bump }}
+      prerelease_id: ${{ inputs.prerelease_id != 'none' && inputs.prerelease_id || '' }}
+      dry_run: ${{ inputs.dry_run }}
+      ref: ${{ needs.guard.outputs.sha }}
+      product_name: Hortix
+      platforms: linux/amd64,linux/arm64
+      version_file: version.json
+      dockerfile: Dockerfile
+      version_build_arg: VERSION
+      environment: release
+    secrets: inherit
