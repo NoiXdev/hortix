@@ -5,6 +5,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -130,8 +131,15 @@ func TestAgentRecipientsE2E(t *testing.T) {
 			if tc.opens && err != nil {
 				t.Fatalf("archive does not open: %v", err)
 			}
-			if !tc.opens && err == nil {
-				t.Fatal("archive opens with a key of another host")
+			if !tc.opens {
+				if err == nil {
+					t.Fatal("archive opens with a key of another host")
+				}
+				// Only "no key matches" proves the key is the reason.
+				var noMatch *age.NoIdentityMatchError
+				if !errors.As(err, &noMatch) {
+					t.Fatalf("error = %v, want age's no-identity-match error", err)
+				}
 			}
 		})
 	}
