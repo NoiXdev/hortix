@@ -135,6 +135,11 @@ func into(dest string, tarStream io.Reader, o Options, opt options) error {
 		if err != nil {
 			return fmt.Errorf("read tar stream: %w", err)
 		}
+		if sparse(hdr) {
+			// It would expand far beyond its bytes in the stream; Hortix
+			// never writes one.
+			return fmt.Errorf("extract %s: sparse members are not supported", hdr.Name)
+		}
 		if err := e.entry(hdr, tr); err != nil {
 			return fmt.Errorf("extract %s: %w", hdr.Name, err)
 		}
@@ -247,6 +252,19 @@ func (e *extractor) underForeignMount(rel string) bool {
 			return false
 		}
 		if fi.IsDir() && e.opt.devOf(fi) != e.rootDev {
+			return true
+		}
+	}
+	return false
+}
+
+// sparse reports whether hdr is a GNU sparse member, old or PAX format.
+func sparse(hdr *tar.Header) bool {
+	if hdr.Typeflag == tar.TypeGNUSparse {
+		return true
+	}
+	for k := range hdr.PAXRecords {
+		if strings.HasPrefix(k, "GNU.sparse.") {
 			return true
 		}
 	}

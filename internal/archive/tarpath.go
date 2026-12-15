@@ -58,6 +58,19 @@ func contentSize(h *tar.Header) int64 {
 	return h.Size
 }
 
+// isSparse reports whether h is a GNU sparse member, old or PAX format.
+func isSparse(h *tar.Header) bool {
+	if h.Typeflag == tar.TypeGNUSparse {
+		return true
+	}
+	for k := range h.PAXRecords {
+		if strings.HasPrefix(k, "GNU.sparse.") {
+			return true
+		}
+	}
+	return false
+}
+
 func blockPadding(n int64) int { return int((512 - n%512) % 512) }
 
 // portable returns a copy of h that tar.Writer can serialise under a new

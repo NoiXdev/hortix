@@ -278,6 +278,14 @@ The manifest carries a `format` version; the format is public and changes only a
 The manifest lists every entry with its source container, image, type and SHA-256. The
 format is documented publicly so archives can be restored by hand (`age -d | zstd -d | tar x`).
 
+**Reader bounds (security fix, 2026-12-15).** Hortix never writes GNU sparse members (old
+`S` type or PAX `GNU.sparse.*` records), so every reader refuses them: manifest read,
+verify, extract and the helper's `extract` step. A sparse member would read as far more
+bytes than the archive holds and slip past the manifest's size check. Extract also stops an
+entry as soon as it delivers more bytes than its manifest `size`, instead of noticing the
+mismatch after writing. The zstd decoder accepts windows up to 64 MiB (the writer uses
+zstd's default level, an 8 MiB window); a frame asking for more is refused.
+
 ### 6.2 Staging
 
 The agent builds the archive in a scratch volume (`/var/lib/hortix/scratch`) and uploads the

@@ -46,6 +46,9 @@ func ReadManifest(r io.Reader, ids []age.Identity) (Manifest, error) {
 		if err != nil {
 			return Manifest{}, fmt.Errorf("read archive: %w", err)
 		}
+		if isSparse(hdr) {
+			return Manifest{}, fmt.Errorf("read archive: member %s is sparse; Hortix archives have no sparse members", hdr.Name)
+		}
 		if hdr.Name != manifestName {
 			continue
 		}
@@ -135,6 +138,32 @@ type active struct {
 	done chan error
 	gone bool  // fn has returned (consumer no longer reads)
 	res  error // fn's result once gone
+	sent int64 // content bytes delivered so far
+}
+
+// errOversize stops an entry that delivers more than its manifest size;
+// Verify would only find the mismatch after everything was written.
+func errOversize(path string) error {
+	return fmt.Errorf("entry %s is larger than the manifest says", path)
+}
+
+// bounded passes at most a.entry.Size content bytes of the entry on and
+// fails beyond that.
+type bounded struct {
+	r io.Reader
+	a *active
+}
+
+func (b *bounded) Read(p []byte) (int, error) {
+	if room := b.a.entry.Size - b.a.sent; int64(len(p)) > room+1 {
+		p = p[:room+1]
+	}
+	n, err := b.r.Read(p)
+	b.a.sent += int64(n)
+	if b.a.sent > b.a.entry.Size {
+		return n - int(b.a.sent-b.a.entry.Size), errOversize(b.a.entry.Path)
+	}
+	return n, err
 }
 
 // wait blocks until fn has returned and memoises its result.
@@ -168,7 +197,7 @@ func (x *extractor) member(key string, g *group, hdr *tar.Header, content io.Rea
 			return fmt.Errorf("entry %s has more than one member", e.Path)
 		}
 		x.cur = &active{entry: e}
-		if err := x.fn(e, content); err != nil {
+		if err := x.fn(e, &bounded{r: content, a: x.cur}); err != nil {
 			return fmt.Errorf("extract %s: %w", e.Path, err)
 		}
 		return nil
@@ -206,7 +235,7 @@ func (x *extractor) deliver(hdr *tar.Header, content io.Reader) error {
 	}
 	err := a.tw.WriteHeader(portable(hdr, name, link))
 	if err == nil && contentSize(hdr) > 0 {
-		_, err = io.Copy(a.tw, content)
+		_, err = io.Copy(a.tw, &bounded{r: content, a: a})
 	}
 	if errors.Is(err, errConsumerDone) {
 		if ferr := a.wait(); ferr != nil {

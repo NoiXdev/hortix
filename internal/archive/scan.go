@@ -13,6 +13,11 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
+// maxZstdWindow bounds the decoding window a frame may ask for. The writer
+// uses zstd's default level (an 8 MiB window); a larger request is refused
+// instead of allocated.
+const maxZstdWindow = 64 << 20
+
 // open decrypts and decompresses r. The returned func must be called to
 // release the decoder.
 func open(r io.Reader, ids []age.Identity) (io.Reader, func(), error) {
@@ -24,7 +29,7 @@ func open(r io.Reader, ids []age.Identity) (io.Reader, func(), error) {
 		}
 		return nil, nil, fmt.Errorf("decrypt archive: %w", err)
 	}
-	zr, err := zstd.NewReader(ar)
+	zr, err := zstd.NewReader(ar, zstd.WithDecoderMaxWindow(maxZstdWindow))
 	if err != nil {
 		return nil, nil, fmt.Errorf("decompress archive: %w", err)
 	}
@@ -124,6 +129,11 @@ func scan(r io.Reader, ids []age.Identity, v visitor) error {
 		}
 		if err != nil {
 			return fmt.Errorf("read archive: %w", err)
+		}
+		if isSparse(hdr) {
+			// A sparse member reads as far more bytes than the archive
+			// holds, past the manifest's size check; Hortix never writes one.
+			return fmt.Errorf("read archive: member %s is sparse; Hortix archives have no sparse members", hdr.Name)
 		}
 		key := entryKey(hdr.Name)
 		if cur != nil && cur.key != key {
