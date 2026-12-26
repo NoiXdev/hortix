@@ -1,4 +1,6 @@
-## [1.0.0-rc.2](https://github.com/NoiXdev/hortix/compare/v1.0.0-rc.1...v1.0.0-rc.2) (2026-12-15)
+## 1.0.0 (2026-12-26)
+
+## 1.0.0-rc.2 (2026-12-15)
 
 
 ### Features
@@ -25,7 +27,7 @@
 * **web:** name the pasted line in key errors ([f6cf465](https://github.com/NoiXdev/hortix/commit/f6cf465ae99483ed02842a7c5f7ab523bf47a7ba))
 * **web:** translate the line label of a refused key ([329c961](https://github.com/NoiXdev/hortix/commit/329c9614d8e4e84856e191aff8fd2bf819224911))
 
-## [1.0.0-rc.1](https://github.com/NoiXdev/hortix/compare/e1cae55d750648a6d08fd507d6c1ed6d6eda731e...v1.0.0-rc.1) (2026-12-15)
+## 1.0.0-rc.1 (2026-12-15)
 
 
 ### Features
